@@ -1,0 +1,16 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+steam_account_token.txt
+steam_account_token.txt.copy
+
+# Runtime and diagnostics
+*.log
+
+# Dependencies / build artifacts
+web-ui/node_modules/
+
+# Local helper/context files not needed in public repo
+.agents/
+CONTEXT.txt

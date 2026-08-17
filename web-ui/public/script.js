@@ -3,6 +3,27 @@ const btnStart = document.getElementById('btnStart');
 const btnStop = document.getElementById('btnStop');
 const terminalLog = document.getElementById('terminalLog');
 const mapSelect = document.getElementById('mapSelect');
+const modeSelect = document.getElementById('modeSelect');
+
+async function loadModes() {
+    try {
+        const res = await fetch('/api/modes');
+        const data = await res.json();
+        if (modeSelect) {
+            modeSelect.innerHTML = data.modes.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+            
+            // Update map select based on mode
+            modeSelect.onchange = () => {
+                const selectedMode = data.modes.find(m => m.id === modeSelect.value);
+                if (selectedMode && selectedMode.default_map) {
+                    mapSelect.value = selectedMode.default_map;
+                }
+            };
+        }
+    } catch (e) {
+        console.error('Failed to load modes:', e);
+    }
+}
 
 function logToTerminal(message, type = 'info') {
     const p = document.createElement('p');
@@ -47,11 +68,13 @@ async function startServer() {
     try {
         const mapSelect = document.getElementById('mapSelect');
         const networkSelect = document.getElementById('networkSelect');
+        const modeSelect = document.getElementById('modeSelect');
         
         const res = await fetch('/api/start', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ 
+                mode: modeSelect ? modeSelect.value : 'competitive',
                 map: mapSelect ? mapSelect.value : 'de_mirage',
                 svLan: networkSelect ? networkSelect.value : '1'
             })
@@ -209,6 +232,56 @@ async function loadDemos() {
 
 setInterval(loadDemos, 10000);
 loadDemos();
+loadModes();
+
+async function saveCustomMode(event) {
+    event.preventDefault();
+    
+    const name = document.getElementById('customName').value.trim();
+    const gameType = document.getElementById('customGameType').value;
+    const gameMode = document.getElementById('customGameMode').value;
+    const defaultMap = document.getElementById('customDefaultMap').value;
+    const extraArgs = document.getElementById('customExtraArgs').value.trim();
+    
+    if (!name) return;
+    
+    // Generate a simple ID slug from name
+    const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/(^_+|+$)/g, '');
+    
+    logToTerminal(`Creating custom mode: "${name}"...`, 'info');
+    
+    try {
+        const res = await fetch('/api/modes', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                id,
+                name,
+                game_type: gameType,
+                game_mode: gameMode,
+                default_map: defaultMap,
+                extra_args: extraArgs,
+                description: 'User customized mode.'
+            })
+        });
+        
+        const data = await res.json();
+        if (data.success) {
+            logToTerminal(`Successfully saved custom mode: "${name}"!`, 'success');
+            document.getElementById('customModeForm').reset();
+            // Reload the dropdown lists
+            await loadModes();
+            // Alert user & switch tab back to main to show it off
+            alert(`Mode "${name}" saved successfully! It is now selectable in the 'Game Mode' dropdown.`);
+        } else {
+            logToTerminal(data.message || 'Failed to save mode', 'error');
+            alert(data.message || 'Failed to save mode');
+        }
+    } catch (e) {
+        logToTerminal('Error connecting to backend to save mode', 'error');
+        console.error(e);
+    }
+}
 
 function switchTab(tabId, btnElement) {
     // Hide all tab contents

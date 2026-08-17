@@ -19,6 +19,12 @@
             <section class="card power-card">
                 <h2>Server Power</h2>
                 <div class="form-group">
+                    <label for="modeSelect">Game Mode</label>
+                    <select id="modeSelect">
+                        <!-- Populated by JS -->
+                    </select>
+                </div>
+                <div class="form-group" style="margin-top: 1rem;">
                     <label for="mapSelect">Select Map</label>
                     <select id="mapSelect">
                         <option value="de_mirage">Mirage</option>
@@ -111,6 +117,57 @@
                             <button class="btn btn-secondary" onclick="sendRcon('exec warmup')">WARMUP (Deathmatch)</button>
                             <button class="btn btn-danger" onclick="sendRcon('exec knife')">KNIFE ROUND</button>
                         </div>
+                    </div>
+
+                    <div class="control-section" style="border-top: 1px solid var(--border-color); padding-top: 1.5rem; margin-top: 1.5rem;">
+                        <h3>Customize & Create Game Mode</h3>
+                        <p style="color:var(--text-muted); margin-bottom: 1rem; font-size: 0.9rem;">Create a custom game mode and save it directly to your launcher configuration.</p>
+                        
+                        <form id="customModeForm" onsubmit="saveCustomMode(event)" style="display: flex; flex-direction: column; gap: 1rem;">
+                            <div class="form-group">
+                                <label for="customName">Mode Name</label>
+                                <input type="text" id="customName" placeholder="e.g. Arms Race with Bots" required style="width: 100%; padding: 0.5rem; border-radius: 4px; background: var(--bg-dark); border: 1px solid var(--border-color); color: var(--text-color);">
+                            </div>
+
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                                <div class="form-group">
+                                    <label for="customGameType">Game Type</label>
+                                    <select id="customGameType" style="width: 100%;">
+                                        <option value="0">0 (Classic / Wingman)</option>
+                                        <option value="1">1 (Gun Game / DM / Training)</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="customGameMode">Game Mode</label>
+                                    <select id="customGameMode" style="width: 100%;">
+                                        <option value="0">0 (Casual)</option>
+                                        <option value="1">1 (Competitive / Arms Race)</option>
+                                        <option value="2">2 (Wingman / DM)</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="customDefaultMap">Default Map</label>
+                                <select id="customDefaultMap" style="width: 100%;">
+                                    <option value="de_mirage">Mirage</option>
+                                    <option value="de_dust2">Dust 2</option>
+                                    <option value="de_inferno">Inferno</option>
+                                    <option value="de_nuke">Nuke</option>
+                                    <option value="de_overpass">Overpass</option>
+                                    <option value="de_vertigo">Vertigo</option>
+                                    <option value="de_ancient">Ancient</option>
+                                    <option value="de_anubis">Anubis</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="customExtraArgs">Extra Server Arguments</label>
+                                <input type="text" id="customExtraArgs" placeholder="e.g. +maxplayers 12 +bot_quota 10" style="width: 100%; padding: 0.5rem; border-radius: 4px; background: var(--bg-dark); border: 1px solid var(--border-color); color: var(--text-color);">
+                            </div>
+
+                            <button type="submit" class="btn btn-primary" style="margin-top: 0.5rem; width: 100%;">SAVE NEW MODE</button>
+                        </form>
                     </div>
                 </div>
 

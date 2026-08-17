@@ -32,10 +32,10 @@ set "INVENTORYSIM_ZIP=%TEMP_DIR%\inventorysimulator.zip"
 
 set "FAILED_STEP=not-set"
 
-REM Verified on 2026-06-23 against official GitHub releases.
-set "METAMOD_URL=https://mms.alliedmods.net/mmsdrop/2.0/mmsource-2.0.0-git1402-windows.zip"
-set "COUNTERSTRIKESHARP_URL=https://github.com/roflmuffin/CounterStrikeSharp/releases/download/v1.0.369/counterstrikesharp-with-runtime-windows-1.0.369.zip"
-set "INVENTORYSIM_URL=https://github.com/ianlucas/cs2-css-inventory-simulator/releases/download/2.8.1/InventorySimulator-v2.8.1.zip"
+REM Verified on 2026-08-14 against official AlliedModders snapshots.
+set "METAMOD_URL=https://mms.alliedmods.net/mmsdrop/2.0/mmsource-2.0.0-git1410-windows.zip"
+set "COUNTERSTRIKESHARP_URL=https://github.com/roflmuffin/CounterStrikeSharp/releases/download/v1.0.371/counterstrikesharp-with-runtime-windows-1.0.371.zip"
+set "INVENTORYSIM_URL=https://github.com/ianlucas/cs2-css-inventory-simulator/releases/download/3.1.0/InventorySimulator-v3.1.0.zip"
 
 echo [1/8] Preparing folders...
 if not exist "%SERVER_DIR%" (

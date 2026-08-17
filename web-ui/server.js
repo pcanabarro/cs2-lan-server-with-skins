@@ -33,7 +33,7 @@ function loadEnvFile(filePath) {
 const envFromFile = loadEnvFile(path.join(__dirname, '..', '.env'));
 const RCON_HOST = '127.0.0.1';
 const RCON_PORT = 27015;
-const RCON_PASSWORD = process.env.RCON_PASSWORD || envFromFile.RCON_PASSWORD || 'CHANGE_ME_RCON';
+const RCON_PASSWORD = process.env.RCON_PASSWORD || envFromFile.RCON_PASSWORD || '123';
 
 let serverProcess = null;
 
@@ -62,9 +62,9 @@ app.post('/api/start', (req, res) => {
         const map = req.body.map || 'de_mirage';
         const svLan = req.body.svLan !== undefined ? req.body.svLan : '1';
         
-        // Launch the batch file directly
+        // Launch the batch file in a minimized/hidden window
         const batPath = path.join(__dirname, '..', 'start_cs2_lan_competitive.bat');
-        const command = `start "" "${batPath}" ${map} ${svLan}`;
+        const command = `start /MIN "" "${batPath}" ${map} ${svLan}`;
         
         exec(command, { cwd: path.join(__dirname, '..') }, (err) => {
             if (err) console.error('Failed to start CS2 via bat:', err);
@@ -102,11 +102,15 @@ app.post('/api/rcon', async (req, res) => {
     }
 
     try {
-        // Dynamically find the IP that CS2 bound RCON to (it often ignores 127.0.0.1 on systems with WSL/VirtualBox adapters)
+        // Dynamically find the IP that CS2 bound RCON to
         const getRconIp = () => new Promise(resolve => {
             exec('netstat -ano | findstr 27015 | findstr LISTENING', (err, stdout) => {
-                const match = stdout ? stdout.match(/TCP\s+([0-9\.]+):27015/) : null;
-                resolve(match ? match[1] : RCON_HOST);
+                if (!stdout) return resolve(RCON_HOST);
+                
+                const match = stdout.match(/TCP\s+([0-9\.]+):27015/);
+                const ip = match ? match[1] : RCON_HOST;
+                // If bound to 0.0.0.0, use localhost instead
+                resolve(ip === '0.0.0.0' ? '127.0.0.1' : ip);
             });
         });
         
@@ -126,26 +130,39 @@ app.post('/api/rcon', async (req, res) => {
 
 // Demos Endpoint
 app.get('/api/demos', (req, res) => {
-    const csgoDir = 'C:\\cs2server\\game\\csgo';
-    fs.readdir(csgoDir, (err, files) => {
-        if (err) return res.json([]);
-        const demos = files.filter(f => f.endsWith('.dem')).map(f => {
-            const stat = fs.statSync(path.join(csgoDir, f));
-            return { name: f, time: stat.mtime.getTime(), date: stat.mtime.toLocaleString() };
-        });
-        demos.sort((a, b) => b.time - a.time);
-        res.json(demos.slice(0, 3));
-    });
+    const searchDirs = [
+        'C:\\cs2server\\game\\csgo\\replays',
+        'C:\\cs2server\\game\\csgo\\addons\\metamod\\replays'
+    ];
+    let allDemos = [];
+    for (const dir of searchDirs) {
+        try {
+            const files = fs.readdirSync(dir);
+            for (const f of files) {
+                if (f.endsWith('.dem')) {
+                    const stat = fs.statSync(path.join(dir, f));
+                    allDemos.push({ name: f, dir, time: stat.mtime.getTime(), date: stat.mtime.toLocaleString() });
+                }
+            }
+        } catch(e) {}
+    }
+    allDemos.sort((a, b) => b.time - a.time);
+    res.json(allDemos.slice(0, 5).map(d => ({ name: d.name, date: d.date })));
 });
 
 app.get('/download/demo/:name', (req, res) => {
     const safeName = path.basename(req.params.name);
-    const filepath = path.join('C:\\cs2server\\game\\csgo', safeName);
-    if (fs.existsSync(filepath)) {
-        res.download(filepath);
-    } else {
-        res.status(404).send('Demo not found');
+    const searchDirs = [
+        'C:\\cs2server\\game\\csgo\\replays',
+        'C:\\cs2server\\game\\csgo\\addons\\metamod\\replays'
+    ];
+    for (const dir of searchDirs) {
+        const filepath = path.join(dir, safeName);
+        if (fs.existsSync(filepath)) {
+            return res.download(filepath);
+        }
     }
+    res.status(404).send('Demo not found');
 });
 
 app.listen(port, () => {

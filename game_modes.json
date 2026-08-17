@@ -1,0 +1,46 @@
+{
+  "modes": [
+    {
+      "id": "competitive",
+      "name": "Competitive",
+      "game_type": 0,
+      "game_mode": 1,
+      "default_map": "de_mirage",
+      "description": "Standard 5v5 competitive rules."
+    },
+    {
+      "id": "deathmatch",
+      "name": "Deathmatch (Bots)",
+      "game_type": 1,
+      "game_mode": 2,
+      "default_map": "de_dust2",
+      "description": "Deathmatch with bots.",
+      "extra_args": "+maxplayers 12 +bot_quota 10 +bot_quota_mode normal +bot_auto_vacate 1 +bot_join_team any +mp_humanteam any +mp_autoteambalance 1 +mp_limitteams 0"
+    },
+    {
+      "id": "wingman",
+      "name": "Wingman",
+      "game_type": 0,
+      "game_mode": 2,
+      "default_map": "de_vertigo",
+      "description": "2v2 competitive on small maps."
+    },
+    {
+      "id": "casual",
+      "name": "Casual",
+      "game_type": 0,
+      "game_mode": 0,
+      "default_map": "de_dust2",
+      "description": "Casual 10v10 rules."
+    },
+    {
+      "id": "practice",
+      "name": "Practice / Training",
+      "game_type": 0,
+      "game_mode": 1,
+      "default_map": "de_mirage",
+      "description": "Practice mode with cheats and infinite warmup.",
+      "extra_args": "sv_cheats 1 mp_warmuptime 99999 mp_warmup_start"
+    }
+  ]
+}

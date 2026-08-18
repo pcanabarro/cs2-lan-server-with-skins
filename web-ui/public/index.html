@@ -76,14 +76,24 @@
                             <button class="btn btn-secondary" onclick="sendRcon('mp_warmup_pausetimer 1')">Pause Timer</button>
                             <button class="btn btn-secondary" onclick="sendRcon('mp_warmup_pausetimer 0')">Resume Timer</button>
                             <button class="btn btn-secondary" onclick="sendRcon('mp_warmuptime 3600; mp_warmup_start')">60 Min Warmup</button>
+                        </div>
+                    </div>
+
+                    <div class="control-section">
+                        <h3>Match Control</h3>
+                        <div class="button-grid">
                             <button class="btn btn-secondary" onclick="sendRcon('mp_restartgame 1')">Restart Match</button>
+                            <button class="btn btn-secondary" onclick="sendRcon('mp_pause_match')">Pause Match</button>
+                            <button class="btn btn-secondary" onclick="sendRcon('mp_unpause_match')">Unpause Match</button>
                         </div>
                     </div>
 
                     <div class="control-section">
                         <h3>Bots</h3>
                         <div class="button-grid">
-                            <button class="btn btn-secondary" onclick="sendRcon('bot_add')">Add Bot</button>
+                            <button class="btn btn-secondary" onclick="sendRcon('bot_add')">Add Bot (Any)</button>
+                            <button class="btn btn-secondary" onclick="sendRcon('bot_add_ct')">Add Bot (CT)</button>
+                            <button class="btn btn-secondary" onclick="sendRcon('bot_add_t')">Add Bot (TR)</button>
                             <button class="btn btn-secondary" onclick="sendRcon('bot_kick')">Kick All Bots</button>
                             <button class="btn btn-secondary" onclick="sendRcon('bot_stop 1')">Stop Bots</button>
                             <button class="btn btn-secondary" onclick="sendRcon('bot_stop 0')">Resume Bots</button>
@@ -121,12 +131,12 @@
 
                     <div class="control-section" style="border-top: 1px solid var(--border-color); padding-top: 1.5rem; margin-top: 1.5rem;">
                         <h3>Customize & Create Game Mode</h3>
-                        <p style="color:var(--text-muted); margin-bottom: 1rem; font-size: 0.9rem;">Create a custom game mode and save it directly to your launcher configuration.</p>
-                        
+                        <p style="color:var(--text-muted); margin-bottom: 1rem; font-size: 0.9rem;">Build a custom game mode with fine-tuned parameters.</p>
+
                         <form id="customModeForm" onsubmit="saveCustomMode(event)" style="display: flex; flex-direction: column; gap: 1rem;">
                             <div class="form-group">
                                 <label for="customName">Mode Name</label>
-                                <input type="text" id="customName" placeholder="e.g. Arms Race with Bots" required style="width: 100%; padding: 0.5rem; border-radius: 4px; background: var(--bg-dark); border: 1px solid var(--border-color); color: var(--text-color);">
+                                <input type="text" id="customName" placeholder="e.g. Retake Practice" required class="custom-input">
                             </div>
 
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
@@ -158,12 +168,159 @@
                                     <option value="de_vertigo">Vertigo</option>
                                     <option value="de_ancient">Ancient</option>
                                     <option value="de_anubis">Anubis</option>
+                                    <option value="de_cache">Cache</option>
+                                    <option value="de_train">Train</option>
                                 </select>
                             </div>
 
+                            <!-- Toggle Parameters -->
+                            <div class="param-section">
+                                <h4 style="color: var(--text-muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.8rem;">Match Rules</h4>
+                                <div class="toggle-grid">
+                                    <div class="toggle-row">
+                                        <span>Overtime</span>
+                                        <select id="paramOvertime" class="param-select">
+                                            <option value="1">Enabled</option>
+                                            <option value="0">Disabled</option>
+                                        </select>
+                                    </div>
+                                    <div class="toggle-row" id="overtimeMaxRoundsRow">
+                                        <span>OT Max Rounds</span>
+                                        <input type="number" id="paramOTRounds" value="6" min="2" max="30" step="2" class="param-input">
+                                    </div>
+                                    <div class="toggle-row" id="overtimeMoneyRow">
+                                        <span>OT Start Money</span>
+                                        <input type="number" id="paramOTMoney" value="10000" min="0" max="16000" step="500" class="param-input">
+                                    </div>
+                                    <div class="toggle-row" id="overtimeLimitRow">
+                                        <span>OT Limit (Periods)</span>
+                                        <select id="paramOTLimit" class="param-select">
+                                            <option value="0" selected>Infinite (0)</option>
+                                            <option value="1">1 Period</option>
+                                            <option value="2">2 Periods</option>
+                                            <option value="3">3 Periods</option>
+                                        </select>
+                                    </div>
+                                    <div class="toggle-row">
+                                        <span>Friendly Fire</span>
+                                        <select id="paramFF" class="param-select">
+                                            <option value="1">On</option>
+                                            <option value="0">Off</option>
+                                        </select>
+                                    </div>
+                                    <div class="toggle-row">
+                                        <span>Free Armor + Helmet</span>
+                                        <select id="paramFreeArmor" class="param-select">
+                                            <option value="0">Off</option>
+                                            <option value="1">Kevlar Only</option>
+                                            <option value="2">Kevlar + Helmet</option>
+                                        </select>
+                                    </div>
+                                    <div class="toggle-row">
+                                        <span>Give C4 to Terrorists</span>
+                                        <select id="paramC4" class="param-select">
+                                            <option value="1">Yes</option>
+                                            <option value="0">No</option>
+                                        </select>
+                                    </div>
+                                    <div class="toggle-row">
+                                        <span>Force Camera on Death</span>
+                                        <select id="paramForceCamera" class="param-select">
+                                            <option value="1" selected>Team Only</option>
+                                            <option value="0">Free Look</option>
+                                        </select>
+                                    </div>
+                                    <div class="toggle-row">
+                                        <span>Cheats (sv_cheats)</span>
+                                        <select id="paramCheats" class="param-select">
+                                            <option value="0">Off</option>
+                                            <option value="1">On</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Numeric Parameters -->
+                            <div class="param-section">
+                                <h4 style="color: var(--text-muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.8rem;">Timers & Limits</h4>
+                                <div class="toggle-grid">
+                                    <div class="toggle-row">
+                                        <span>Round Time (sec)</span>
+                                        <input type="number" id="paramRoundTime" value="115" min="1" max="600" class="param-input">
+                                    </div>
+                                    <div class="toggle-row">
+                                        <span>Freeze Time (sec)</span>
+                                        <input type="number" id="paramFreezeTime" value="15" min="0" max="60" class="param-input">
+                                    </div>
+                                    <div class="toggle-row">
+                                        <span>Buy Time (sec)</span>
+                                        <input type="number" id="paramBuyTime" value="20" min="0" max="120" class="param-input">
+                                    </div>
+                                    <div class="toggle-row">
+                                        <span>C4 Timer (sec)</span>
+                                        <input type="number" id="paramC4Timer" value="40" min="10" max="120" class="param-input">
+                                    </div>
+                                    <div class="toggle-row">
+                                        <span>Warmup Time (sec)</span>
+                                        <input type="number" id="paramWarmupTime" value="60" min="0" max="99999" class="param-input">
+                                    </div>
+                                    <div class="toggle-row">
+                                        <span>Max Rounds (per half)</span>
+                                        <input type="number" id="paramMaxRounds" value="12" min="1" max="30" class="param-input">
+                                    </div>
+                                    <div class="toggle-row">
+                                        <span>Start Money</span>
+                                        <input type="number" id="paramStartMoney" value="800" min="0" max="16000" step="100" class="param-input">
+                                    </div>
+                                    <div class="toggle-row">
+                                        <span>Max Money</span>
+                                        <input type="number" id="paramMaxMoney" value="16000" min="0" max="65535" step="500" class="param-input">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Bot Parameters -->
+                            <div class="param-section">
+                                <h4 style="color: var(--text-muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.8rem;">Players & Bots</h4>
+                                <div class="toggle-grid">
+                                    <div class="toggle-row">
+                                        <span>Max Players</span>
+                                        <input type="number" id="paramMaxPlayers" value="12" min="2" max="64" class="param-input">
+                                    </div>
+                                    <div class="toggle-row">
+                                        <span>Bot Quota</span>
+                                        <input type="number" id="paramBotQuota" value="0" min="0" max="20" class="param-input">
+                                    </div>
+                                    <div class="toggle-row">
+                                        <span>Bot Difficulty</span>
+                                        <select id="paramBotDifficulty" class="param-select">
+                                            <option value="1">Easy</option>
+                                            <option value="2">Normal</option>
+                                            <option value="3" selected>Hard</option>
+                                            <option value="4">Expert</option>
+                                        </select>
+                                    </div>
+                                    <div class="toggle-row">
+                                        <span>Auto Team Balance</span>
+                                        <select id="paramAutoBalance" class="param-select">
+                                            <option value="0" selected>Off</option>
+                                            <option value="1">On</option>
+                                        </select>
+                                    </div>
+                                    <div class="toggle-row">
+                                        <span>Limit Teams (Max diff)</span>
+                                        <select id="paramLimitTeams" class="param-select">
+                                            <option value="0" selected>Off (Any)</option>
+                                            <option value="1">1 Player</option>
+                                            <option value="2">2 Players</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
                             <div class="form-group">
-                                <label for="customExtraArgs">Extra Server Arguments</label>
-                                <input type="text" id="customExtraArgs" placeholder="e.g. +maxplayers 12 +bot_quota 10" style="width: 100%; padding: 0.5rem; border-radius: 4px; background: var(--bg-dark); border: 1px solid var(--border-color); color: var(--text-color);">
+                                <label for="customExtraArgs">Extra Arguments (advanced)</label>
+                                <input type="text" id="customExtraArgs" placeholder="Any additional +commands" class="custom-input">
                             </div>
 
                             <button type="submit" class="btn btn-primary" style="margin-top: 0.5rem; width: 100%;">SAVE NEW MODE</button>
@@ -183,6 +340,6 @@
             </section>
         </div>
     </div>
-    <script src="script.js?v=2"></script>
+    <script src="script.js?v=6"></script>
 </body>
 </html>

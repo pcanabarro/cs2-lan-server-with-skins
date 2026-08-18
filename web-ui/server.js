@@ -62,7 +62,7 @@ app.get('/api/modes', (req, res) => {
 
 // Save New Game Mode
 app.post('/api/modes', (req, res) => {
-    const { id, name, game_type, game_mode, default_map, extra_args, description } = req.body;
+    const { id, name, game_type, game_mode, default_map, extra_args, cfg_commands, description } = req.body;
     
     if (!id || !name) {
         return res.status(400).json({ success: false, message: 'ID and Name are required' });
@@ -73,6 +73,25 @@ app.post('/api/modes', (req, res) => {
         return res.status(400).json({ success: false, message: 'Mode ID already exists' });
     }
 
+    // If cfg_commands provided, save a .cfg file
+    let finalExtraArgs = extra_args || '';
+    if (cfg_commands && cfg_commands.trim()) {
+        const cfgFileName = `custom_${id}.cfg`;
+        const cfgDir = path.join(SERVER_DIR, 'game', 'csgo', 'cfg');
+        const cfgPath = path.join(cfgDir, cfgFileName);
+        
+        try {
+            const header = `// Auto-generated config for custom mode: ${name}\n// Created: ${new Date().toISOString()}\n\n`;
+            fs.writeFileSync(cfgPath, header + cfg_commands + '\n');
+            console.log(`Saved custom cfg: ${cfgPath}`);
+            // Prepend +exec to extra_args so it runs after gamemode configs
+            finalExtraArgs = `+exec ${cfgFileName} ${finalExtraArgs}`.trim();
+        } catch (e) {
+            console.error('Failed to write .cfg file:', e.message);
+            return res.status(500).json({ success: false, message: 'Failed to save .cfg file to server' });
+        }
+    }
+
     const newMode = {
         id,
         name,
@@ -80,7 +99,7 @@ app.post('/api/modes', (req, res) => {
         game_mode: parseInt(game_mode) || 0,
         default_map: default_map || 'de_mirage',
         description: description || '',
-        extra_args: extra_args || ''
+        extra_args: finalExtraArgs
     };
 
     gameModes.modes.push(newMode);
@@ -123,6 +142,23 @@ app.post('/api/start', (req, res) => {
             }
         } catch (e) {
             console.error('Could not read gameinfo.gi:', e.message);
+        }
+
+        // Generate active_mode.cfg so custom parameters override gamemode config on map load
+        try {
+            const cfgDir = path.join(SERVER_DIR, 'game', 'csgo', 'cfg');
+            const activeModePath = path.join(cfgDir, 'active_mode.cfg');
+            const customCfgFile = `custom_${modeId}.cfg`;
+            
+            let activeContent = `// Automatically generated on server start\n// Loads the current mode config after map load\n\n`;
+            if (fs.existsSync(path.join(cfgDir, customCfgFile))) {
+                activeContent += `exec ${customCfgFile}\n`;
+            } else {
+                activeContent += `// No custom config for mode: ${modeId}\n`;
+            }
+            fs.writeFileSync(activeModePath, activeContent);
+        } catch (e) {
+            console.error('Failed to write active_mode.cfg:', e.message);
         }
 
         const steamToken = envFromFile.STEAM_ACCOUNT_TOKEN || '';

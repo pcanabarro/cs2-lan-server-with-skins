@@ -40,7 +40,25 @@
       "game_mode": 1,
       "default_map": "de_mirage",
       "description": "Practice mode with cheats and infinite warmup.",
-      "extra_args": "sv_cheats 1 mp_warmuptime 99999 mp_warmup_start"
+      "extra_args": "+sv_cheats 1 +mp_warmuptime 99999 +mp_warmup_start"
+    },
+    {
+      "id": "test",
+      "name": "TEST",
+      "game_type": 0,
+      "game_mode": 1,
+      "default_map": "de_mirage",
+      "description": "User customized mode.",
+      "extra_args": "+exec custom_test.cfg +maxplayers 12"
+    },
+    {
+      "id": "teste",
+      "name": "TESTE",
+      "game_type": 0,
+      "game_mode": 1,
+      "default_map": "de_mirage",
+      "description": "User customized mode.",
+      "extra_args": "+exec custom_teste.cfg +maxplayers 12"
     }
   ]
 }

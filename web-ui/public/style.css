@@ -11,6 +11,7 @@
     --text-color: #e0e5de;
     --text-muted: #8b9986;
     --glass-blur: blur(10px);
+    --accent: #90ba3e;
 }
 
 * {
@@ -326,4 +327,86 @@ select:focus {
 .demo-list a:hover {
     background: var(--accent);
     color: #000;
+}
+
+.custom-input {
+    width: 100%;
+    padding: 0.5rem;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.4);
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
+    font-family: 'Inter', sans-serif;
+    font-size: 0.95rem;
+}
+
+.custom-input:focus {
+    outline: none;
+    border-color: var(--primary-hover);
+}
+
+.param-section {
+    background: rgba(0, 0, 0, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    padding: 1rem;
+}
+
+.toggle-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.toggle-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+}
+
+.toggle-row:last-child {
+    border-bottom: none;
+}
+
+.toggle-row span {
+    font-size: 0.9rem;
+    color: var(--text-color);
+}
+
+.param-select, .param-input {
+    padding: 0.4rem 0.6rem;
+    background: rgba(0, 0, 0, 0.4);
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
+    border-radius: 4px;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.85rem;
+    min-width: 120px;
+    text-align: right;
+}
+
+.param-select {
+    text-align: left;
+    appearance: none;
+    background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235e7353' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+    background-repeat: no-repeat;
+    background-position: right 0.5rem center;
+    background-size: 0.8em;
+    padding-right: 1.8rem;
+}
+
+.param-select:focus, .param-input:focus {
+    outline: none;
+    border-color: var(--primary-hover);
+}
+
+.param-input[type="number"] {
+    -moz-appearance: textfield;
+}
+
+.param-input[type="number"]::-webkit-inner-spin-button,
+.param-input[type="number"]::-webkit-outer-spin-button {
+    opacity: 1;
 }

@@ -246,7 +246,44 @@ async function saveCustomMode(event) {
     if (!name) return;
     
     // Generate a simple ID slug from name
-    const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/(^_+|+$)/g, '');
+    const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/(^_+|_+$)/g, '');
+    
+    // Collect all parameters
+    const params = {
+        // Match Rules
+        mp_overtime_enable: document.getElementById('paramOvertime').value,
+        mp_overtime_maxrounds: document.getElementById('paramOTRounds').value,
+        mp_overtime_startmoney: document.getElementById('paramOTMoney').value,
+        mp_overtime_limit: document.getElementById('paramOTLimit').value,
+        mp_friendlyfire: document.getElementById('paramFF').value,
+        mp_free_armor: document.getElementById('paramFreeArmor').value,
+        mp_give_player_c4: document.getElementById('paramC4').value,
+        mp_forcecamera: document.getElementById('paramForceCamera').value,
+        sv_cheats: document.getElementById('paramCheats').value,
+        // Timers & Limits
+        mp_roundtime: document.getElementById('paramRoundTime').value,
+        mp_freezetime: document.getElementById('paramFreezeTime').value,
+        mp_buytime: document.getElementById('paramBuyTime').value,
+        mp_c4timer: document.getElementById('paramC4Timer').value,
+        mp_warmuptime: document.getElementById('paramWarmupTime').value,
+        mp_maxrounds: document.getElementById('paramMaxRounds').value,
+        mp_startmoney: document.getElementById('paramStartMoney').value,
+        mp_maxmoney: document.getElementById('paramMaxMoney').value,
+        // Players & Bots
+        bot_quota: document.getElementById('paramBotQuota').value,
+        bot_difficulty: document.getElementById('paramBotDifficulty').value,
+        mp_autoteambalance: document.getElementById('paramAutoBalance').value,
+        mp_limitteams: document.getElementById('paramLimitTeams').value,
+    };
+    
+    // Build cfg_commands string (for the .cfg file)
+    const cfgLines = Object.entries(params).map(([key, val]) => `${key} ${val}`);
+    const cfgCommands = cfgLines.join('\n');
+    
+    // Build extra_args for launch-time params  
+    const maxPlayers = document.getElementById('paramMaxPlayers').value;
+    let launchArgs = `+maxplayers ${maxPlayers}`;
+    if (extraArgs) launchArgs += ` ${extraArgs}`;
     
     logToTerminal(`Creating custom mode: "${name}"...`, 'info');
     
@@ -260,7 +297,8 @@ async function saveCustomMode(event) {
                 game_type: gameType,
                 game_mode: gameMode,
                 default_map: defaultMap,
-                extra_args: extraArgs,
+                extra_args: launchArgs,
+                cfg_commands: cfgCommands,
                 description: 'User customized mode.'
             })
         });
@@ -269,10 +307,11 @@ async function saveCustomMode(event) {
         if (data.success) {
             logToTerminal(`Successfully saved custom mode: "${name}"!`, 'success');
             document.getElementById('customModeForm').reset();
+            // Reset overtime visibility
+            updateOvertimeVisibility();
             // Reload the dropdown lists
             await loadModes();
-            // Alert user & switch tab back to main to show it off
-            alert(`Mode "${name}" saved successfully! It is now selectable in the 'Game Mode' dropdown.`);
+            alert(`Mode "${name}" saved! It is now selectable in the 'Game Mode' dropdown.`);
         } else {
             logToTerminal(data.message || 'Failed to save mode', 'error');
             alert(data.message || 'Failed to save mode');
@@ -282,6 +321,28 @@ async function saveCustomMode(event) {
         console.error(e);
     }
 }
+
+function updateOvertimeVisibility() {
+    const ot = document.getElementById('paramOvertime');
+    const otRoundsRow = document.getElementById('overtimeMaxRoundsRow');
+    const otMoneyRow = document.getElementById('overtimeMoneyRow');
+    const otLimitRow = document.getElementById('overtimeLimitRow');
+    if (ot && otRoundsRow && otMoneyRow && otLimitRow) {
+        const show = ot.value === '1';
+        otRoundsRow.style.display = show ? 'flex' : 'none';
+        otMoneyRow.style.display = show ? 'flex' : 'none';
+        otLimitRow.style.display = show ? 'flex' : 'none';
+    }
+}
+
+// Wire up overtime toggle
+document.addEventListener('DOMContentLoaded', () => {
+    const otSelect = document.getElementById('paramOvertime');
+    if (otSelect) {
+        otSelect.addEventListener('change', updateOvertimeVisibility);
+        updateOvertimeVisibility();
+    }
+});
 
 function switchTab(tabId, btnElement) {
     // Hide all tab contents

@@ -1,6 +1,6 @@
 # Plano: transformar o repo num app instalável ("LAN Host")
 
-Status: **rascunho para refinar**. Branch: `feature/lan-host-app`.
+Status: **decisões tomadas, pronto para a Fase 1**. Branch: `feature/lan-host-app`.
 
 ## O problema hoje
 
@@ -85,12 +85,14 @@ Os `.bat` continuam funcionando durante a transição e são removidos no fim.
 
 ## Fases
 
-1. **Core em Node:** portar a lógica dos `.bat` para `core/`, com testes. O web-ui atual passa a usar o core. *(Sem mudança visível; tira a fragilidade de batch e PowerShell.)*
-2. **Doctor + manifesto:** checagens com auto-fix, botão "Verificar e corrigir", `manifest.json` no repo, senha RCON gerada sozinha.
-3. **App Electron:** instalador, wizard de primeiro uso (pasta, espaço em disco, GSLT opcional com link para gerar), bandeja, auto-update. GitHub Action para buildar o instalador a cada tag.
-4. **Robô de versões:** rotina agendada (Claude) ou Action que abre PR no `manifest.json`.
-5. **Descoberta e "Entrar":** varredura da LAN e `steam://connect`.
-6. **Placar ao vivo, presets e ranking.**
+**MVP (v1.0) = fases 1 a 5.**
+
+1. **Core em Node/TS:** portar a lógica dos `.bat` para `core/`, com testes. *(Sem mudança visível; tira a fragilidade de batch e PowerShell.)*
+2. **Doctor + manifesto:** checagens com auto-fix, botão "Verificar e corrigir", `manifest.json` no repo, senha RCON gerada sozinha, **flag de skins**.
+3. **App Electron:** instalador NSIS, wizard de primeiro uso (pasta, espaço em disco, **token GSLT do próprio host** em `safeStorage`, modo LAN/internet), bandeja, auto-update. GitHub Action para buildar o instalador a cada tag.
+4. **Descoberta e "Entrar":** varredura da LAN e `steam://connect`. No modo internet, mostra o IP público e um "copiar comando de connect".
+5. **Placar ao vivo:** receptor de `logaddress_add_http`, página `/live` (placar, kill feed, K/D, MVP) acessível pela rede.
+6. **Pós-MVP:** robô de versões (rotina agendada abrindo PR no manifesto), ranking histórico (SQLite), presets de partida, demos, UPnP.
 
 ## Riscos e limites
 
@@ -100,10 +102,29 @@ Os `.bat` continuam funcionando durante a transição e são removidos no fim.
 - **FACEIT:** só dá para avisar e oferecer parar o serviço com UAC; não há como contornar.
 - **SmartScreen:** sem assinatura de código, o Windows avisa "app desconhecido" no instalador. É aceitável entre amigos; um certificado custa caro.
 
-## Perguntas para refinar
+## Decisões (2026-12-01)
 
-1. Só você hospeda, ou os amigos também vão hospedar? (Isso define se o "modo só entrar" é prioridade.)
-2. Jogam também pela internet ou só em LAN? (Isso define o peso do GSLT e do port-forward.)
-3. Electron (rápido, reaproveita o código) ou Tauri (leve, mais trabalho)?
-4. O placar ao vivo e o ranking entram no MVP ou ficam para depois?
-5. Algum amigo usa Linux ou Mac? (O CS2 server tem build Linux; o MVP seria só Windows.)
+1. **Qualquer amigo pode hospedar, sempre no próprio PC.** O fluxo "Hospedar" precisa ser à prova de leigo: wizard de primeiro uso, instalação completa do servidor (~70 GB) e doctor. O modo "só entrar" continua leve para quem não hospeda.
+2. **LAN e internet.**
+   - **Flag de skins** por servidor (`Skins: ligado/desligado`), configurável na UI. Desligado = Inventory Simulator não é carregado (a pasta do plugin vira `.disabled`) e `FollowCS2ServerGuidelines` volta a `true`. Ligar skins em modo internet mostra um aviso sobre o risco ao token.
+   - **Cada host usa o próprio token GSLT.** O wizard pede o token (com link para `steamcommunity.com/dev/managegameservers`) e salva só na máquina dele, criptografado com `safeStorage` do Electron. Nada de `.env` compartilhado.
+   - Modo internet: o doctor checa a regra de firewall (TCP+UDP 27015) e mostra o IP público com um teste de porta aberta. Port-forward no roteador continua manual (UPnP fica como ideia futura).
+3. **Electron** (detalhes na seção "Por que Electron").
+4. **Placar ao vivo entra no MVP.** O ranking histórico (SQLite) fica logo depois.
+5. **Só Windows.** Sem builds Linux/Mac; pode usar PowerShell e APIs do Windows sem abstração.
+
+## Por que Electron
+
+| | Electron | Tauri |
+|---|---|---|
+| Backend | Node.js: reaproveita `server.js`, `rcon-client` e tudo do npm | Rust (ou Node como "sidecar", que é um processo extra para gerenciar) |
+| Interface | Chromium embutido, igual em todo PC | WebView2 do Windows (já vem no Win10/11) |
+| Instalador / RAM | ~100 MB / ~150-250 MB | ~10 MB / ~50 MB |
+| Auto-update | `electron-updater` + GitHub Releases, maduro | plugin updater, bom, mas exige chaves de assinatura próprias |
+| Curva | JS/TS do começo ao fim | precisa de Rust para qualquer coisa nativa |
+
+**Escolha: Electron.** Quem hospeda já baixa 70 GB de CS2, então 100 MB de app não pesam. O que importa é chegar rápido num app confiável, e com Electron cada linha de backend que já existe e funciona (RCON, start/stop, demos) é reaproveitada. O Tauri só compensaria se o tamanho do app fosse crítico, e aqui não é.
+
+## Próximo passo
+
+Fase 1: criar `app/` com Electron + TypeScript e portar a lógica dos `.bat` para `core/` com testes. Os `.bat` continuam funcionando em paralelo até o app cobrir tudo.

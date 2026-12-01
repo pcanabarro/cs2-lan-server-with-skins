@@ -58,7 +58,7 @@ if not exist "node_modules\" (
 )
 
 echo [INFO] Starting Web UI Server...
-echo [INFO] Open http://localhost:3000 in your browser.
+echo [INFO] Opening http://localhost:3000 in your browser...
 echo.
 
 node server.js

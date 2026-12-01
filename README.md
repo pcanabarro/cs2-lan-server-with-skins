@@ -14,8 +14,11 @@ Run a CS2 dedicated server with a local Web UI (`http://localhost:3000`) for sta
 
 From this repository folder:
 
-1. Install/repair plugins:
+1. Update CS2 server + install/repair plugins:
    - `setup_cs2_lan.bat`
+   - This stops any running dedicated server, runs steamcmd (`app_update 730 validate`),
+     reinstalls MetaMod + CounterStrikeSharp + Inventory Simulator and re-patches `gameinfo.gi`.
+   - Plugins only (no CS2 download): `setup_cs2_lan.bat --skip-cs2-update`
 2. Create env file:
    - `copy .env.example .env`
 3. Edit `.env`:
@@ -31,7 +34,8 @@ From this repository folder:
 1. In Web UI, choose map and `LAN Only (sv_lan 1)`.
 2. Click **START SERVER**.
 3. Open CS2 console and connect:
-   - `connect <YOUR_LAN_IP>:27015`
+   - `connect nitron.local:27015` (host PC is named `nitron`; mDNS name works on the LAN)
+   - or `connect <YOUR_LAN_IP>:27015`
 4. In-game chat:
    - `!ws`
 5. Use UI controls (warmup/bots/CFG buttons) to confirm RCON works.
@@ -52,6 +56,18 @@ UI selection is the source of truth for mode: LAN => `sv_lan 1`, Internet => `sv
 ### `start_ui.bat` closes or fails
 - Check `start_ui.log` in repo root (launcher writes detailed output there).
 - Ensure `node -v` and `npm -v` work in a new Command Prompt.
+
+### Players can't join after a CS2 update / plugins stopped working
+- Every CS2 patch requires the server to be updated **and** usually new MetaMod/CounterStrikeSharp/Inventory Simulator builds.
+- Bump the versions at the top of `repair_skins_plugin.bat` (`METAMOD_VERSION`, `COUNTERSTRIKESHARP_VERSION`, `INVENTORYSIM_VERSION`) and run `setup_cs2_lan.bat`.
+- Check the installed CS2 version in `C:\cs2server\game\csgo\steam.inf` (`PatchVersion`).
+
+### Web UI commands fail (`RCON failed ...`)
+- Do not put `rcon_password` in `cfg/server.cfg`: it runs after launch args and overrides `RCON_PASSWORD` from `.env`.
+- The start scripts launch with `-usercon +ip 0.0.0.0` so RCON listens on `127.0.0.1` too.
+
+### "Acesso negado" / Access denied when starting the server
+- FACEIT Anti-Cheat blocks the dedicated `cs2.exe`. Exit FACEIT and run `sc stop FACEITService` as Administrator.
 
 ### MetaMod/CounterStrikeSharp not loading
 - Re-run `setup_cs2_lan.bat`.
@@ -81,11 +97,17 @@ UI selection is the source of truth for mode: LAN => `sv_lan 1`, Internet => `sv
 ## 6. Main Scripts
 
 - `start_ui.bat` — main entrypoint (recommended)
-- `setup_cs2_lan.bat` — install/repair MetaMod + CounterStrikeSharp + InventorySimulator
+- `setup_cs2_lan.bat` — update CS2 server (steamcmd) + install/repair MetaMod + CounterStrikeSharp + InventorySimulator
 - `start_cs2_lan_competitive.bat` — direct competitive start (advanced/manual)
 - `start_cs2_lan_deathmatch_bots.bat` — direct deathmatch+bots start (advanced/manual)
 
-## 7. Security Notes
+## 7. Updating for a new CS2 patch (Claude Code)
+
+This repo ships a Claude Code skill at `.claude/skills/update-cs2/`. In Claude Code, ask
+"atualiza o cs2" (or run `/update-cs2`): it finds the latest MetaMod / CounterStrikeSharp /
+Inventory Simulator, bumps the pins in `repair_skins_plugin.bat`, runs the setup and validates RCON.
+
+## 8. Security Notes
 
 - `.env` is gitignored: keep secrets there only.
 - Do not commit real tokens/passwords.

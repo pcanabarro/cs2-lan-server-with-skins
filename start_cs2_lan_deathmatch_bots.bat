@@ -55,18 +55,32 @@ if exist "%CSGO_DIR%\addons\counterstrikesharp\plugins\InventorySimulator" (
   set "EXTRA_CFG_ARGS=%EXTRA_CFG_ARGS% +exec InventorySimulator/config.cfg"
 )
 
+REM FACEIT Anti-Cheat blocks launching a second cs2.exe ("Access denied").
+tasklist /FI "IMAGENAME eq FACEIT.exe" 2>nul | find /I "FACEIT.exe" >nul
+if not errorlevel 1 goto :faceit_running
+sc query FACEITService 2>nul | find /I "RUNNING" >nul
+if not errorlevel 1 goto :faceit_running
+
 pushd "%SERVER_DIR%"
 if defined STEAM_ACCOUNT_TOKEN (
   echo Starting public server mode with Steam game server login token.
-  start "CS2 LAN Server" "%GAME_BIN%" -dedicated -port %PORT% +tv_port %TV_PORT% +map %MAP% +hostname "%HOSTNAME%" +sv_setsteamaccount "%STEAM_ACCOUNT_TOKEN%" +game_type 1 +game_mode 2 +maxplayers %MAXPLAYERS% +bot_quota %BOT_QUOTA% +bot_quota_mode normal +bot_auto_vacate 1 +bot_join_team any +mp_humanteam any +mp_autoteambalance 1 +mp_limitteams 0 +rcon_password "%RCON_PASS%" %EXTRA_CFG_ARGS% +sv_lan 0
+  start "CS2 LAN Server" "%GAME_BIN%" -dedicated -usercon -port %PORT% +ip 0.0.0.0 +tv_port %TV_PORT% +map %MAP% +hostname "%HOSTNAME%" +sv_setsteamaccount "%STEAM_ACCOUNT_TOKEN%" +game_type 1 +game_mode 2 +maxplayers %MAXPLAYERS% +bot_quota %BOT_QUOTA% +bot_quota_mode normal +bot_auto_vacate 1 +bot_join_team any +mp_humanteam any +mp_autoteambalance 1 +mp_limitteams 0 %EXTRA_CFG_ARGS% +rcon_password "%RCON_PASS%" +sv_lan 0
 ) else (
   echo WARNING: STEAM_ACCOUNT_TOKEN was not found in .env and no legacy token file was loaded.
   echo The server will log in anonymously and remote internet players will be rejected.
   echo To allow non-LAN players, set STEAM_ACCOUNT_TOKEN in "%ENV_FILE%".
-  start "CS2 LAN Server" "%GAME_BIN%" -dedicated -port %PORT% +tv_port %TV_PORT% +map %MAP% +hostname "%HOSTNAME%" +game_type 1 +game_mode 2 +maxplayers %MAXPLAYERS% +bot_quota %BOT_QUOTA% +bot_quota_mode normal +bot_auto_vacate 1 +bot_join_team any +mp_humanteam any +mp_autoteambalance 1 +mp_limitteams 0 +rcon_password "%RCON_PASS%" %EXTRA_CFG_ARGS% +sv_lan 0
+  start "CS2 LAN Server" "%GAME_BIN%" -dedicated -usercon -port %PORT% +ip 0.0.0.0 +tv_port %TV_PORT% +map %MAP% +hostname "%HOSTNAME%" +game_type 1 +game_mode 2 +maxplayers %MAXPLAYERS% +bot_quota %BOT_QUOTA% +bot_quota_mode normal +bot_auto_vacate 1 +bot_join_team any +mp_humanteam any +mp_autoteambalance 1 +mp_limitteams 0 %EXTRA_CFG_ARGS% +rcon_password "%RCON_PASS%" +sv_lan 0
 )
 popd
 
 echo Server start command sent.
 echo Deathmatch defaults: map %MAP%, bot quota %BOT_QUOTA%, bots auto-vacate for human joins.
 echo If needed, friends can join with: connect YOUR_LAN_IP:%PORT%
+goto :eof
+
+:faceit_running
+echo ERROR: FACEIT Anti-Cheat is running and blocks the dedicated server ("Acesso negado").
+echo Close FACEIT (tray icon ^> Exit) and stop the service as Administrator:
+echo   sc stop FACEITService
+echo If it still fails, reboot without starting FACEIT, then start the server again.
+exit /b 2

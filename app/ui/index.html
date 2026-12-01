@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CS2 LAN Host</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>CS2 LAN HOST</h1>
+            <div class="status-badge" id="statusBadge">OFFLINE</div>
+        </header>
+
+        <div class="info-strip" id="infoStrip">
+            <span>CS2 server: <strong id="infoCs2">checking...</strong></span>
+            <span>Plugins: <strong id="infoPlugins">-</strong></span>
+            <span>Skins: <strong id="infoSkins">-</strong></span>
+        </div>
+
+        <section class="card doctor-card" id="doctorCard">
+            <div class="doctor-head">
+                <div>
+                    <h2>Doctor</h2>
+                    <div class="doctor-summary" id="doctorSummary">Checking...</div>
+                </div>
+                <div class="button-group" style="margin:0;">
+                    <button class="btn btn-secondary" id="btnDoctorRefresh">Re-check</button>
+                    <button class="btn btn-primary" id="btnDoctorFix">CHECK &amp; FIX</button>
+                </div>
+            </div>
+            <ul class="doctor-list" id="doctorList"></ul>
+            <button class="doctor-toggle" id="doctorToggle">Show all checks</button>
+        </section>
+        <div class="alert alert-warning" id="installAlert">
+            <strong>CS2 server not installed.</strong> Open the <em>Setup</em> tab and click <em>Setup / Update</em> (downloads ~70 GB).
+        </div>
+
+        <div class="main-grid">
+            <section class="card power-card">
+                <h2>Server Power</h2>
+                <div class="row-2">
+                    <div class="form-group">
+                        <label for="mapSelect">Map</label>
+                        <select id="mapSelect">
+                            <option value="de_mirage">Mirage</option>
+                            <option value="de_inferno">Inferno</option>
+                            <option value="de_dust2">Dust 2</option>
+                            <option value="de_nuke">Nuke</option>
+                            <option value="de_overpass">Overpass</option>
+                            <option value="de_vertigo">Vertigo</option>
+                            <option value="de_ancient">Ancient</option>
+                            <option value="de_anubis">Anubis</option>
+                            <option value="de_train">Train</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="modeSelect">Game Mode</label>
+                        <select id="modeSelect">
+                            <option value="competitive">Competitive 5v5</option>
+                            <option value="wingman">Wingman 2v2</option>
+                            <option value="casual">Casual</option>
+                            <option value="deathmatch">Deathmatch + Bots</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group" style="margin-top: 1rem;">
+                    <label for="networkSelect">Network</label>
+                    <select id="networkSelect">
+                        <option value="lan">LAN only (sv_lan 1)</option>
+                        <option value="internet">Internet / Public (sv_lan 0)</option>
+                    </select>
+                </div>
+                <div class="button-group">
+                    <button class="btn btn-primary" id="btnStart">START SERVER</button>
+                    <button class="btn btn-danger" id="btnStop" disabled>STOP SERVER</button>
+                </div>
+                <div class="terminal-log" id="terminalLog"><p>System ready.</p></div>
+
+                <div style="margin-top: 1rem;">
+                    <h3>Online Players (<span id="playerCount">0</span>)</h3>
+                    <ul id="playerList" class="demo-list"><li class="muted">Server offline</li></ul>
+                </div>
+            </section>
+
+            <section class="card controls-card" style="display: flex; flex-direction: column;">
+                <div class="tabs">
+                    <button class="tab-btn active" data-tab="tab-controls">Controls</button>
+                    <button class="tab-btn" data-tab="tab-cfgs">CFGs</button>
+                    <button class="tab-btn" data-tab="tab-live">Live</button>
+                    <button class="tab-btn" data-tab="tab-demos">Demos</button>
+                    <button class="tab-btn" data-tab="tab-setup">Setup</button>
+                    <button class="tab-btn" data-tab="tab-settings">Settings</button>
+                </div>
+
+                <div id="tab-controls" class="tab-content active">
+                    <div class="control-section">
+                        <h3>Warmup</h3>
+                        <div class="button-grid">
+                            <button class="btn btn-secondary" data-rcon="mp_warmup_start">Start Warmup</button>
+                            <button class="btn btn-secondary" data-rcon="mp_warmup_end">End Warmup</button>
+                            <button class="btn btn-secondary" data-rcon="mp_warmup_pausetimer 1">Pause Timer</button>
+                            <button class="btn btn-secondary" data-rcon="mp_warmup_pausetimer 0">Resume Timer</button>
+                            <button class="btn btn-secondary" data-rcon="mp_warmuptime 3600; mp_warmup_start">60 Min Warmup</button>
+                            <button class="btn btn-secondary" data-rcon="mp_restartgame 1">Restart Match</button>
+                        </div>
+                    </div>
+                    <div class="control-section">
+                        <h3>Bots</h3>
+                        <div class="button-grid">
+                            <button class="btn btn-secondary" data-rcon="bot_add">Add Bot</button>
+                            <button class="btn btn-secondary" data-rcon="bot_kick">Kick All Bots</button>
+                            <button class="btn btn-secondary" data-rcon="bot_stop 1">Stop Bots</button>
+                            <button class="btn btn-secondary" data-rcon="bot_stop 0">Resume Bots</button>
+                        </div>
+                    </div>
+                    <div class="control-section">
+                        <h3>Training (Cheats Required)</h3>
+                        <div class="button-grid">
+                            <button class="btn btn-warning" data-rcon="sv_cheats 1">Enable Cheats</button>
+                            <button class="btn btn-warning" data-rcon="sv_cheats 0">Disable Cheats</button>
+                            <button class="btn btn-secondary" data-rcon="sv_infinite_ammo 1">Infinite Ammo</button>
+                            <button class="btn btn-secondary" data-rcon="sv_infinite_ammo 0">Normal Ammo</button>
+                            <button class="btn btn-secondary" data-rcon="sv_showimpacts 1">Show Impacts</button>
+                            <button class="btn btn-secondary" data-rcon="sv_showimpacts 0">Hide Impacts</button>
+                            <button class="btn btn-secondary" data-rcon="sv_grenade_trajectory_prac_pipreview 1">Enable Nade PIP</button>
+                            <button class="btn btn-secondary" data-rcon="sv_grenade_trajectory_prac_pipreview 0">Disable Nade PIP</button>
+                            <button class="btn btn-secondary" data-rcon="sv_grenade_trajectory_prac_trailtime 3">Enable Nade Trail</button>
+                            <button class="btn btn-secondary" data-rcon="sv_grenade_trajectory_prac_trailtime 0">Disable Nade Trail</button>
+                        </div>
+                    </div>
+                    <div class="control-section">
+                        <h3>Console</h3>
+                        <div style="display:flex; gap:0.5rem;">
+                            <input type="text" id="rconInput" placeholder="Any server command, e.g. changelevel de_nuke">
+                            <button class="btn btn-secondary" id="btnRcon" style="flex:0 0 auto;">Send</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="tab-cfgs" class="tab-content">
+                    <div class="control-section">
+                        <h3>Execute CFGs</h3>
+                        <p class="hint" style="margin-bottom: 1rem;">Quickly load preset server rules and configurations.</p>
+                        <div class="button-grid">
+                            <button class="btn btn-primary" data-rcon="exec lan">LAN PARTY (Match)</button>
+                            <button class="btn btn-warning" data-rcon="exec nades">NADES (Practice)</button>
+                            <button class="btn btn-secondary" data-rcon="exec warmup">WARMUP (Deathmatch)</button>
+                            <button class="btn btn-danger" data-rcon="exec knife">KNIFE ROUND</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="tab-live" class="tab-content">
+                    <div class="control-section">
+                        <h3>Live scoreboard</h3>
+                        <p class="hint" id="liveHint">Anyone on your network can open it on a phone or TV. Read-only: it shows the match, it cannot control the server.</p>
+                        <div class="live-links" id="liveLinks"></div>
+                        <iframe id="liveFrame" class="live-frame" title="Live scoreboard preview"></iframe>
+                    </div>
+                </div>
+
+                <div id="tab-demos" class="tab-content">
+                    <div class="control-section">
+                        <h3>Recent Server Demos</h3>
+                        <ul id="demoList" class="demo-list"><li>Loading demos...</li></ul>
+                    </div>
+                </div>
+
+                <div id="tab-setup" class="tab-content">
+                    <div class="control-section">
+                        <h3>Install / Update / Repair</h3>
+                        <p class="hint">Installs or updates the CS2 dedicated server (steamcmd), MetaMod, CounterStrikeSharp and Inventory Simulator,
+                            patches gameinfo.gi and copies the server cfgs. Run it after every CS2 update or whenever something breaks.
+                            Stops the server if it is running.</p>
+                        <label class="toggle" style="margin-top: 1rem;">
+                            <input type="checkbox" id="setupUpdateCs2" checked> Also update the CS2 server (steamcmd validate, can take 10-30 min)
+                        </label>
+                        <div class="button-group">
+                            <button class="btn btn-primary" id="btnSetup">SETUP / UPDATE</button>
+                        </div>
+                        <div class="setup-title" id="setupTitle">Idle</div>
+                        <div class="progress"><div id="setupProgress"></div></div>
+                        <div class="terminal-log" id="setupLog" style="height: 260px;"></div>
+                        <p class="hint" id="manifestInfo"></p>
+                    </div>
+                </div>
+
+                <div id="tab-settings" class="tab-content">
+                    <div class="control-section">
+                        <div class="form-group">
+                            <label for="hostnameInput">Server name</label>
+                            <input type="text" id="hostnameInput" maxlength="64">
+                        </div>
+                        <div class="form-group">
+                            <label class="toggle"><input type="checkbox" id="skinsToggle"> Skins (Inventory Simulator, <code>!ws</code> in chat)</label>
+                            <p class="hint">Skins break Valve's server guidelines. Fine on LAN; in internet mode Valve may ban your Steam token. Applied on the next start.</p>
+                        </div>
+                        <div class="form-group">
+                            <label class="toggle"><input type="checkbox" id="pluginsToggle"> Plugins (MetaMod + CounterStrikeSharp)</label>
+                            <p class="hint">Turn off on CS2 patch day if the server crashes or plugins fail to load: the server runs vanilla (no skins) until the plugins catch up.</p>
+                        </div>
+                        <div class="form-group">
+                            <label for="gsltInput">Steam Game Server Token (GSLT) <span id="gsltState"></span></label>
+                            <input type="password" id="gsltInput" placeholder="32 hex characters - leave empty to keep the current one" autocomplete="off">
+                            <p class="hint">Needed only for internet mode. Each host uses their own token (App ID 730):
+                                <a href="https://steamcommunity.com/dev/managegameservers" target="_blank" rel="noopener">steamcommunity.com/dev/managegameservers</a>.
+                                Stored encrypted on this PC only.</p>
+                            <button class="btn btn-secondary" id="btnClearGslt" style="margin-top:0.5rem;">Remove token</button>
+                        </div>
+                        <div class="form-group">
+                            <label for="serverDirInput">Server folder</label>
+                            <input type="text" id="serverDirInput">
+                            <p class="hint">Needs ~80 GB free.</p>
+                        </div>
+                        <div class="button-group">
+                            <button class="btn btn-primary" id="btnSaveSettings">SAVE SETTINGS</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+    <script src="app.js"></script>
+</body>
+</html>

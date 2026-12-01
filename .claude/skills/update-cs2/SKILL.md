@@ -58,6 +58,8 @@ Se o build do MetaMod ainda não estiver no `mmsdrop`, use o build anterior que 
 
 Edite **somente** as 3 variáveis e a linha `REM Verified on YYYY-MM-DD ...` em `repair_skins_plugin.bat`. O arquivo é CRLF: use a ferramenta Edit e não reescreva o arquivo inteiro.
 
+Atualize também o `manifest.json` na raiz com as mesmas versões, mais `cs2PatchVersion` (do `steam.inf`) e `verifiedAt`. É de lá que o app (`app/`) lê as versões: os amigos recebem a versão nova direto do GitHub quando ela chega no `master`. As duas fontes **precisam** bater; rode `cd app && npx vitest run` para validar o formato.
+
 Confira se as cvars do plugin mudaram:
 ```bash
 curl -s https://raw.githubusercontent.com/ianlucas/cs2-css-inventory-simulator/main/Readme.txt | grep -E '^invsim_'

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0d0f0d">
+    <title>LAN Live Scoreboard</title>
+    <link rel="stylesheet" href="/live-assets/live.css">
+</head>
+<body>
+    <header class="top">
+        <div class="map" id="map">Waiting for the server...</div>
+        <div class="scoreline">
+            <div class="team ct"><span class="label">CT</span><span class="score" id="scoreCt">0</span></div>
+            <div class="middle">
+                <div class="round" id="round">-</div>
+                <div class="phase" id="phase"></div>
+            </div>
+            <div class="team t"><span class="score" id="scoreT">0</span><span class="label">T</span></div>
+        </div>
+        <div class="bomb" id="bomb" hidden>💣 Bomb planted</div>
+        <div class="rounds" id="rounds"></div>
+    </header>
+
+    <main class="grid">
+        <section class="board ct-board">
+            <h2>Counter-Terrorists</h2>
+            <table>
+                <thead><tr><th class="name">Player</th><th>K</th><th>D</th><th>A</th><th>ADR</th><th>HS%</th><th class="money">$</th></tr></thead>
+                <tbody id="ctBody"></tbody>
+            </table>
+        </section>
+        <section class="board t-board">
+            <h2>Terrorists</h2>
+            <table>
+                <thead><tr><th class="name">Player</th><th>K</th><th>D</th><th>A</th><th>ADR</th><th>HS%</th><th class="money">$</th></tr></thead>
+                <tbody id="tBody"></tbody>
+            </table>
+        </section>
+        <aside class="feed">
+            <h2>Kill feed</h2>
+            <ul id="feed"><li class="muted">No kills yet</li></ul>
+            <div class="top-fragger" id="topFragger"></div>
+        </aside>
+    </main>
+
+    <footer class="foot"><span id="conn" class="dot"></span> <span id="connText">Connecting...</span></footer>
+    <script src="/live-assets/live.js"></script>
+</body>
+</html>

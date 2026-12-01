@@ -1,6 +1,6 @@
 # Plano: transformar o repo num app instalável ("LAN Host")
 
-Status: **decisões tomadas, pronto para a Fase 1**. Branch: `feature/lan-host-app`.
+Status: **Fases 1, 2 e 5 implementadas** (em teste, não commitadas). Branch: `feature/lan-host-app`.
 
 ## O problema hoje
 
@@ -87,11 +87,11 @@ Os `.bat` continuam funcionando durante a transição e são removidos no fim.
 
 **MVP (v1.0) = fases 1 a 5.**
 
-1. **Core em Node/TS:** portar a lógica dos `.bat` para `core/`, com testes. *(Sem mudança visível; tira a fragilidade de batch e PowerShell.)*
-2. **Doctor + manifesto:** checagens com auto-fix, botão "Verificar e corrigir", `manifest.json` no repo, senha RCON gerada sozinha, **flag de skins**.
+1. ✅ **Core em Node/TS:** portar a lógica dos `.bat` para `core/`, com testes. *(Sem mudança visível; tira a fragilidade de batch e PowerShell.)*
+2. ✅ **Doctor + manifesto:** checagens com auto-fix, botão "Verificar e corrigir", `manifest.json` no repo, senha RCON gerada sozinha, **flag de skins**.
 3. **App Electron:** instalador NSIS, wizard de primeiro uso (pasta, espaço em disco, **token GSLT do próprio host** em `safeStorage`, modo LAN/internet), bandeja, auto-update. GitHub Action para buildar o instalador a cada tag.
 4. **Descoberta e "Entrar":** varredura da LAN e `steam://connect`. No modo internet, mostra o IP público e um "copiar comando de connect".
-5. **Placar ao vivo:** receptor de `logaddress_add_http`, página `/live` (placar, kill feed, K/D, MVP) acessível pela rede.
+5. ✅ **Placar ao vivo:** receptor de `logaddress_add_http`, página `/live` (placar, kill feed, K/D, MVP) acessível pela rede.
 6. **Pós-MVP:** robô de versões (rotina agendada abrindo PR no manifesto), ranking histórico (SQLite), presets de partida, demos, UPnP.
 
 ## Riscos e limites
@@ -127,4 +127,20 @@ Os `.bat` continuam funcionando durante a transição e são removidos no fim.
 
 ## Próximo passo
 
-Fase 1: criar `app/` com Electron + TypeScript e portar a lógica dos `.bat` para `core/` com testes. Os `.bat` continuam funcionando em paralelo até o app cobrir tudo.
+Fase 3 (a Fase 5 foi adiantada para a LAN): wizard de primeiro uso, bandeja, instalador NSIS testado, auto-update e GitHub Action de release.
+
+### Como ficou a Fase 2 (`app/src/core/doctor.ts`)
+- Cada checagem retorna `ok | warn | error | skip` e, quando dá, uma correção de um destes tipos:
+  `auto` (arquivo, aplicada no "Check & Fix" e antes de todo Start), `setup` / `setup-cs2` (roda o Setup),
+  `elevated` (UAC, só com clique: parar FACEIT, regra de firewall) e `setting` (liga/desliga plugins ou skins).
+- Versão do CS2: API `ISteamApps/UpToDateCheck` com o `ServerVersion` do `steam.inf` (offline = `skip`).
+- Firewall: API COM `HNetCfg.FwPolicy2` (0,4 s; o `Get-NetFirewallApplicationFilter` leva 40 s).
+- **Start = doctor:** aplica as correções `auto`, recusa se houver bloqueio (FACEIT, porta ocupada) e, se o CS2 ou os plugins estiverem desatualizados, roda o Setup e sobe o servidor no fim.
+- **Dia de patch:** se o CS2 instalado for mais novo que o `cs2PatchVersion` do manifesto, oferece "Run without plugins" (`pluginsEnabled=false` tira o MetaMod do `gameinfo.gi`; o servidor sobe vanilla).
+
+### Como ficou a Fase 5 (placar ao vivo)
+- O launch passa `+log on +mp_logdetail 3 +logaddress_add_http "http://127.0.0.1:3001/log/<token>"`. O token fica nas settings (`liveToken`) e o endpoint só aceita POST vindo de loopback.
+- `src/core/live/parser.ts` lê o log; `match.ts` monta o placar (K/D/A, ADR com dano limitado à vida restante, HS%, dinheiro, vivo/morto, kill feed, rounds, bomba). Frags do warmup são zerados no `Match_Start`.
+- Servidor separado em `0.0.0.0:3001`, só leitura (sem RCON, sem settings, sem SteamID). Página `/live` com SSE e fallback de polling. Aba **Live** no app com os links (`nitron.local` e IP da LAN), QR code e preview.
+- Doctor: checa a regra de firewall para a porta 3001 (redes privadas) e oferece criar com UAC.
+- Visto no servidor real: o formato das linhas bate e a linha `"Bot<6><BOT>" switched from team` vem **sem** o campo de time (o parser aceita). Sem humanos no servidor o CS2 não avança o jogo, então kills reais só dá para ver com alguém jogando.

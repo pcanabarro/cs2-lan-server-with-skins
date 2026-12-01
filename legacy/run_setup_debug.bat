@@ -2,10 +2,10 @@
 setlocal EnableExtensions
 
 echo Running setup in debug mode...
-echo Script path: %~dp0setup_cs2_lan.bat
+echo Script path: %~dp0..\setup_cs2_lan.bat
 echo.
 
-call "%~dp0setup_cs2_lan.bat"
+call "%~dp0..\setup_cs2_lan.bat"
 set "EXIT_CODE=%ERRORLEVEL%"
 
 echo.

@@ -63,7 +63,7 @@ Panel in a browser: `http://localhost/config` or `http://<pc>/config`, on the fr
 `/config` is a 403 and the panel's `/api/*` a 404, because the panel holds the RCON password and the GSLT.
 
 Release (auto-update for everyone who installed): bump `version` in `package.json`, commit, then
-`git tag app-vX.Y.Z && git push origin app-vX.Y.Z`. `.github/workflows/release-app.yml` builds and publishes
+`git tag vX.Y.Z && git push origin vX.Y.Z`. `.github/workflows/release-app.yml` builds and publishes
 the installer to GitHub Releases; installed apps download it and ask to restart.
 
 Layout: `src/core` (pure logic, tested in `test/`), `src/server` (HTTP API), `src/electron` (window), `ui/` (front-end).

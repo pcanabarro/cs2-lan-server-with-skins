@@ -7,8 +7,8 @@ Servidor CS2 de LAN com skins (MetaMod + CounterStrikeSharp + Inventory Simulato
 
 ## Estado (2026-12-02)
 - App 1.0.0 na `master` (PR #1 e #2): fases 1, 2, 3 e 5, aba Matches, página dos amigos com Placar / Stats / Veto,
-  repo organizado (`scripts/`, README com prints em `docs/images/`, licença MIT). Tag `app-v1.0.0` publica o instalador.
-- Próximas versões: subir `version` em `app/package.json` (e o lock) e criar a tag `app-vX.Y.Z` (o workflow confere).
+  repo organizado (`scripts/`, README com prints em `docs/images/`, licença MIT). Tag `v1.0.0` publica o instalador.
+- Próximas versões: subir `version` em `app/package.json` (e o lock) e criar a tag `vX.Y.Z` (o workflow confere).
 - Prints do README: gerados com dados de exemplo (servidor de prévia + Edge headless via CDP), nunca com dados reais.
 - Fase 4 (descoberta A2S) fica para a 1.1.
 

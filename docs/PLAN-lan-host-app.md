@@ -150,7 +150,7 @@ Fase 4: descoberta na LAN (A2S) + botão "Entrar" (`steam://connect`) e, no modo
 - **Bandeja:** fechar a janela esconde na bandeja (placar e painel continuam no ar). Menu: abrir painel, abrir placar, start/stop do servidor, checar updates, sair.
 - **Instalador NSIS** (`npm run dist`): instala por usuário (sem admin), atalhos na área de trabalho e no menu Iniciar. Testado: instalar em silêncio, abrir, API/doctor/placar ok, desinstalar limpo.
 - **Auto-update:** `electron-updater` lendo os Releases públicos do GitHub; checa ao abrir e a cada 4 h, baixa sozinho e pergunta se reinicia (reiniciar o app não derruba o servidor CS2).
-- **Release:** `.github/workflows/release-app.yml`. Suba a `version` em `app/package.json`, commit, `git tag app-vX.Y.Z && git push origin app-vX.Y.Z`. A Action roda os testes, gera o instalador e publica o Release.
+- **Release:** `.github/workflows/release-app.yml`. Suba a `version` em `app/package.json`, commit, `git tag vX.Y.Z && git push origin vX.Y.Z`. A Action roda os testes, gera o instalador e publica o Release.
 - Sem assinatura de código: o Windows SmartScreen mostra "app desconhecido" (Mais informações → Executar assim mesmo).
 
 ### Depois da Fase 3 (2026-12-02, sem commit até o usuário aprovar)

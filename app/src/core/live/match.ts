@@ -1,0 +1,475 @@
+import { parseLogLine, roundReasonLabel, stripPrefix, type LogEvent, type LogPlayer, type Team } from './parser.js';
+
+export interface LivePlayer {
+  id: number;
+  name: string;
+  team: Team;
+  bot: boolean;
+  kills: number;
+  deaths: number;
+  assists: number;
+  headshots: number;
+  damage: number;
+  adr: number;
+  hsPercent: number;
+  money: number | null;
+  alive: boolean;
+  connected: boolean;
+  /** Health this round (from damage events; 100 at round start). */
+  health: number;
+  /** Rounds this player finished on CT or T. */
+  rounds: number;
+  /** HLTV 1.0 rating so far (null before the first round ends). */
+  rating: number | null;
+}
+
+/** Everything the stats page needs about one player in one match (not sent on the public stream). */
+export interface PlayerMatchStats {
+  /** SteamID ("[U:1:123]") or "bot:<name>": stays on the host PC, the public API sends names only. */
+  key: string;
+  name: string;
+  bot: boolean;
+  team: Team;
+  kills: number;
+  deaths: number;
+  assists: number;
+  flashAssists: number;
+  headshots: number;
+  damage: number;
+  utilityDamage: number;
+  rounds: number;
+  firstKills: number;
+  firstDeaths: number;
+  /** Rounds with exactly 1, 2, 3, 4 and 5 kills. */
+  multiKills: [number, number, number, number, number];
+  clutchesWon: number;
+  clutchesLost: number;
+  /** Biggest clutch won: 1vN. */
+  bestClutch: number;
+  plants: number;
+  defuses: number;
+  weapons: Record<string, { kills: number; headshots: number }>;
+  /** Kills with log flags: noscope, penetrated (wallbang), throughsmoke, attackerblind, attackerinair. */
+  special: Record<string, number>;
+}
+
+export interface MatchStatsSnapshot {
+  map: string | null;
+  phase: MatchPhase;
+  startedAt: number | null;
+  score: { ct: number; t: number };
+  rounds: RoundResult[];
+  players: PlayerMatchStats[];
+}
+
+export interface KillFeedEntry {
+  at: number;
+  attacker: string;
+  attackerTeam: Team;
+  victim: string;
+  victimTeam: Team;
+  weapon: string;
+  headshot: boolean;
+  flags: string[];
+}
+
+export interface RoundResult {
+  round: number;
+  winner: Team;
+  reason: string;
+}
+
+export type MatchPhase = 'idle' | 'warmup' | 'live' | 'over';
+
+export interface LiveSnapshot {
+  map: string | null;
+  phase: MatchPhase;
+  round: number;
+  /** When the current match went live (warmup ended / mp_restartgame). Null in warmup or idle. */
+  startedAt: number | null;
+  score: { ct: number; t: number };
+  players: LivePlayer[];
+  killFeed: KillFeedEntry[];
+  rounds: RoundResult[];
+  bomb: { planted: boolean; site: string | null };
+  topFragger: string | null;
+  updatedAt: number;
+  /** Increases on every change: lets clients skip identical frames. */
+  version: number;
+}
+
+interface PlayerState extends Omit<LivePlayer, 'adr' | 'hsPercent' | 'rating'>, Omit<PlayerMatchStats, keyof LivePlayer | 'key'> {
+  key: string;
+  /** Kills this round (for multi-kills). */
+  roundKills: number;
+}
+
+const GRENADE_DAMAGE = /^(hegrenade|inferno|molotov|incgrenade|flashbang|smokegrenade|decoy)$/;
+const SPECIAL_FLAGS = ['noscope', 'penetrated', 'throughsmoke', 'attackerblind', 'attackerinair'];
+
+/** HLTV 1.0 rating: kills, survival and multi-kill rounds per round against the pro averages. */
+export function hltvRating(rounds: number, kills: number, deaths: number, multi: readonly number[]): number | null {
+  if (rounds <= 0) return null;
+  const killRating = kills / rounds / 0.679;
+  const survivalRating = (rounds - deaths) / rounds / 0.317;
+  const rmk = ((multi[0] ?? 0) + 4 * (multi[1] ?? 0) + 9 * (multi[2] ?? 0) + 16 * (multi[3] ?? 0) + 25 * (multi[4] ?? 0)) / rounds / 1.277;
+  return Math.round(((killRating + 0.7 * survivalRating + rmk) / 2.7) * 100) / 100;
+}
+
+const KILL_FEED_SIZE = 12;
+
+/** Turns log events into a live scoreboard. Feed it raw log text with ingest(). */
+export class MatchState {
+  private map: string | null = null;
+  private phase: MatchPhase = 'idle';
+  private startedAt: number | null = null;
+  private score = { ct: 0, t: 0 };
+  private players = new Map<string, PlayerState>();
+  private killFeed: KillFeedEntry[] = [];
+  private rounds: RoundResult[] = [];
+  private bomb = { planted: false, site: null as string | null };
+  private nextId = 1;
+  /** Opening kill already happened this round. */
+  private roundHadKill = false;
+  /** First 1vN of the round, per side: decided at team_win. */
+  private clutch: Partial<Record<'CT' | 'T', { key: string; vs: number }>> = {};
+  private version = 0;
+  private updatedAt = Date.now();
+  private jsonBuffer: string[] | null = null;
+  private readonly listeners = new Set<() => void>();
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  /** A new server launch: forget everything. */
+  reset(map: string | null = null): void {
+    this.map = map;
+    this.phase = map ? 'warmup' : 'idle';
+    this.startedAt = null;
+    this.score = { ct: 0, t: 0 };
+    this.players.clear();
+    this.clearStats();
+    this.touch();
+  }
+
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** Accepts a raw POST body (many lines). Returns how many events were applied. */
+  ingest(text: string): number {
+    let applied = 0;
+    for (const line of text.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      if (this.collectJson(line)) continue;
+      const event = parseLogLine(line);
+      if (event && this.apply(event)) applied++;
+    }
+    if (applied) this.touch();
+    return applied;
+  }
+
+  snapshot(): LiveSnapshot {
+    const roundsPlayed = Math.max(this.score.ct + this.score.t, 0);
+    const players = [...this.players.values()]
+      .filter((p) => p.connected || p.kills || p.deaths)
+      .map((p): LivePlayer => {
+        const rounds = p.rounds || roundsPlayed;
+        return {
+          id: p.id, name: p.name, team: p.team, bot: p.bot, kills: p.kills, deaths: p.deaths, assists: p.assists,
+          headshots: p.headshots, damage: p.damage, money: p.money, alive: p.alive, connected: p.connected,
+          health: p.health, rounds: p.rounds,
+          adr: rounds ? Math.round(p.damage / rounds) : p.damage,
+          hsPercent: p.kills ? Math.round((p.headshots / p.kills) * 100) : 0,
+          rating: this.liveRating(p),
+        };
+      })
+      .sort((a, b) => b.kills - a.kills || b.damage - a.damage || a.deaths - b.deaths);
+    const top = players.find((p) => p.kills > 0);
+    return {
+      map: this.map,
+      phase: this.phase,
+      round: this.phase === 'live' ? roundsPlayed + 1 : roundsPlayed,
+      startedAt: this.startedAt,
+      score: { ...this.score },
+      players,
+      killFeed: [...this.killFeed],
+      rounds: [...this.rounds],
+      bomb: { ...this.bomb },
+      topFragger: top?.name ?? null,
+      updatedAt: this.updatedAt,
+      version: this.version,
+    };
+  }
+
+  /**
+   * Rating on the scoreboard counts the round in progress too, so it shows from round 1
+   * (the archive uses finished rounds only).
+   */
+  private liveRating(p: PlayerState): number | null {
+    if (this.phase !== 'live') return hltvRating(p.rounds, p.kills, p.deaths, p.multiKills);
+    const multi = [...p.multiKills];
+    if (p.roundKills > 0) multi[Math.min(p.roundKills, 5) - 1]++;
+    return hltvRating(p.rounds + 1, p.kills, p.deaths, multi);
+  }
+
+  /** Detailed per-player stats for the match archive (stays on the host PC). */
+  statsSnapshot(): MatchStatsSnapshot {
+    const players = [...this.players.values()]
+      .filter((p) => (p.team === 'CT' || p.team === 'T') && (p.rounds > 0 || p.kills || p.deaths))
+      .map((p): PlayerMatchStats => ({
+        key: p.key, name: p.name, bot: p.bot, team: p.team, kills: p.kills, deaths: p.deaths, assists: p.assists,
+        flashAssists: p.flashAssists, headshots: p.headshots, damage: p.damage, utilityDamage: p.utilityDamage,
+        rounds: p.rounds, firstKills: p.firstKills, firstDeaths: p.firstDeaths, multiKills: [...p.multiKills],
+        clutchesWon: p.clutchesWon, clutchesLost: p.clutchesLost, bestClutch: p.bestClutch, plants: p.plants,
+        defuses: p.defuses, weapons: structuredClone(p.weapons), special: { ...p.special },
+      }));
+    return { map: this.map, phase: this.phase, startedAt: this.startedAt, score: { ...this.score }, rounds: [...this.rounds], players };
+  }
+
+  private touch(): void {
+    this.version++;
+    this.updatedAt = this.now();
+    for (const l of this.listeners) l();
+  }
+
+  private clearStats(): void {
+    for (const p of this.players.values()) {
+      Object.assign(p, {
+        kills: 0, deaths: 0, assists: 0, headshots: 0, damage: 0, alive: true, health: 100, rounds: 0, roundKills: 0,
+        flashAssists: 0, utilityDamage: 0, firstKills: 0, firstDeaths: 0, multiKills: [0, 0, 0, 0, 0], clutchesWon: 0,
+        clutchesLost: 0, bestClutch: 0, plants: 0, defuses: 0, weapons: {}, special: {},
+      });
+    }
+    this.roundHadKill = false;
+    this.clutch = {};
+    this.killFeed = [];
+    this.rounds = [];
+    this.bomb = { planted: false, site: null };
+  }
+
+  private player(lp: LogPlayer): PlayerState {
+    const bot = lp.steamId === 'BOT';
+    // Bots have no SteamID; their name is stable while they stay in the server.
+    const key = bot ? `bot:${lp.name}` : lp.steamId || `uid:${lp.userId}`;
+    let p = this.players.get(key);
+    if (!p) {
+      p = {
+        key, id: this.nextId++, name: lp.name, team: lp.team, bot, kills: 0, deaths: 0, assists: 0, headshots: 0,
+        damage: 0, money: null, alive: true, connected: true, health: 100, rounds: 0, roundKills: 0,
+        flashAssists: 0, utilityDamage: 0, firstKills: 0, firstDeaths: 0, multiKills: [0, 0, 0, 0, 0], clutchesWon: 0,
+        clutchesLost: 0, bestClutch: 0, plants: 0, defuses: 0, weapons: {}, special: {},
+      };
+      this.players.set(key, p);
+    }
+    p.name = lp.name;
+    p.connected = true;
+    if (lp.team !== 'NONE') p.team = lp.team;
+    return p;
+  }
+
+  private apply(e: LogEvent): boolean {
+    switch (e.type) {
+      case 'kill': {
+        const a = this.player(e.attacker);
+        const v = this.player(e.victim);
+        v.deaths++;
+        v.alive = false;
+        v.health = 0;
+        // Team kills subtract like in-game.
+        const enemy = a.key !== v.key && !(a.team === v.team && a.team !== 'NONE');
+        if (a.key !== v.key) a.kills += enemy ? 1 : -1;
+        if (e.headshot && a.team !== v.team) a.headshots++;
+        if (enemy) {
+          a.roundKills++;
+          const w = (a.weapons[e.weapon] ??= { kills: 0, headshots: 0 });
+          w.kills++;
+          if (e.headshot) w.headshots++;
+          for (const f of e.flags) if (SPECIAL_FLAGS.includes(f)) a.special[f] = (a.special[f] ?? 0) + 1;
+          if (!this.roundHadKill && this.phase === 'live') {
+            a.firstKills++;
+            v.firstDeaths++;
+          }
+        }
+        this.roundHadKill = true;
+        this.noteClutch();
+        this.killFeed.unshift({
+          at: this.now(), attacker: a.name, attackerTeam: a.team, victim: v.name, victimTeam: v.team,
+          weapon: e.weapon, headshot: e.headshot, flags: e.flags,
+        });
+        this.killFeed.length = Math.min(this.killFeed.length, KILL_FEED_SIZE);
+        return true;
+      }
+      case 'suicide': {
+        const p = this.player(e.player);
+        p.deaths++;
+        p.alive = false;
+        p.health = 0;
+        this.noteClutch();
+        return true;
+      }
+      case 'assist': {
+        if (e.flash) this.player(e.attacker).flashAssists++;
+        else this.player(e.attacker).assists++;
+        return true;
+      }
+      case 'damage': {
+        const a = this.player(e.attacker);
+        const v = this.player(e.victim);
+        // Damage counts only up to the health the victim had (ADR rule).
+        const dealt = Math.max(0, Math.min(e.damage, v.health));
+        v.health = e.health;
+        if (a.team !== v.team) {
+          a.damage += dealt;
+          if (GRENADE_DAMAGE.test(e.weapon)) a.utilityDamage += dealt;
+        }
+        return true;
+      }
+      case 'team_switch': {
+        const p = this.player(e.player);
+        p.team = e.to;
+        return true;
+      }
+      case 'entered':
+        this.player(e.player);
+        return true;
+      case 'disconnected': {
+        const p = this.player(e.player);
+        p.connected = false;
+        return true;
+      }
+      case 'money':
+        this.player(e.player).money = e.money;
+        return true;
+      case 'bomb':
+        if (e.action === 'planted') {
+          this.bomb = { planted: true, site: e.site };
+          this.player(e.player).plants++;
+        }
+        if (e.action === 'defused') {
+          this.bomb = { planted: false, site: null };
+          this.player(e.player).defuses++;
+        }
+        return e.action === 'planted' || e.action === 'defused';
+      case 'round_start':
+        for (const p of this.players.values()) {
+          p.alive = true;
+          p.health = 100;
+          p.roundKills = 0;
+        }
+        this.bomb = { planted: false, site: null };
+        this.roundHadKill = false;
+        this.clutch = {};
+        // The app started mid-match: count it from here.
+        if (this.phase === 'idle') {
+          this.phase = 'live';
+          this.startedAt = this.now();
+        }
+        return true;
+      case 'round_end':
+        return false;
+      case 'match_start':
+        // Fires when warmup ends and on mp_restartgame: warmup frags do not count.
+        if (e.map) this.map = e.map;
+        this.score = { ct: 0, t: 0 };
+        this.clearStats();
+        this.phase = 'live';
+        this.startedAt = this.now();
+        return true;
+      case 'warmup_start':
+        this.phase = 'warmup';
+        this.startedAt = null;
+        return true;
+      case 'warmup_end':
+        return false;
+      case 'team_win':
+        this.score = { ct: e.ct, t: e.t };
+        this.rounds.push({ round: e.ct + e.t, winner: e.team, reason: roundReasonLabel(e.reason) });
+        this.bomb = { planted: false, site: null };
+        if (this.phase === 'live') this.closeRound(e.team);
+        return true;
+      case 'team_score':
+        if (e.team === 'CT') this.score.ct = e.score;
+        if (e.team === 'T') this.score.t = e.score;
+        return true;
+      case 'map':
+        if (e.map !== this.map) this.reset(e.map);
+        return true;
+      case 'game_over':
+        this.phase = 'over';
+        if (e.ct !== null && e.t !== null) this.score = { ct: e.ct, t: e.t };
+        return true;
+    }
+  }
+
+  /** After a death: the first time a side is down to one player against at least one enemy, that is a clutch. */
+  private noteClutch(): void {
+    if (this.phase !== 'live') return;
+    const alive = (team: Team) => [...this.players.values()].filter((p) => p.team === team && p.connected && p.alive);
+    for (const [side, other] of [['CT', 'T'], ['T', 'CT']] as const) {
+      if (this.clutch[side]) continue;
+      const mine = alive(side);
+      const enemies = alive(other).length;
+      if (mine.length === 1 && enemies >= 1) this.clutch[side] = { key: mine[0].key, vs: enemies };
+    }
+  }
+
+  /** Round won by `winner`: rounds played, multi-kills, clutches. */
+  private closeRound(winner: Team): void {
+    for (const p of this.players.values()) {
+      if ((p.team === 'CT' || p.team === 'T') && p.connected) p.rounds++;
+      if (p.roundKills > 0) p.multiKills[Math.min(p.roundKills, 5) - 1]++;
+      p.roundKills = 0;
+    }
+    for (const side of ['CT', 'T'] as const) {
+      const c = this.clutch[side];
+      const p = c && this.players.get(c.key);
+      if (!c || !p) continue;
+      if (side === winner) {
+        p.clutchesWon++;
+        p.bestClutch = Math.max(p.bestClutch, c.vs);
+      } else {
+        p.clutchesLost++;
+      }
+    }
+    this.clutch = {};
+  }
+
+  /**
+   * CS2 prints a "round_stats" JSON block at each round end (JSON_BEGIN ... JSON_END,
+   * one log line per row). It is the authoritative score; collect and apply it.
+   */
+  private collectJson(line: string): boolean {
+    const msg = stripPrefix(line);
+    if (this.jsonBuffer === null) {
+      if (!msg.startsWith('JSON_BEGIN')) return false;
+      this.jsonBuffer = [msg.replace(/^JSON_BEGIN/, '')];
+    } else {
+      this.jsonBuffer.push(msg);
+    }
+    if (msg.includes('JSON_END')) {
+      const text = this.jsonBuffer.join('\n').replace(/JSON_END.*$/s, '');
+      this.jsonBuffer = null;
+      this.applyRoundStats(text);
+    } else if (this.jsonBuffer.length > 200) {
+      this.jsonBuffer = null; // malformed block, give up
+    }
+    return true;
+  }
+
+  private applyRoundStats(text: string): void {
+    try {
+      const json = JSON.parse(text) as { name?: string; score_ct?: string; score_t?: string; map?: string };
+      if (json.name !== 'round_stats') return;
+      const ct = Number(json.score_ct);
+      const t = Number(json.score_t);
+      if (Number.isFinite(ct) && Number.isFinite(t)) {
+        this.score = { ct, t };
+        this.touch();
+      }
+      if (json.map && !this.map) this.map = json.map;
+    } catch {
+      // Unknown format: the per-event score still works.
+    }
+  }
+}

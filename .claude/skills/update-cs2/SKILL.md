@@ -1,14 +1,14 @@
 ---
 name: update-cs2
-description: Atualiza este repo (servidor CS2 LAN com skins) para a versão mais recente do CS2 — descobre as últimas versões de MetaMod, CounterStrikeSharp e Inventory Simulator, atualiza os pins em repair_skins_plugin.bat, roda o setup (steamcmd + plugins) e valida servidor/plugins/RCON. Use quando o usuário pedir para "atualizar o cs2", "atualizar plugins", "saiu update do CS2", "servidor parou de funcionar depois do update" ou similar.
+description: Atualiza este repo (servidor CS2 LAN com skins) para a versão mais recente do CS2 — descobre as últimas versões de MetaMod, CounterStrikeSharp e Inventory Simulator, atualiza os pins em scripts/setup-server.bat e no manifest.json, roda o setup (steamcmd + plugins) e valida servidor/plugins/RCON. Use quando o usuário pedir para "atualizar o cs2", "atualizar plugins", "saiu update do CS2", "servidor parou de funcionar depois do update" ou similar.
 ---
 
 # Atualizar o servidor CS2 LAN para a versão mais recente
 
 Contexto do repo:
 - Windows host, servidor dedicado em `C:\cs2server` (no WSL: `/mnt/c/cs2server`). steamcmd em `C:\cs2server\tools\steamcmd`.
-- `repair_skins_plugin.bat` (chamado por `setup_cs2_lan.bat`) para o servidor, roda `steamcmd app_update 730 validate`, instala os plugins, re-aplica o patch do `gameinfo.gi` e copia `cfg/` para o servidor.
-- As versões dos plugins ficam **só** em 3 variáveis no topo de `repair_skins_plugin.bat`:
+- `scripts/setup-server.bat` para o servidor, roda `steamcmd app_update 730 validate`, instala os plugins, re-aplica o patch do `gameinfo.gi` e copia `cfg/` para o servidor.
+- As versões dos plugins ficam **só** em 3 variáveis no topo de `scripts/setup-server.bat`:
   `METAMOD_VERSION`, `COUNTERSTRIKESHARP_VERSION`, `INVENTORYSIM_VERSION` (+ comentário `Verified on <data>`).
 
 Se estiver rodando no WSL, comandos Windows vão via `cmd.exe /c ...` / `powershell.exe -NoProfile -Command ...` (filtre `| tr -d '\r'`).
@@ -16,7 +16,7 @@ Se estiver rodando no WSL, comandos Windows vão via `cmd.exe /c ...` / `powersh
 ## 1. Estado atual
 
 ```bash
-grep -E '^set "(METAMOD|COUNTERSTRIKESHARP|INVENTORYSIM)_VERSION=' repair_skins_plugin.bat
+grep -E '^set "(METAMOD|COUNTERSTRIKESHARP|INVENTORYSIM)_VERSION=' scripts/setup-server.bat
 grep -E 'PatchVersion|VersionDate' /mnt/c/cs2server/game/csgo/steam.inf
 ```
 
@@ -56,7 +56,9 @@ Se o build do MetaMod ainda não estiver no `mmsdrop`, use o build anterior que 
 
 ## 4. Atualizar os pins
 
-Edite **somente** as 3 variáveis e a linha `REM Verified on YYYY-MM-DD ...` em `repair_skins_plugin.bat`. O arquivo é CRLF: use a ferramenta Edit e não reescreva o arquivo inteiro.
+Edite **somente** as 3 variáveis e a linha `REM Verified on YYYY-MM-DD ...` em `scripts/setup-server.bat`. O arquivo é CRLF: use a ferramenta Edit e não reescreva o arquivo inteiro.
+
+Atualize também o `manifest.json` na raiz com as mesmas versões, mais `cs2PatchVersion` (do `steam.inf`) e `verifiedAt`. É de lá que o app (`app/`) lê as versões: os amigos recebem a versão nova direto do GitHub quando ela chega no `master`. As duas fontes **precisam** bater; rode `cd app && npx vitest run` para validar o formato.
 
 Confira se as cvars do plugin mudaram:
 ```bash
@@ -71,7 +73,7 @@ Remova de `cfg/InventorySimulator/config.cfg` as cvars que deixaram de existir. 
 
 ```bash
 # --inner pula o wrapper interativo (pause). 2º arg: 0 = atualiza CS2, 1 = só plugins
-cmd.exe /c 'cd /d C:\Users\pedro\repos\lan-cs-plugin && repair_skins_plugin.bat --inner 0' 2>&1 | tr -d '\r' | tail -30
+cmd.exe /c 'cd /d C:\Users\pedro\repos\lan-cs-plugin && scripts\setup-server.bat --inner 0' 2>&1 | tr -d '\r' | tail -30
 ```
 Pode levar de 10 a 30 min (o validate verifica uns 70 GB). Rode em background. Sucesso = `Success! App '730' fully installed.` + `[9/9] Repair complete.`
 
@@ -83,18 +85,18 @@ Pode levar de 10 a 30 min (o validate verifica uns 70 GB). Rode em background. S
    Se estiver rodando, peça ao usuário para fechar o FACEIT e rodar `sc stop FACEITService` como admin.
 3. Suba o servidor com o `.bat`. **Não** passe a saída por pipe: o `cs2.exe` herda o pipe e o comando trava.
    ```bash
-   cmd.exe /c 'cd /d C:\Users\pedro\repos\lan-cs-plugin && start_cs2_lan_competitive.bat de_mirage 1' > /dev/null 2>&1 &
+   cmd.exe /c 'cd /d C:\Users\pedro\repos\lan-cs-plugin && scripts\start-competitive.bat de_mirage 1' > /dev/null 2>&1 &
    ```
    Espere a porta: `Get-NetTCPConnection -LocalPort 27015 -State Listen` deve mostrar `0.0.0.0`.
 4. Plugins: o log mais recente em `/mnt/c/cs2server/game/csgo/addons/counterstrikesharp/logs/` deve ter `Finished loading plugin InventorySimulator` e nenhum erro de gamedata/signature.
-5. RCON, com o Node do Windows (é lá que está o `rcon-client`). Escreva um script temporário em `web-ui/`, rode e apague:
+5. RCON, com o Node do Windows (é lá que está o `rcon-client`). Escreva um script temporário em `app/`, rode e apague:
    ```js
    const fs=require('fs'); const { Rcon } = require('rcon-client');
    const pw=fs.readFileSync('../.env','utf8').match(/^RCON_PASSWORD=(.*)$/m)[1].trim();
    (async()=>{ const r=await Rcon.connect({host:'127.0.0.1',port:27015,password:pw,timeout:3000});
      console.log(await r.send('mp_warmuptime')); r.end(); })().catch(e=>console.log('ERR',e.message));
    ```
-   `cmd.exe /c "cd /d C:\\Users\\pedro\\repos\\lan-cs-plugin\\web-ui && node rcontest.tmp.js"`
+   `cmd.exe /c "cd /d C:\\Users\\pedro\\repos\\lan-cs-plugin\\app && node rcontest.tmp.cjs"`
 6. Peça ao usuário para entrar no servidor (`connect nitron.local:27015`) e testar `!ws`.
 
 Nunca imprima o conteúdo do `.env` nem o `sv_setsteamaccount` da linha de comando do processo. Mascare esses valores.

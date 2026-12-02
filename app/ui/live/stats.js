@@ -1,0 +1,292 @@
+'use strict';
+// Stats tab: leaderboard, records, maps, weapons and match history from /api/stats. Uses common.js.
+
+let stats = null;
+let statsLoadedAt = 0;
+let sortKey = 'rating';
+let sortDir = -1;
+let openPlayer = null;
+let openMatch = null;
+
+const num = (v, digits = 0) => (v === null || v === undefined ? '-' : digits ? Number(v).toFixed(digits) : String(v));
+const winPct = (p) => (p.wins + p.losses + p.draws ? Math.round((p.wins / (p.wins + p.losses + p.draws)) * 100) : null);
+const SORTERS = {
+    name: (p) => p.name.toLowerCase(),
+    form: (p) => p.form.filter((r) => r === 'W').length,
+    winPct: (p) => winPct(p) ?? -1,
+    aces: (p) => p.multiKills[4],
+};
+
+async function loadStats(force) {
+    if (!force && stats && Date.now() - statsLoadedAt < 20_000) return;
+    try {
+        const res = await fetch('/api/stats', { cache: 'no-store' });
+        const data = await res.json();
+        statsLoadedAt = Date.now();
+        if (!data.available) {
+            showStatsEmpty(data.error ? `Stats are unavailable: ${data.error}` : 'Stats open when the host app is running.');
+            return;
+        }
+        stats = data;
+        renderStats();
+    } catch {
+        if (!stats) showStatsEmpty('Could not load the stats. Retrying...');
+    }
+}
+
+function showStatsEmpty(text) {
+    $('statsEmpty').hidden = false;
+    $('statsEmpty').textContent = text;
+    $('statsBody').hidden = true;
+}
+
+function renderStats() {
+    if (!stats.totals.matches) return showStatsEmpty('No matches yet. Stats show up here after the first round of a match is played (after warmup).');
+    $('statsEmpty').hidden = true;
+    $('statsBody').hidden = false;
+    const t = stats.totals;
+    $('statsSub').textContent = `${t.matches} match${t.matches === 1 ? '' : 'es'} on this server. Updated ${new Date(stats.generatedAt).toLocaleTimeString()}.`;
+
+    const tiles = [
+        ['Matches', t.matches], ['Rounds', t.rounds], ['Kills', t.kills], ['Headshots', t.headshotPercent === null ? '-' : `${t.headshotPercent}%`],
+        ['Players', t.players], ['Hours played', t.hours], ['Aces', t.aces],
+    ];
+    $('statTiles').replaceChildren(...tiles.map(([label, value]) => {
+        const d = el('div', undefined, 'tile');
+        d.append(el('strong', value), el('span', label));
+        return d;
+    }));
+
+    renderLeaderboard();
+    renderRecords();
+    renderMaps();
+    renderWeapons();
+    renderHistory();
+}
+
+function visiblePlayers() {
+    const bots = $('showBots').checked;
+    const list = stats.players.filter((p) => bots || !p.bot);
+    const get = SORTERS[sortKey] ?? ((p) => p[sortKey] ?? -1);
+    return list.sort((a, b) => {
+        const x = get(a);
+        const y = get(b);
+        return (x < y ? -1 : x > y ? 1 : 0) * sortDir || b.kills - a.kills;
+    });
+}
+
+function renderLeaderboard() {
+    document.querySelectorAll('#leader th[data-sort]').forEach((th) => {
+        th.classList.toggle('sorted', th.dataset.sort === sortKey);
+        th.dataset.dir = th.dataset.sort === sortKey ? (sortDir > 0 ? 'asc' : 'desc') : '';
+    });
+    const rows = [];
+    visiblePlayers().forEach((p, i) => {
+        const tr = el('tr', undefined, 'prow' + (openPlayer === p.id ? ' open' : ''));
+        tr.tabIndex = 0;
+        const name = el('td', undefined, 'name');
+        name.append(el('span', p.name, 'n'));
+        if (p.bot) name.append(el('span', 'BOT', 'bot'));
+        const form = el('td', undefined, 'opt form');
+        form.append(...p.form.slice(0, 5).map((r) => el('span', r, 'f-' + r)));
+        const wp = winPct(p);
+        tr.append(
+            el('td', i + 1, 'rank'), name, form,
+            el('td', p.matches),
+            el('td', wp === null ? '-' : `${wp}%`),
+            el('td', p.kills, 'opt'), el('td', p.deaths, 'opt'),
+            el('td', num(p.kd, 2), p.kd >= 1.1 ? 'pos' : p.kd < 0.9 ? 'neg' : ''),
+            el('td', num(p.adr)),
+            el('td', p.hsPercent === null ? '-' : `${p.hsPercent}%`, 'opt'),
+            el('td', p.adr === null ? '-' : `${p.firstKills}-${p.firstDeaths}`, 'opt2'),
+            el('td', p.adr === null ? '-' : p.clutchesWon, 'opt2'),
+            el('td', p.adr === null ? '-' : p.multiKills[4], 'opt2'),
+            el('td', num(p.rating, 2), 'rating ' + ratingClass(p.rating)),
+        );
+        const toggle = () => { openPlayer = openPlayer === p.id ? null : p.id; renderLeaderboard(); };
+        tr.addEventListener('click', toggle);
+        tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+        rows.push(tr);
+        if (openPlayer === p.id) rows.push(playerDetail(p));
+    });
+    if (!rows.length) {
+        const tr = el('tr', undefined, 'empty');
+        const td = el('td', 'Only bots played so far. Tick "Show bots" to see them.');
+        td.colSpan = 14;
+        tr.append(td);
+        rows.push(tr);
+    }
+    $('leaderBody').replaceChildren(...rows);
+}
+
+function playerDetail(p) {
+    const tr = el('tr', undefined, 'detail');
+    const td = el('td');
+    td.colSpan = 14;
+    const wrap = el('div', undefined, 'pdetail');
+
+    const facts = el('div', undefined, 'pfacts');
+    const fact = (label, value) => {
+        const d = el('div', undefined, 'fact');
+        d.append(el('strong', value), el('span', label));
+        facts.append(d);
+    };
+    fact('Record', `${p.wins}W ${p.losses}L${p.draws ? ` ${p.draws}D` : ''}`);
+    fact('Kills / round', num(p.kpr, 2));
+    fact('Assists', p.assists);
+    if (p.adr !== null) {
+        fact('Flash assists', p.flashAssists);
+        fact('Grenade damage', p.utilityDamage);
+        fact('Clutches', `${p.clutchesWon}/${p.clutchesWon + p.clutchesLost}${p.bestClutch ? ` · best 1v${p.bestClutch}` : ''}`);
+        fact('Bombs', `${p.plants} planted · ${p.defuses} defused`);
+        fact('Multi-kills', `${p.multiKills[1]}×2K ${p.multiKills[2]}×3K ${p.multiKills[3]}×4K ${p.multiKills[4]}×5K`);
+    }
+    if (p.mvps) fact('MVPs', p.mvps);
+    if (p.best) fact('Best match', `${p.best.kills} kills · ${mapName(p.best.map)}`);
+    const special = Object.entries({ penetrated: 'wallbangs', noscope: 'no-scopes', throughsmoke: 'through smoke', attackerblind: 'while flashed', attackerinair: 'in the air' })
+        .filter(([k]) => p.special[k]).map(([k, label]) => `${p.special[k]} ${label}`);
+    if (special.length) fact('Highlights', special.join(' · '));
+    wrap.append(facts);
+
+    if (p.weapons.length) {
+        const box = el('div', undefined, 'pbox');
+        box.append(el('h3', 'Weapons'));
+        const max = p.weapons[0].kills;
+        for (const w of p.weapons) box.append(bar(weaponName(w.weapon), w.kills, max, `${w.kills} · ${w.hsPercent}% HS`));
+        wrap.append(box);
+    }
+    if (p.maps.length) {
+        const box = el('div', undefined, 'pbox');
+        box.append(el('h3', 'Maps'));
+        const max = p.maps[0].matches;
+        for (const m of p.maps) box.append(bar(mapName(m.map), m.matches, max, `${m.matches} · ${m.wins}W`, m.map));
+        wrap.append(box);
+    }
+    td.append(wrap);
+    tr.append(td);
+    return tr;
+}
+
+function bar(label, value, max, text, map) {
+    const row = el('div', undefined, 'bar');
+    const fill = el('div', undefined, 'fill');
+    fill.style.width = `${max ? Math.max(4, (value / max) * 100) : 0}%`;
+    if (map) paintMap(fill, map);
+    row.append(el('span', label, 'bl'), fill, el('span', text, 'bv'));
+    return row;
+}
+
+function renderRecords() {
+    $('records').replaceChildren(...(stats.records.length ? stats.records.map((r) => {
+        const d = el('div', undefined, 'record');
+        d.append(el('span', r.label, 'rl'), el('strong', r.value, 'rv'), el('span', r.player, 'rp'));
+        d.append(el('span', r.map ? `${r.detail} · ${mapName(r.map)} · ${fmtDate(r.at)}` : r.detail, 'rd'));
+        return d;
+    }) : [el('p', 'Records show up after the first detailed match.', 'muted')]));
+}
+
+function renderMaps() {
+    $('mapsList').replaceChildren(...stats.maps.map((m) => {
+        const d = el('div', undefined, 'map-row');
+        paintMap(d, m.map);
+        const head = el('div', undefined, 'map-head');
+        head.append(el('strong', mapName(m.map)), el('span', `${m.matches} match${m.matches === 1 ? '' : 'es'} · ${m.avgRounds} rounds avg`, 'muted small'));
+        d.append(head);
+        const sides = m.ctRounds + m.tRounds;
+        if (sides) {
+            const ct = Math.round((m.ctRounds / sides) * 100);
+            const split = el('div', undefined, 'split');
+            const a = el('span', `CT ${ct}%`, 'ct');
+            const b = el('span', `T ${100 - ct}%`, 't');
+            a.style.flexBasis = `${ct}%`;
+            b.style.flexBasis = `${100 - ct}%`;
+            split.append(a, b);
+            d.append(split);
+        }
+        return d;
+    }));
+}
+
+function renderWeapons() {
+    const list = stats.weapons;
+    if (!list.length) return $('weaponBars').replaceChildren(el('p', 'Weapon stats show up after the first detailed match.', 'muted'));
+    const max = list[0].kills;
+    $('weaponBars').replaceChildren(...list.map((w) => bar(weaponName(w.weapon), w.kills, max, `${w.kills} · ${w.hsPercent}% HS`)));
+}
+
+function renderHistory() {
+    $('history').replaceChildren(...stats.matches.map((m) => {
+        const item = el('div', undefined, 'hmatch' + (openMatch === m.id ? ' open' : ''));
+        const head = el('button', undefined, 'hhead');
+        head.type = 'button';
+        paintMap(head, m.map);
+        const won = m.score[0] > m.score[1] ? 0 : m.score[1] > m.score[0] ? 1 : -1;
+        const score = el('div', undefined, 'hscore');
+        score.append(el('span', m.labels[0], 'lab ' + (m.labels[0] === 'CT' ? 'ct' : '')), el('strong', m.score[0], won === 0 ? 'win' : ''), el('span', ':'),
+            el('strong', m.score[1], won === 1 ? 'win' : ''), el('span', m.labels[1], 'lab ' + (m.labels[1] === 'T' ? 't' : '')));
+        const info = el('div', undefined, 'hinfo');
+        info.append(el('strong', mapName(m.map)), el('span', `${fmtDateTime(m.startedAt)}${m.durationMin ? ` · ${m.durationMin} min` : ''}${m.finished ? '' : ' · unfinished'}`, 'muted small'));
+        head.append(info, score);
+        head.addEventListener('click', () => { openMatch = openMatch === m.id ? null : m.id; renderHistory(); });
+        item.append(head);
+        if (openMatch === m.id) item.append(matchDetail(m));
+        return item;
+    }));
+}
+
+function matchDetail(m) {
+    const box = el('div', undefined, 'hdetail');
+    if (m.rounds.length) {
+        const r = el('div', undefined, 'rounds small-rounds');
+        m.rounds.forEach((x, i) => {
+            const s = el('span', REASON_ICONS[x.reason] ?? '•', 'slot ' + teamClass(x.winner));
+            s.title = `Round ${i + 1}: ${x.winner ?? '?'} (${x.reason})`;
+            r.append(s);
+            if (i + 1 === 12) r.append(el('span', undefined, 'half'));
+        });
+        box.append(r);
+    }
+    const table = el('table', undefined, 'mini');
+    const head = el('tr');
+    for (const h of ['Player', 'K', 'D', 'A', 'ADR', 'HS%', 'Rating']) head.append(el('th', h, h === 'Player' ? 'name' : ''));
+    table.append(el('thead'));
+    table.tHead.append(head);
+    const body = el('tbody');
+    for (const side of ['A', 'B']) {
+        const label = m.labels[side === 'A' ? 0 : 1];
+        const sep = el('tr', undefined, 'sep');
+        const td = el('td', label, label === 'CT' ? 'ct' : label === 'T' ? 't' : '');
+        td.colSpan = 7;
+        sep.append(td);
+        body.append(sep);
+        for (const p of m.players.filter((x) => x.team === side)) {
+            const tr = el('tr');
+            tr.append(el('td', p.name, 'name'), el('td', p.kills, 'k'), el('td', p.deaths), el('td', p.assists), el('td', num(p.adr)),
+                el('td', p.hsPercent === null ? '-' : `${p.hsPercent}%`), el('td', num(p.rating, 2), ratingClass(p.rating)));
+            body.append(tr);
+        }
+    }
+    table.append(body);
+    box.append(table);
+    if (!m.detailed) box.append(el('p', 'Known from round backups only: no ADR, headshots or round details.', 'muted small'));
+    return box;
+}
+
+document.querySelectorAll('#leader th[data-sort]').forEach((th) => {
+    th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        if (sortKey === key) sortDir = -sortDir;
+        else { sortKey = key; sortDir = key === 'name' ? 1 : -1; }
+        renderLeaderboard();
+    });
+});
+$('showBots').addEventListener('change', () => stats && renderLeaderboard());
+
+// Load when the tab opens, refresh every 30 s while it stays open.
+let statsTimer = null;
+onTab((tab) => {
+    clearInterval(statsTimer);
+    if (tab !== 'stats') return;
+    loadStats(false);
+    statsTimer = setInterval(() => loadStats(true), 30_000);
+});

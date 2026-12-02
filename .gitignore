@@ -9,7 +9,7 @@ steam_account_token.txt.copy
 *.log
 
 # Dependencies / build artifacts
-web-ui/node_modules/
+node_modules/
 
 # Local helper/context files not needed in public repo
 .agents/

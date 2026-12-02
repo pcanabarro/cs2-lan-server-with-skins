@@ -1,0 +1,44 @@
+# Builds the Windows installer and publishes it as a GitHub Release.
+# The installed apps auto-update from these releases (electron-updater).
+#
+# To release:  bump "version" in app/package.json, commit, then
+#   git tag app-v0.2.0 && git push origin app-v0.2.0
+name: Release app
+
+on:
+  push:
+    tags: ['app-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write # create the release and upload the installer
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Check tag matches package.json version
+        if: startsWith(github.ref, 'refs/tags/app-v')
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME#app-v}"
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$pkg" ]; then echo "Tag $tag does not match package.json version $pkg"; exit 1; fi
+
+      - run: npm ci
+      - run: npm test
+      - name: Build and publish installer
+        run: npm run release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

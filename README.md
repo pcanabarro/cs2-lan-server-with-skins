@@ -1,114 +1,109 @@
-# CS2 LAN Server (Fast Local Setup)
+<div align="center">
 
-Run a CS2 dedicated server with a local Web UI (`http://localhost:3000`) for start/stop, map control, CFG shortcuts, players, and demos.
+# CS2 LAN Server with Skins
 
-## 1. Requirements
+**Host a Counter-Strike 2 server for your friends in one click, with skins, a live scoreboard, stats and map vetoes.**
 
-- Windows
-- **Node.js LTS** (includes `node` and `npm`)
-- CS2 dedicated server already installed in:
-  - `C:\cs2server`
-- Run `.bat` scripts as **Administrator**
+[Download CS2 LAN Host](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest) · [App docs](app/README.md) · [Plan](docs/PLAN-lan-host-app.md)
 
-## 2. 2-Minute Setup
+</div>
 
-From this repository folder:
+---
 
-1. Update CS2 server + install/repair plugins:
-   - `setup_cs2_lan.bat`
-   - This stops any running dedicated server, runs steamcmd (`app_update 730 validate`),
-     reinstalls MetaMod + CounterStrikeSharp + Inventory Simulator and re-patches `gameinfo.gi`.
-   - Plugins only (no CS2 download): `setup_cs2_lan.bat --skip-cs2-update`
-2. Create env file:
-   - `copy .env.example .env`
-3. Edit `.env`:
-   - Set `RCON_PASSWORD` (required)
-   - Set `STEAM_ACCOUNT_TOKEN` only for internet/public mode (optional for LAN)
-4. Start UI:
-   - `start_ui.bat`
-5. Open:
-   - `http://localhost:3000`
+## What it is
 
-## 3. Quick Local Test
+A Windows desktop app, **CS2 LAN Host**, that installs, updates, repairs and runs a CS2 dedicated server with
+[MetaMod](https://www.sourcemm.net/), [CounterStrikeSharp](https://github.com/roflmuffin/CounterStrikeSharp) and
+[Inventory Simulator](https://github.com/ianlucas/cs2-inventory-simulator-plugin) (your skins from
+[inventory.cstrike.app](https://inventory.cstrike.app), refreshed in game with `!ws`).
 
-1. In Web UI, choose map and `LAN Only (sv_lan 1)`.
-2. Click **START SERVER**.
-3. Open CS2 console and connect:
-   - `connect nitron.local:27015` (host PC is named `nitron`; mDNS name works on the LAN)
-   - or `connect <YOUR_LAN_IP>:27015`
-4. In-game chat:
-   - `!ws`
-5. Use UI controls (warmup/bots/CFG buttons) to confirm RCON works.
+| | |
+|---|---|
+| **One-click server** | First-run wizard, Start/Stop, LAN or Internet mode, maps and game modes. |
+| **Doctor** | Finds and fixes what breaks a server: CS2/plugin versions, `gameinfo.gi`, FACEIT, firewall, ports. |
+| **Friends page** | `http://<your-pc>.local/` on any phone, PC or TV: **Join** button, live **scoreboard**, **stats** and **map veto**. |
+| **Matches** | Every match saved with round restore points, demos, delete and restore. |
+| **Self-updating** | The app and the plugin versions update themselves. |
 
-## 4. Internet/Public Test (Optional)
+## Quick start
 
-1. Set `STEAM_ACCOUNT_TOKEN` in `.env`.
-2. In UI choose `Internet / Public (sv_lan 0)`.
-3. Open router/firewall for port `27015` (TCP+UDP).
-4. Friend connects:
-   - `connect <PUBLIC_IP>:27015`
+1. Download and run the installer from [Releases](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest).
+2. Follow the wizard: it downloads the CS2 server to `C:\cs2server` and installs the plugins.
+3. Click **Start**. Friends open `http://<your-pc>.local/` and press **Join**.
 
-If token is missing, server starts anonymously and external players will be rejected (`LANRESTRICT`).
-UI selection is the source of truth for mode: LAN => `sv_lan 1`, Internet => `sv_lan 0`.
+Playing over the internet: choose **Internet** mode, add a Steam game server token
+([steamcommunity.com/dev/managegameservers](https://steamcommunity.com/dev/managegameservers), app 730) and forward
+port `27015` TCP+UDP on your router.
 
-## 5. Common Fixes
+## Repository layout
 
-### `start_ui.bat` closes or fails
-- Check `start_ui.log` in repo root (launcher writes detailed output there).
-- Ensure `node -v` and `npm -v` work in a new Command Prompt.
+```
+.
+├── app/                 CS2 LAN Host (Electron + Express, TypeScript)
+│   ├── src/core/        server logic: setup, doctor, RCON, matches, stats, veto, live log parser
+│   ├── src/server/      control panel API (127.0.0.1:3000) and friends page (port 80)
+│   ├── src/electron/    desktop shell, tray, auto-update
+│   ├── ui/              control panel; ui/live/ is the public friends page
+│   └── test/            vitest
+├── cfg/                 server configs copied into the CS2 server (server.cfg, Inventory Simulator)
+├── scripts/             manual alternative to the app (Windows .bat)
+├── docs/                plan and design decisions
+├── manifest.json        pinned plugin versions the app installs
+└── .env.example         RCON password / Steam token for the scripts and dev mode
+```
 
-### Players can't join after a CS2 update / plugins stopped working
-- Every CS2 patch requires the server to be updated **and** usually new MetaMod/CounterStrikeSharp/Inventory Simulator builds.
-- Bump the versions at the top of `repair_skins_plugin.bat` (`METAMOD_VERSION`, `COUNTERSTRIKESHARP_VERSION`, `INVENTORYSIM_VERSION`) and run `setup_cs2_lan.bat`.
-- Check the installed CS2 version in `C:\cs2server\game\csgo\steam.inf` (`PatchVersion`).
+## Scripts (without the app)
 
-### Web UI commands fail (`RCON failed ...`)
-- Do not put `rcon_password` in `cfg/server.cfg`: it runs after launch args and overrides `RCON_PASSWORD` from `.env`.
-- The start scripts launch with `-usercon +ip 0.0.0.0` so RCON listens on `127.0.0.1` too.
+Run from a Command Prompt **as Administrator**, after `copy .env.example .env` and setting `RCON_PASSWORD`
+(and `STEAM_ACCOUNT_TOKEN` for internet mode):
 
-### "Acesso negado" / Access denied when starting the server
-- FACEIT Anti-Cheat blocks the dedicated `cs2.exe`. Exit FACEIT and run `sc stop FACEITService` as Administrator.
+| Script | What it does |
+|---|---|
+| `scripts\setup-server.bat` | Updates the CS2 server (steamcmd) and installs MetaMod, CounterStrikeSharp and Inventory Simulator. `--skip-cs2-update` reinstalls plugins only. |
+| `scripts\start-competitive.bat [map] [sv_lan]` | Starts a competitive server. `sv_lan`: `1` LAN (default), `0` internet. |
+| `scripts\start-deathmatch-bots.bat [map] [sv_lan]` | Starts deathmatch with bots. |
 
-### MetaMod/CounterStrikeSharp not loading
-- Re-run `setup_cs2_lan.bat`.
-- Verify `C:\cs2server\game\csgo\gameinfo.gi` contains:
-  - `Game csgo/addons/metamod`
-- This line must be present before launching server.
+## Troubleshooting
 
-### RCON not responding (`ECONNREFUSED`)
-- Start the server first and wait map load.
-- Confirm `RCON_PASSWORD` in `.env` matches server startup password.
+<details>
+<summary><b>Players can't join after a CS2 update / plugins stopped working</b></summary>
 
-### Internet mode selected but still behaves as LAN
-- Ensure there is **no** `sv_lan` line in `cfg/server.cfg` (launch argument must control this).
-- Restart server after config changes.
+Every CS2 patch needs the server updated **and** usually new plugin builds. The app's Doctor handles it; with the
+scripts, bump the versions at the top of `scripts\setup-server.bat` and run it. In Claude Code, `/update-cs2` does it
+for you (`.claude/skills/update-cs2/`).
+</details>
 
-### Server crashes when player uses `!ws`
-- Run `setup_cs2_lan.bat` again to reinstall current plugin builds.
-- This repo now uses stability-first defaults in `cfg/InventorySimulator/config.cfg`:
-  - `invsim_ws_immediately false`
-  - `invsim_ws_cooldown 30`
-  - `invsim_minmodels 1`
-- Restart the dedicated server after applying setup/config changes.
+<details>
+<summary><b>"Access denied" when starting the server</b></summary>
 
-### Server exits instantly
-- Close Faceit Anti-Cheat before launching dedicated server.
+FACEIT Anti-Cheat blocks the dedicated `cs2.exe`. Exit FACEIT and run `sc stop FACEITService` as Administrator
+(the Doctor offers this fix).
+</details>
 
-## 6. Main Scripts
+<details>
+<summary><b>RCON fails</b></summary>
 
-- `start_ui.bat` — main entrypoint (recommended)
-- `setup_cs2_lan.bat` — update CS2 server (steamcmd) + install/repair MetaMod + CounterStrikeSharp + InventorySimulator
-- `start_cs2_lan_competitive.bat` — direct competitive start (advanced/manual)
-- `start_cs2_lan_deathmatch_bots.bat` — direct deathmatch+bots start (advanced/manual)
+Do not put `rcon_password` in `cfg/server.cfg`: it overrides the launch password. Start the server and wait for the
+map to load before sending commands.
+</details>
 
-## 7. Updating for a new CS2 patch (Claude Code)
+<details>
+<summary><b>Internet mode still behaves like LAN</b></summary>
 
-This repo ships a Claude Code skill at `.claude/skills/update-cs2/`. In Claude Code, ask
-"atualiza o cs2" (or run `/update-cs2`): it finds the latest MetaMod / CounterStrikeSharp /
-Inventory Simulator, bumps the pins in `repair_skins_plugin.bat`, runs the setup and validates RCON.
+There must be **no** `sv_lan` line in `cfg/server.cfg`; the launch argument controls it. Without a Steam token,
+players from outside are rejected (`LANRESTRICT`).
+</details>
 
-## 8. Security Notes
+<details>
+<summary><b>Server crashes when someone types <code>!ws</code></b></summary>
 
-- `.env` is gitignored: keep secrets there only.
-- Do not commit real tokens/passwords.
-- `steam_account_token.txt` is legacy fallback; prefer `.env`.
+Reinstall the plugins (Doctor or `scripts\setup-server.bat --skip-cs2-update`). The repo ships stability-first
+Inventory Simulator settings in `cfg/InventorySimulator/config.cfg`.
+</details>
+
+## Security
+
+- Secrets live in `.env` (scripts) or the app settings (token encrypted with Windows DPAPI). Never commit them.
+- The friends page is read-only: no RCON, no settings, no SteamIDs. The control panel only answers on the host PC.
+
+Not affiliated with Valve. Counter-Strike is a trademark of Valve Corporation.

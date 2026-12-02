@@ -1,0 +1,411 @@
+/**
+ * Stats page data. Every match the app follows through the server log leaves a detailed file in
+ * <serverDir>/lan-host/stats/<matchId>.json (headshots, damage, opening kills, multi-kills, clutches,
+ * weapons). Matches known only from CS2 round backups still count, with kills, deaths and assists.
+ *
+ * buildStats() merges both into one public report. It sends player names only: SteamIDs stay on disk.
+ */
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { hltvRating, type MatchStatsSnapshot, type PlayerMatchStats, type RoundResult } from './live/match.js';
+import { dropDuplicateLogMatches, makeMatchId, readMatches, type MatchRecord } from './matches.js';
+import type { ServerPaths } from './paths.js';
+
+export interface MatchStatsFile {
+  id: string;
+  map: string;
+  startedAt: number;
+  lastAt: number;
+  finished: boolean;
+  score: { ct: number; t: number };
+  rounds: RoundResult[];
+  players: PlayerMatchStats[];
+}
+
+const OVERLAP_SLACK_MS = 5 * 60 * 1000;
+/** MR12: a side that reached 13 rounds won the match (overtime ends higher, still ≥ 13). */
+const WIN_ROUNDS = 13;
+
+export function statsDir(paths: ServerPaths): string {
+  return path.join(paths.serverDir, 'lan-host', 'stats');
+}
+
+/** Saves the detailed stats of the match being played (overwritten at every round end). */
+export async function saveMatchStats(paths: ServerPaths, snap: MatchStatsSnapshot, now = Date.now()): Promise<string | null> {
+  if (!snap.map || !snap.startedAt || snap.rounds.length === 0) return null;
+  const id = makeMatchId(snap.startedAt, snap.map);
+  const file: MatchStatsFile = {
+    id, map: snap.map, startedAt: snap.startedAt, lastAt: now, finished: snap.phase === 'over',
+    score: snap.score, rounds: snap.rounds, players: snap.players,
+  };
+  await fs.mkdir(statsDir(paths), { recursive: true });
+  await fs.writeFile(path.join(statsDir(paths), `${id}.json`), JSON.stringify(file));
+  return id;
+}
+
+export async function readStatsFiles(paths: ServerPaths): Promise<MatchStatsFile[]> {
+  const dir = statsDir(paths);
+  const names = await fs.readdir(dir).catch(() => [] as string[]);
+  const out: MatchStatsFile[] = [];
+  for (const name of names) {
+    if (!name.endsWith('.json')) continue;
+    try {
+      const f = JSON.parse(await fs.readFile(path.join(dir, name), 'utf8')) as MatchStatsFile;
+      if (f && typeof f.map === 'string' && Array.isArray(f.players)) out.push(f);
+    } catch {
+      // Half-written or foreign file: skip.
+    }
+  }
+  return out;
+}
+
+const overlaps = (m: Pick<MatchRecord, 'map' | 'startedAt' | 'lastAt'>, f: MatchStatsFile) =>
+  m.map === f.map && m.startedAt <= f.lastAt + OVERLAP_SLACK_MS && f.startedAt <= m.lastAt + OVERLAP_SLACK_MS;
+
+/** Removes the stats files of a deleted match (called with the record before it is removed). */
+export async function deleteStatsFor(paths: ServerPaths, match: Pick<MatchRecord, 'map' | 'startedAt' | 'lastAt'>): Promise<void> {
+  for (const f of await readStatsFiles(paths)) {
+    if (overlaps(match, f)) await fs.rm(path.join(statsDir(paths), `${f.id}.json`), { force: true });
+  }
+}
+
+// ---------- report ----------
+
+type Result = 'W' | 'L' | 'D';
+
+export interface PlayerLine {
+  name: string;
+  team: 'A' | 'B';
+  kills: number;
+  deaths: number;
+  assists: number;
+  adr: number | null;
+  hsPercent: number | null;
+  rating: number | null;
+}
+
+export interface StatsMatch {
+  id: string;
+  map: string;
+  startedAt: number;
+  durationMin: number;
+  /** Team A / team B: CT / T at the end for log matches, team 1 / team 2 for backup matches. */
+  labels: [string, string];
+  score: [number, number];
+  finished: boolean;
+  detailed: boolean;
+  rounds: { winner: 'CT' | 'T' | null; reason: string }[];
+  players: PlayerLine[];
+}
+
+export interface StatsPlayer {
+  id: number;
+  name: string;
+  bot: boolean;
+  matches: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  rounds: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  kd: number;
+  /** Null when no match of this player has detailed stats (backups only). */
+  adr: number | null;
+  hsPercent: number | null;
+  rating: number | null;
+  kpr: number | null;
+  firstKills: number;
+  firstDeaths: number;
+  multiKills: [number, number, number, number, number];
+  clutchesWon: number;
+  clutchesLost: number;
+  bestClutch: number;
+  flashAssists: number;
+  utilityDamage: number;
+  plants: number;
+  defuses: number;
+  mvps: number;
+  special: Record<string, number>;
+  weapons: { weapon: string; kills: number; hsPercent: number }[];
+  maps: { map: string; matches: number; wins: number }[];
+  /** Last results, newest first. */
+  form: Result[];
+  best: { kills: number; map: string; at: number } | null;
+}
+
+export interface StatsReport {
+  generatedAt: number;
+  totals: { matches: number; detailedMatches: number; rounds: number; kills: number; headshotPercent: number | null; players: number; hours: number; aces: number };
+  players: StatsPlayer[];
+  maps: { map: string; matches: number; rounds: number; ctRounds: number; tRounds: number; avgRounds: number; reasons: Record<string, number> }[];
+  weapons: { weapon: string; kills: number; hsPercent: number }[];
+  records: { label: string; detail: string; player: string; value: string; map: string; at: number }[];
+  matches: StatsMatch[];
+}
+
+interface Acc {
+  id: number;
+  key: string;
+  name: string;
+  nameAt: number;
+  bot: boolean;
+  matches: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  rounds: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  mvps: number;
+  // Detailed-only totals (and the rounds/kills they cover, for ADR / HS% / rating).
+  dRounds: number;
+  dKills: number;
+  dDeaths: number;
+  headshots: number;
+  damage: number;
+  utilityDamage: number;
+  flashAssists: number;
+  firstKills: number;
+  firstDeaths: number;
+  multiKills: [number, number, number, number, number];
+  clutchesWon: number;
+  clutchesLost: number;
+  bestClutch: number;
+  plants: number;
+  defuses: number;
+  special: Record<string, number>;
+  weapons: Record<string, { kills: number; headshots: number }>;
+  maps: Record<string, { matches: number; wins: number }>;
+  results: { at: number; r: Result }[];
+  best: { kills: number; map: string; at: number } | null;
+}
+
+const pct = (part: number, total: number) => (total ? Math.round((part / total) * 100) : 0);
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Short map name: de_dust2 -> Dust2. */
+export function mapLabel(map: string): string {
+  const s = map.replace(/^[a-z]+_/, '');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function resultFor(side: 'A' | 'B', score: [number, number], finished: boolean): Result | null {
+  if (!finished) return null;
+  if (score[0] === score[1]) return 'D';
+  return (score[0] > score[1]) === (side === 'A') ? 'W' : 'L';
+}
+
+/**
+ * Builds the public stats report from the match archive and the detailed stats files.
+ * `liveId` (the match in progress) is shown but does not count as a result yet.
+ */
+export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now = Date.now()): StatsReport {
+  const accs = new Map<string, Acc>();
+  let nextId = 1;
+  const acc = (key: string, name: string, bot: boolean, at: number): Acc => {
+    let a = accs.get(key);
+    if (!a) {
+      a = {
+        id: nextId++, key, name, nameAt: at, bot, matches: 0, wins: 0, losses: 0, draws: 0, rounds: 0, kills: 0, deaths: 0, assists: 0, mvps: 0,
+        dRounds: 0, dKills: 0, dDeaths: 0, headshots: 0, damage: 0, utilityDamage: 0, flashAssists: 0, firstKills: 0, firstDeaths: 0,
+        multiKills: [0, 0, 0, 0, 0], clutchesWon: 0, clutchesLost: 0, bestClutch: 0, plants: 0, defuses: 0, special: {}, weapons: {},
+        maps: {}, results: [], best: null,
+      };
+      accs.set(key, a);
+    }
+    if (at >= a.nameAt) {
+      a.name = name;
+      a.nameAt = at;
+    }
+    return a;
+  };
+
+  const matches = dropDuplicateLogMatches(records)
+    .filter((m) => m.score.team1 + m.score.team2 > 0)
+    .sort((a, b) => a.startedAt - b.startedAt);
+  const out: StatsMatch[] = [];
+  const mapAcc = new Map<string, StatsReport['maps'][number]>();
+  const weaponAcc: Record<string, { kills: number; headshots: number }> = {};
+  const records2: { label: string; detail: string; player: string; value: number; shown: string; map: string; at: number }[] = [];
+  const consider = (label: string, detail: string, player: string, value: number, shown: string, map: string, at: number) => {
+    const cur = records2.find((r) => r.label === label);
+    if (!cur) records2.push({ label, detail, player, value, shown, map, at });
+    else if (value > cur.value) Object.assign(cur, { player, value, shown, map, at });
+  };
+  let totalRounds = 0;
+  let totalKills = 0;
+  let totalHs = 0;
+  let detailedKills = 0;
+  let ms = 0;
+
+  for (const m of matches) {
+    const file = files.filter((f) => overlaps(m, f)).sort((a, b) => b.lastAt - a.lastAt)[0];
+    const map = mapAcc.get(m.map) ?? { map: m.map, matches: 0, rounds: 0, ctRounds: 0, tRounds: 0, avgRounds: 0, reasons: {} };
+    mapAcc.set(m.map, map);
+    map.matches++;
+    const roundsPlayed = m.score.team1 + m.score.team2;
+    map.rounds += roundsPlayed;
+    totalRounds += roundsPlayed;
+    ms += Math.max(0, m.lastAt - m.startedAt);
+
+    let entry: StatsMatch;
+    if (file) {
+      const score: [number, number] = [file.score.ct, file.score.t];
+      const finished = file.finished || Math.max(...score) >= WIN_ROUNDS;
+      entry = {
+        id: m.id, map: m.map, startedAt: m.startedAt, durationMin: Math.round((m.lastAt - m.startedAt) / 60000),
+        labels: ['CT', 'T'], score, finished, detailed: true,
+        rounds: file.rounds.map((r) => ({ winner: r.winner === 'CT' || r.winner === 'T' ? r.winner : null, reason: r.reason })), players: [],
+      };
+      for (const r of file.rounds) {
+        if (r.winner === 'CT') map.ctRounds++;
+        if (r.winner === 'T') map.tRounds++;
+        map.reasons[r.reason] = (map.reasons[r.reason] ?? 0) + 1;
+      }
+      for (const p of file.players) {
+        const side = p.team === 'CT' ? 'A' : 'B';
+        const a = acc(p.key, p.name, p.bot, m.startedAt);
+        a.matches++;
+        a.rounds += p.rounds;
+        a.kills += p.kills;
+        a.deaths += p.deaths;
+        a.assists += p.assists;
+        a.dRounds += p.rounds;
+        a.dKills += p.kills;
+        a.dDeaths += p.deaths;
+        a.headshots += p.headshots;
+        a.damage += p.damage;
+        a.utilityDamage += p.utilityDamage;
+        a.flashAssists += p.flashAssists;
+        a.firstKills += p.firstKills;
+        a.firstDeaths += p.firstDeaths;
+        p.multiKills.forEach((n, i) => (a.multiKills[i] += n));
+        a.clutchesWon += p.clutchesWon;
+        a.clutchesLost += p.clutchesLost;
+        a.bestClutch = Math.max(a.bestClutch, p.bestClutch);
+        a.plants += p.plants;
+        a.defuses += p.defuses;
+        for (const [k, v] of Object.entries(p.special ?? {})) a.special[k] = (a.special[k] ?? 0) + v;
+        for (const [w, v] of Object.entries(p.weapons ?? {})) {
+          const aw = (a.weapons[w] ??= { kills: 0, headshots: 0 });
+          aw.kills += v.kills;
+          aw.headshots += v.headshots;
+          const gw = (weaponAcc[w] ??= { kills: 0, headshots: 0 });
+          gw.kills += v.kills;
+          gw.headshots += v.headshots;
+        }
+        totalKills += p.kills;
+        totalHs += p.headshots;
+        detailedKills += p.kills;
+        const adr = p.rounds ? Math.round(p.damage / p.rounds) : null;
+        const rating = hltvRating(p.rounds, p.kills, p.deaths, p.multiKills);
+        entry.players.push({
+          name: p.name, team: side, kills: p.kills, deaths: p.deaths, assists: p.assists, adr,
+          hsPercent: p.kills ? pct(p.headshots, p.kills) : 0, rating,
+        });
+        finishPlayer(a, side, entry, m);
+        if (!p.bot) {
+          consider('Most kills', 'in one match', p.name, p.kills, String(p.kills), m.map, m.startedAt);
+          if (adr !== null && p.rounds >= 10) consider('Highest ADR', 'one match, 10+ rounds', p.name, adr, String(adr), m.map, m.startedAt);
+          if (rating !== null && p.rounds >= 10) consider('Best rating', 'one match, 10+ rounds', p.name, rating, rating.toFixed(2), m.map, m.startedAt);
+          if (p.kills >= 10) consider('Headshot machine', 'HS% in one match, 10+ kills', p.name, pct(p.headshots, p.kills), `${pct(p.headshots, p.kills)}%`, m.map, m.startedAt);
+          if (p.bestClutch) consider('Biggest clutch', 'won alone against', p.name, p.bestClutch, `1v${p.bestClutch}`, m.map, m.startedAt);
+          if (p.utilityDamage) consider('Grenade damage', 'in one match', p.name, p.utilityDamage, String(p.utilityDamage), m.map, m.startedAt);
+          if (p.firstKills) consider('Entry fragger', 'opening kills in one match', p.name, p.firstKills, String(p.firstKills), m.map, m.startedAt);
+        }
+      }
+    } else {
+      const score: [number, number] = [m.score.team1, m.score.team2];
+      const finished = m.finished === true || Math.max(...score) >= WIN_ROUNDS;
+      entry = {
+        id: m.id, map: m.map, startedAt: m.startedAt, durationMin: Math.round((m.lastAt - m.startedAt) / 60000),
+        labels: m.teamLabels ?? ['Team A', 'Team B'], score, finished, detailed: false, rounds: [], players: [],
+      };
+      for (const p of m.players) {
+        const side = p.team === 1 ? 'A' : 'B';
+        // Backups have names only: join a player already known by SteamID under the same name.
+        const known = [...accs.values()].find((x) => x.name === p.name && !x.key.startsWith('name:'));
+        const a = known ?? acc(`name:${p.name}`, p.name, false, m.startedAt);
+        a.matches++;
+        a.rounds += roundsPlayed;
+        a.kills += p.kills;
+        a.deaths += p.deaths;
+        a.assists += p.assists;
+        a.mvps += p.mvps;
+        totalKills += p.kills;
+        entry.players.push({ name: p.name, team: side, kills: p.kills, deaths: p.deaths, assists: p.assists, adr: null, hsPercent: null, rating: null });
+        finishPlayer(a, side, entry, m);
+        consider('Most kills', 'in one match', p.name, p.kills, String(p.kills), m.map, m.startedAt);
+      }
+    }
+    entry.players.sort((x, y) => y.kills - x.kills || x.deaths - y.deaths);
+    out.push(entry);
+  }
+
+  function finishPlayer(a: Acc, side: 'A' | 'B', entry: StatsMatch, m: MatchRecord) {
+    const r = resultFor(side, entry.score, entry.finished);
+    if (r === 'W') a.wins++;
+    if (r === 'L') a.losses++;
+    if (r === 'D') a.draws++;
+    if (r) a.results.push({ at: m.startedAt, r });
+    const mp = (a.maps[m.map] ??= { matches: 0, wins: 0 });
+    mp.matches++;
+    if (r === 'W') mp.wins++;
+    const kills = entry.players[entry.players.length - 1].kills;
+    if (!a.best || kills > a.best.kills) a.best = { kills, map: m.map, at: m.startedAt };
+  }
+
+  const players: StatsPlayer[] = [...accs.values()].map((a) => ({
+    id: a.id, name: a.name, bot: a.bot, matches: a.matches, wins: a.wins, losses: a.losses, draws: a.draws, rounds: a.rounds,
+    kills: a.kills, deaths: a.deaths, assists: a.assists, kd: round2(a.kills / Math.max(1, a.deaths)),
+    adr: a.dRounds ? Math.round(a.damage / a.dRounds) : null,
+    hsPercent: a.dRounds ? pct(a.headshots, a.dKills) : null,
+    rating: hltvRating(a.dRounds, a.dKills, a.dDeaths, a.multiKills),
+    kpr: a.rounds ? round2(a.kills / a.rounds) : null,
+    firstKills: a.firstKills, firstDeaths: a.firstDeaths, multiKills: a.multiKills, clutchesWon: a.clutchesWon, clutchesLost: a.clutchesLost,
+    bestClutch: a.bestClutch, flashAssists: a.flashAssists, utilityDamage: a.utilityDamage, plants: a.plants, defuses: a.defuses, mvps: a.mvps,
+    special: a.special,
+    weapons: Object.entries(a.weapons).map(([weapon, v]) => ({ weapon, kills: v.kills, hsPercent: pct(v.headshots, v.kills) }))
+      .sort((x, y) => y.kills - x.kills).slice(0, 6),
+    maps: Object.entries(a.maps).map(([map, v]) => ({ map, ...v })).sort((x, y) => y.matches - x.matches),
+    form: a.results.sort((x, y) => y.at - x.at).slice(0, 8).map((x) => x.r),
+    best: a.best,
+  })).sort((x, y) => (y.rating ?? 0) - (x.rating ?? 0) || y.kills - x.kills);
+
+  // Career records (humans with enough rounds to mean something).
+  for (const p of players) {
+    if (p.bot) continue;
+    if (p.multiKills[4]) consider('Aces', 'all time', p.name, p.multiKills[4], String(p.multiKills[4]), '', 0);
+    if (p.clutchesWon) consider('Clutch king', 'clutches won, all time', p.name, p.clutchesWon, String(p.clutchesWon), '', 0);
+    if (p.special.noscope) consider('No-scope artist', 'no-scope kills, all time', p.name, p.special.noscope, String(p.special.noscope), '', 0);
+    if (p.special.penetrated) consider('Wallbanger', 'kills through walls, all time', p.name, p.special.penetrated, String(p.special.penetrated), '', 0);
+    if (p.special.throughsmoke) consider('Smoke criminal', 'kills through smoke, all time', p.name, p.special.throughsmoke, String(p.special.throughsmoke), '', 0);
+    if (p.special.attackerblind) consider('Blind luck', 'kills while flashed, all time', p.name, p.special.attackerblind, String(p.special.attackerblind), '', 0);
+    if (p.defuses) consider('Wire cutter', 'bomb defuses, all time', p.name, p.defuses, String(p.defuses), '', 0);
+    const knife = p.weapons.find((w) => w.weapon.startsWith('knife') || w.weapon === 'bayonet');
+    if (knife) consider('Knife fights', 'knife kills, all time', p.name, knife.kills, String(knife.kills), '', 0);
+  }
+
+  return {
+    generatedAt: now,
+    totals: {
+      matches: out.length, detailedMatches: out.filter((m) => m.detailed).length, rounds: totalRounds, kills: totalKills,
+      headshotPercent: detailedKills ? pct(totalHs, detailedKills) : null, players: players.filter((p) => !p.bot).length,
+      hours: Math.round((ms / 3_600_000) * 10) / 10, aces: players.reduce((n, p) => n + p.multiKills[4], 0),
+    },
+    players,
+    maps: [...mapAcc.values()].map((m) => ({ ...m, avgRounds: m.matches ? Math.round((m.rounds / m.matches) * 10) / 10 : 0 })).sort((a, b) => b.matches - a.matches),
+    weapons: Object.entries(weaponAcc).map(([weapon, v]) => ({ weapon, kills: v.kills, hsPercent: pct(v.headshots, v.kills) })).sort((a, b) => b.kills - a.kills).slice(0, 12),
+    records: records2.map(({ label, detail, player, shown, map, at }) => ({ label, detail, player, value: shown, map, at })),
+    matches: out.reverse().slice(0, 40),
+  };
+}
+
+/** Reads the archive and builds the report. */
+export async function loadStats(paths: ServerPaths): Promise<StatsReport> {
+  const [records, files] = await Promise.all([readMatches(paths), readStatsFiles(paths)]);
+  return buildStats(records, files);
+}

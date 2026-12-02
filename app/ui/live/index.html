@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b0d0b">
+    <title>CS2 LAN</title>
+    <link rel="stylesheet" href="/live-assets/live.css">
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <span class="logo" aria-hidden="true"></span>
+            <div class="brand-text">
+                <strong id="srvName">CS2 LAN Server</strong>
+                <span class="srv-state" id="srvState"><span class="dot"></span><span id="srvStateText">Checking server...</span></span>
+            </div>
+        </div>
+        <nav class="tabs" role="tablist">
+            <a href="#score" class="tab" data-tab="score" role="tab">Scoreboard</a>
+            <a href="#stats" class="tab" data-tab="stats" role="tab">Stats</a>
+            <a href="#veto" class="tab" data-tab="veto" role="tab">Veto <span class="tab-dot" id="vetoDot" hidden></span></a>
+        </nav>
+        <a class="mini-join disabled" id="miniJoin" href="#" aria-disabled="true">Join</a>
+    </header>
+
+    <!-- ===================== SCOREBOARD ===================== -->
+    <section class="view" id="view-score">
+        <section class="join" id="join">
+            <div class="join-info">
+                <h1 class="card-name" id="cardName">CS2 LAN Server</h1>
+                <div class="srv-meta" id="srvMeta"></div>
+                <div class="srv-players" id="srvPlayers"></div>
+            </div>
+            <div class="join-actions">
+                <a class="join-btn disabled" id="joinBtn" href="#" aria-disabled="true">Join server</a>
+                <button class="copy" id="copyBtn" type="button" hidden><code id="connectCmd"></code><span id="copyLabel">Copy</span></button>
+                <p class="join-hint" id="joinLan" hidden>Same network as the host? Use <code id="joinLanCmd"></code> instead.</p>
+                <p class="join-hint warn" id="joinPublicWarn" hidden>Could not find the host's public IP: this address only works on the host's network.</p>
+                <p class="join-hint" id="joinHint">Opens Steam and CS2 on this device. No Steam here? Paste the command in the CS2 console (~).</p>
+            </div>
+        </section>
+
+        <div class="series-strip" id="seriesStrip" hidden></div>
+
+        <section class="match-hero" id="scoreTop" hidden>
+            <div class="hero-map" id="map">Waiting for the server...</div>
+            <div class="scoreline">
+                <div class="side ct">
+                    <div class="side-name">Counter-Terrorists</div>
+                    <div class="side-row"><div class="alive" id="aliveCt"></div><span class="score" id="scoreCt">0</span></div>
+                </div>
+                <div class="middle">
+                    <div class="round" id="round">-</div>
+                    <div class="phase" id="phase"></div>
+                    <div class="bomb" id="bomb" hidden>Bomb planted</div>
+                </div>
+                <div class="side t">
+                    <div class="side-name">Terrorists</div>
+                    <div class="side-row"><span class="score" id="scoreT">0</span><div class="alive" id="aliveT"></div></div>
+                </div>
+            </div>
+            <div class="rounds" id="rounds" aria-label="Round history"></div>
+        </section>
+
+        <p class="empty-state" id="idleNote" hidden>The scoreboard shows up here when the server is running.</p>
+        <main class="grid" id="scoreGrid" hidden>
+            <section class="board ct-board">
+                <table>
+                    <thead><tr><th class="name">Counter-Terrorists</th><th>K</th><th>D</th><th>A</th><th class="opt">+/-</th><th class="opt">ADR</th><th class="opt">HS%</th><th class="opt2">Rating</th><th class="money">$</th></tr></thead>
+                    <tbody id="ctBody"></tbody>
+                </table>
+            </section>
+            <section class="board t-board">
+                <table>
+                    <thead><tr><th class="name">Terrorists</th><th>K</th><th>D</th><th>A</th><th class="opt">+/-</th><th class="opt">ADR</th><th class="opt">HS%</th><th class="opt2">Rating</th><th class="money">$</th></tr></thead>
+                    <tbody id="tBody"></tbody>
+                </table>
+            </section>
+            <aside class="feed">
+                <h2>Kill feed</h2>
+                <ul id="feed"><li class="muted">No kills yet</li></ul>
+                <div class="top-fragger" id="topFragger"></div>
+            </aside>
+        </main>
+    </section>
+
+    <!-- ===================== STATS ===================== -->
+    <section class="view" id="view-stats" hidden>
+        <div class="view-head">
+            <div>
+                <h1>Stats</h1>
+                <p class="muted" id="statsSub">Every match played on this server.</p>
+            </div>
+            <label class="toggle"><input type="checkbox" id="showBots"> Show bots</label>
+        </div>
+        <p class="empty-state" id="statsEmpty" hidden></p>
+        <div id="statsBody" hidden>
+            <div class="tiles" id="statTiles"></div>
+
+            <section class="card">
+                <div class="card-head"><h2>Leaderboard</h2><span class="muted small">Click a player for details. Click a column to sort.</span></div>
+                <div class="table-wrap">
+                    <table class="leader" id="leader">
+                        <thead><tr>
+                            <th class="rank">#</th>
+                            <th class="name" data-sort="name">Player</th>
+                            <th data-sort="form" class="opt">Form</th>
+                            <th data-sort="matches">M</th>
+                            <th data-sort="winPct">Win%</th>
+                            <th data-sort="kills" class="opt">K</th>
+                            <th data-sort="deaths" class="opt">D</th>
+                            <th data-sort="kd">K/D</th>
+                            <th data-sort="adr">ADR</th>
+                            <th data-sort="hsPercent" class="opt">HS%</th>
+                            <th data-sort="firstKills" class="opt2">Entry</th>
+                            <th data-sort="clutchesWon" class="opt2">Clutch</th>
+                            <th data-sort="aces" class="opt2">5K</th>
+                            <th data-sort="rating">Rating</th>
+                        </tr></thead>
+                        <tbody id="leaderBody"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="card">
+                <div class="card-head"><h2>Records</h2></div>
+                <div class="records" id="records"></div>
+            </section>
+
+            <div class="two-col">
+                <section class="card">
+                    <div class="card-head"><h2>Maps</h2><span class="muted small">Round wins by side</span></div>
+                    <div class="maps-list" id="mapsList"></div>
+                </section>
+                <section class="card">
+                    <div class="card-head"><h2>Weapons</h2><span class="muted small">Kills, all players</span></div>
+                    <div class="bars" id="weaponBars"></div>
+                </section>
+            </div>
+
+            <section class="card">
+                <div class="card-head"><h2>Match history</h2></div>
+                <div class="history" id="history"></div>
+            </section>
+            <p class="muted small footnote">ADR, HS%, rating, entry kills and clutches come from the server log, recorded by the host's app
+                during each match. Matches known only from round backups count kills, deaths and assists. Rating: HLTV 1.0.</p>
+        </div>
+    </section>
+
+    <!-- ===================== VETO ===================== -->
+    <section class="view" id="view-veto" hidden>
+        <div class="view-head">
+            <div>
+                <h1>Map veto</h1>
+                <p class="muted" id="vetoSub">Choose the map pool and the series. Captains ban and pick from their phones; everyone watches live.</p>
+            </div>
+            <div class="veto-head-actions" id="vetoHeadActions"></div>
+        </div>
+        <p class="error-note" id="vetoError" hidden></p>
+
+        <!-- setup -->
+        <section class="card" id="vetoSetup" hidden>
+            <div class="setup-grid">
+                <label class="field"><span>Team 1</span><input id="teamA" maxlength="24" placeholder="Team A" autocomplete="off"></label>
+                <label class="field"><span>Team 2</span><input id="teamB" maxlength="24" placeholder="Team B" autocomplete="off"></label>
+                <div class="field"><span>Series</span>
+                    <div class="seg" id="formatSeg">
+                        <button type="button" data-v="bo1">BO1</button><button type="button" data-v="bo3" class="on">BO3</button><button type="button" data-v="bo5">BO5</button>
+                    </div>
+                </div>
+                <div class="field"><span>How</span>
+                    <div class="seg" id="modeSeg">
+                        <button type="button" data-v="veto" class="on">Ban &amp; pick</button><button type="button" data-v="random">Random draw</button>
+                    </div>
+                </div>
+            </div>
+            <div class="card-head"><h2>Map pool</h2><span class="muted small" id="poolInfo"></span></div>
+            <div class="map-grid" id="poolGrid"></div>
+            <form class="custom-map" id="customMap">
+                <input id="customMapInput" placeholder="Other map, e.g. de_cache" maxlength="40" autocomplete="off">
+                <button type="submit" class="btn ghost">Add map</button>
+            </form>
+            <div class="setup-foot">
+                <p class="muted small" id="planInfo"></p>
+                <button type="button" class="btn primary" id="vetoStart">Start veto</button>
+            </div>
+        </section>
+
+        <!-- running / done -->
+        <section id="vetoLive" hidden>
+            <div class="versus" id="versus"></div>
+            <div class="turn" id="turn"></div>
+            <div class="side-pick" id="sidePick" hidden></div>
+            <div class="map-grid big" id="vetoGrid"></div>
+            <section class="card" id="seriesCard" hidden>
+                <div class="card-head"><h2>Series</h2></div>
+                <ol class="series" id="seriesList"></ol>
+            </section>
+            <section class="card">
+                <div class="card-head"><h2>Veto log</h2></div>
+                <ol class="veto-log" id="vetoLog"></ol>
+            </section>
+        </section>
+    </section>
+
+    <footer class="foot"><span id="conn" class="dot"></span> <span id="connText">Connecting...</span></footer>
+
+    <script src="/live-assets/common.js"></script>
+    <script src="/live-assets/live.js"></script>
+    <script src="/live-assets/join.js"></script>
+    <script src="/live-assets/stats.js"></script>
+    <script src="/live-assets/veto.js"></script>
+</body>
+</html>

@@ -1,7 +1,9 @@
 {
   "name": "cs2-lan-host",
   "productName": "CS2 LAN Host",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "author": "pcanabarro",
+  "license": "MIT",
   "private": true,
   "description": "Host a CS2 LAN/Internet server with skins in one click: installs, updates and repairs itself.",
   "main": "dist/electron/main.js",

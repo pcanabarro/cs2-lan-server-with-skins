@@ -375,8 +375,8 @@ table.mini tr.sep td.t { color: var(--t); }
 .veto-log li { counter-increment: step; font-size: 0.9rem; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
 .veto-log li::before { content: counter(step); color: var(--muted); font-size: 0.72rem; width: 1.4rem; font-variant-numeric: tabular-nums; }
 .veto-log li.muted::before { content: ''; }
-.veto-log li.ban { color: #d7b3ad; }
-.veto-log li.pick { color: #c4e0b4; }
+.veto-log li.log-ban { color: #d7b3ad; }
+.veto-log li.log-pick { color: #c4e0b4; }
 .veto-log .t0 { color: #9cc6ee; }
 .veto-log .t1 { color: #f0c987; }
 

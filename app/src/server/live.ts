@@ -5,8 +5,16 @@ import { MatchState } from '../core/live/match.js';
 import { isPrivateIpv4 } from '../core/publicIp.js';
 import { randomBytes } from 'node:crypto';
 import {
-  applyVetoAction, createVeto, currentStep, parseSetup, remainingMaps, type TeamIndex, type VetoAction, type VetoState,
+  applyVetoAction, createVeto, currentStep, parseSetup, recordMapResult, remainingMaps, seriesProgress, setMapResult,
+  type TeamIndex, type VetoAction, type VetoState,
 } from '../core/veto.js';
+
+/** What is kept on disk so a veto (and its series results) survives an app restart. */
+export interface SavedVeto {
+  state: VetoState;
+  admin: string;
+  captains: [string | null, string | null];
+}
 import type { PublicServerInfo } from './serverInfo.js';
 
 /** Port 80 so friends just type http://<pc>.local; FALLBACK_LIVE_PORT when 80 is taken (IIS, Skype, ...). */
@@ -31,6 +39,10 @@ export interface PublicHooks {
   stats?: () => Promise<unknown>;
   /** Host only: change the server to a map of the veto, with the team names on their starting sides. */
   loadMap?: (map: string, teamNames: { ct: string; t: string } | null) => Promise<string>;
+  /** Persist the veto (null = none). */
+  saveVeto?: (veto: SavedVeto | null) => Promise<void>;
+  /** The veto saved before the app restarted. */
+  loadVeto?: () => Promise<SavedVeto | null>;
 }
 
 const isLoopback = (addr: string | undefined) => addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
@@ -135,7 +147,8 @@ export function createLiveApp(opts: LiveServerOptions) {
   });
 
   // ---------- map veto (shared by every visitor; captains claim a team on their phone) ----------
-  let veto: { state: VetoState; admin: string; captains: [string | null, string | null] } | null = null;
+  let veto: SavedVeto | null = null;
+  const persist = () => void hooks.saveVeto?.(veto)?.catch((err: Error) => console.error(`Veto save: ${err.message}`));
   /** A browser can hold the creator token and a captain token: "X-Veto-Token: a,b". */
   const tokensOf = (req: Request) => String(req.get('x-veto-token') ?? '').split(',').map((t) => t.trim()).filter(Boolean).slice(0, 4);
   const isHost = (req: Request) => isFromThisPc(req.socket.remoteAddress, req.socket.localAddress);
@@ -146,7 +159,7 @@ export function createLiveApp(opts: LiveServerOptions) {
     return { admin, team: team === 0 || team === 1 ? (team as TeamIndex) : null, host: isHost(req) };
   };
   const vetoView = (req: Request) => ({
-    veto: veto ? { ...veto.state, remaining: remainingMaps(veto.state), current: currentStep(veto.state) } : null,
+    veto: veto ? { ...veto.state, remaining: remainingMaps(veto.state), current: currentStep(veto.state), progress: seriesProgress(veto.state) } : null,
     captains: veto ? veto.captains.map((c) => c !== null) : [false, false],
     you: roleOf(req),
   });
@@ -163,6 +176,7 @@ export function createLiveApp(opts: LiveServerOptions) {
     if (typeof setup === 'string') return res.status(400).json({ error: setup });
     const admin = randomBytes(16).toString('hex');
     veto = { state: createVeto(setup), admin, captains: [null, null] };
+    persist();
     res.json({ ...vetoView(req), token: admin, you: { admin: true, team: null, host: isHost(req) } });
   });
 
@@ -175,6 +189,7 @@ export function createLiveApp(opts: LiveServerOptions) {
     const token = randomBytes(16).toString('hex');
     veto.captains[team] = token;
     veto.state.version++;
+    persist();
     res.json({ ...vetoView(req), token, you: { ...roleOf(req), team } });
   });
 
@@ -189,6 +204,7 @@ export function createLiveApp(opts: LiveServerOptions) {
     const act: VetoAction = b.action === 'side' ? { action: 'side', side: b.side } : { action: b.action, map: String(b.map ?? '') };
     const error = applyVetoAction(veto.state, step.team, act);
     if (error) return res.status(400).json({ error });
+    persist();
     res.json(vetoView(req));
   });
 
@@ -198,6 +214,7 @@ export function createLiveApp(opts: LiveServerOptions) {
       return res.status(403).json({ error: 'Only who started the veto (or the host PC) can cancel it.' });
     }
     veto = null;
+    persist();
     res.json(vetoView(req));
   });
 
@@ -248,12 +265,30 @@ export function createLiveApp(opts: LiveServerOptions) {
     panel = panelApp;
     panelUiDir = uiDir;
   };
-  /** Set by the control panel: stats report and host actions. */
+  /** Set by the control panel: stats report, host actions and veto storage. */
   const setHooks = (h: PublicHooks) => {
     Object.assign(hooks, h);
     statsCache = null;
+    if (h.loadVeto && !veto) {
+      h.loadVeto().then((saved) => { if (saved && !veto) veto = saved; }, () => undefined);
+    }
   };
-  return { app, match, setServerInfo, setPanel, setHooks };
+  /** Game over on `map`: record the result on the series (if a finished veto has that map pending). */
+  const recordResult = (map: string, score: { ct: number; t: number }): boolean => {
+    if (!veto || !recordMapResult(veto.state, map, score)) return false;
+    persist();
+    return true;
+  };
+  /** Host: set or clear (winner undefined) a series map's result. */
+  const setResult = (index: number, winner: TeamIndex | null | undefined): string | null => {
+    if (!veto) return 'No veto.';
+    const error = setMapResult(veto.state, index, winner);
+    if (!error) persist();
+    return error;
+  };
+  /** The current veto (read-only), for the control panel's live match page. */
+  const getVeto = (): VetoState | null => veto?.state ?? null;
+  return { app, match, setServerInfo, setPanel, setHooks, getVeto, recordResult, setResult };
 }
 
 /** Non-virtual LAN IPv4 addresses of this PC. */

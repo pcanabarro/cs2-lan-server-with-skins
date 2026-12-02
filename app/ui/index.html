@@ -14,11 +14,11 @@
             <span>CS2 LAN<br><strong>HOST</strong></span>
         </div>
         <nav class="nav">
-            <button class="tab-btn active" data-tab="tab-server" data-title="Server">
-                <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Server
+            <button class="tab-btn active" data-tab="tab-server" data-title="Home">
+                <svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5h4v5"/></svg>Home
             </button>
-            <button class="tab-btn" data-tab="tab-controls" data-title="Match controls">
-                <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Controls
+            <button class="tab-btn live-nav" data-tab="tab-match" data-title="Live match" id="liveNav" hidden>
+                <span class="live-dot" aria-hidden="true"></span><span class="live-nav-text"><span id="liveNavMap">Live match</span><small id="liveNavPhase">Server on</small></span>
             </button>
             <button class="tab-btn" data-tab="tab-live" data-title="Friends page">
                 <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8.3 5 2.6 5 5.8"/></svg>Friends
@@ -27,11 +27,8 @@
                 <svg viewBox="0 0 24 24"><path d="M7 3h10v4a5 5 0 0 1-10 0z"/><path d="M7 5H4a3 3 0 0 0 3 4M17 5h3a3 3 0 0 1-3 4M12 12v4M8 21h8M9 21l1-5h4l1 5"/></svg>Matches
             </button>
             <div class="nav-sep"></div>
-            <button class="tab-btn" data-tab="tab-health" data-title="Health">
-                <svg viewBox="0 0 24 24"><path d="M12 21s-7-4.5-9-9.5C1.6 7.6 4.5 4 8 4c2 0 3.2 1 4 2.2C12.8 5 14 4 16 4c3.5 0 6.4 3.6 5 7.5-2 5-9 9.5-9 9.5z"/></svg>Health<span class="nav-badge" id="healthBadge" hidden></span>
-            </button>
-            <button class="tab-btn" data-tab="tab-setup" data-title="Install &amp; update">
-                <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></svg>Setup
+            <button class="tab-btn" data-tab="tab-health" data-title="Health &amp; updates">
+                <svg viewBox="0 0 24 24"><path d="M12 21s-7-4.5-9-9.5C1.6 7.6 4.5 4 8 4c2 0 3.2 1 4 2.2C12.8 5 14 4 16 4c3.5 0 6.4 3.6 5 7.5-2 5-9 9.5-9 9.5z"/></svg>Health &amp; updates<span class="nav-badge" id="healthBadge" hidden></span>
             </button>
             <button class="tab-btn" data-tab="tab-settings" data-title="Settings">
                 <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Settings
@@ -42,23 +39,28 @@
 
     <main class="main">
         <header class="topbar">
-            <h1 id="pageTitle">Server</h1>
+            <h1 id="pageTitle">Home</h1>
             <span class="spacer"></span>
-            <button class="health-chip" id="healthChip" title="Open Health">
+            <button class="health-chip" id="healthChip" title="Open Health &amp; updates">
                 <span class="dot"></span><span id="healthText">Checking...</span>
             </button>
             <div class="status-badge" id="statusBadge">OFFLINE</div>
         </header>
 
         <div class="content">
-            <!-- ================= SERVER ================= -->
+            <!-- ================= HOME ================= -->
             <section id="tab-server" class="tab-content active">
                 <div class="alert alert-warning" id="installAlert">
-                    <strong>CS2 server not installed.</strong> Open <em>Setup</em> and click <em>Setup / Update</em> (downloads ~70 GB).
+                    <strong>CS2 server not installed.</strong> Open <em>Health &amp; updates</em> and click <em>Setup / Update</em> (downloads ~70 GB).
                 </div>
-                <div class="grid-server">
-                    <div class="card">
-                        <h2>Start a match</h2>
+                <div class="home-hero" id="homeHero">
+                    <div class="home-state">
+                        <span class="state-pill" id="homeState"><span class="dot"></span><span id="homeStateText">Server offline</span></span>
+                        <div class="home-server" id="homeServer" hidden></div>
+                        <h2 class="home-title" id="homeTitle">Start a match</h2>
+                        <p class="muted" id="homeMeta">Pick the map, the mode and who plays. Friends join from the Friends page.</p>
+                    </div>
+                    <div class="home-start" id="homeStart">
                         <div class="row-3">
                             <div class="form-group">
                                 <label for="mapSelect">Map</label>
@@ -91,17 +93,28 @@
                                 </select>
                             </div>
                         </div>
-                        <div class="button-group">
-                            <button class="btn btn-primary btn-lg" id="btnStart">START SERVER</button>
-                            <button class="btn btn-danger btn-lg" id="btnStop" disabled>STOP</button>
-                        </div>
                     </div>
+                    <div class="home-actions">
+                        <button class="btn btn-primary btn-lg" id="btnStart">START SERVER</button>
+                        <button class="btn btn-secondary btn-lg" id="btnOpenMatch" hidden>Open live match</button>
+                        <button class="btn btn-danger btn-lg" id="btnStop" disabled>STOP</button>
+                    </div>
+                </div>
 
+                <div class="grid-server">
                     <div class="card">
                         <h2>Players <span class="count" id="playerCount">0</span></h2>
                         <ul id="playerList" class="item-list"><li class="muted">Server offline</li></ul>
                     </div>
-
+                    <div class="card home-share">
+                        <h2>Friends page</h2>
+                        <p class="hint">Join button, live scoreboard, stats and map veto for everyone on your network.</p>
+                        <a class="share-url" id="homeLiveUrl" target="_blank" rel="noopener"></a>
+                        <div class="share-actions">
+                            <button class="btn btn-secondary btn-sm" id="homeCopyLink" type="button">Copy link</button>
+                            <button class="btn btn-secondary btn-sm" id="homeOpenFriends" type="button">Share &amp; preview</button>
+                        </div>
+                    </div>
                     <div class="card span-2">
                         <h2>Activity</h2>
                         <div class="terminal-log" id="terminalLog"><p>System ready.</p></div>
@@ -109,8 +122,43 @@
                 </div>
             </section>
 
-            <!-- ================= CONTROLS ================= -->
-            <section id="tab-controls" class="tab-content">
+            <!-- ================= LIVE MATCH (only while the server runs) ================= -->
+            <section id="tab-match" class="tab-content">
+                <div class="match-hero" id="mhHero">
+                    <div class="mh-left">
+                        <div class="mh-map" id="mhMap">Live match</div>
+                        <div class="mh-meta"><span class="phase-pill" id="mhPhase">-</span><span class="muted" id="mhRound"></span></div>
+                    </div>
+                    <div class="mh-score">
+                        <span class="side ct">CT</span><strong class="ct" id="mhCt">0</strong><span class="colon">:</span><strong class="t" id="mhT">0</strong><span class="side t">T</span>
+                    </div>
+                    <div class="mh-actions">
+                        <button class="btn btn-primary" id="mhEndWarmup" hidden>End warmup · start match</button>
+                        <button class="btn btn-secondary" id="mhPause" title="Pauses at the next freeze time (mp_pause_match)">Pause</button>
+                        <button class="btn btn-secondary" id="mhResume" title="mp_unpause_match">Resume</button>
+                        <button class="btn btn-secondary" id="mhRestart" title="mp_restartgame 1: score, money and stats go back to zero">Restart</button>
+                    </div>
+                </div>
+                <div class="confirm-bar standalone" id="mhConfirm" hidden>
+                    <span>Restart the match for everyone? Score, money and stats go back to 0:0.</span>
+                    <button class="btn btn-sm btn-danger" id="mhRestartYes" type="button">Restart match</button>
+                    <button class="btn btn-sm btn-secondary" id="mhRestartNo" type="button">Cancel</button>
+                </div>
+                <div class="round-strip" id="mhRounds"></div>
+                <div class="series-banner" id="mhSeriesBanner" hidden></div>
+
+                <div class="seg sub-nav" id="mhNav">
+                    <button type="button" data-v="overview" class="on">Overview</button><button type="button" data-v="controls">Controls</button><button type="button" data-v="restore">Rounds</button><button type="button" data-v="series">Series</button>
+                </div>
+
+                <div class="mh-panel" data-panel="overview">
+                    <div class="grid-2">
+                        <div class="card team-card ct"><h2>Counter-Terrorists</h2><table class="team-table"><thead><tr><th>Player</th><th>K</th><th>D</th><th>A</th><th>ADR</th><th>HS%</th></tr></thead><tbody id="mhCtBody"></tbody></table></div>
+                        <div class="card team-card t"><h2>Terrorists</h2><table class="team-table"><thead><tr><th>Player</th><th>K</th><th>D</th><th>A</th><th>ADR</th><th>HS%</th></tr></thead><tbody id="mhTBody"></tbody></table></div>
+                    </div>
+                </div>
+
+                <div class="mh-panel" data-panel="controls" hidden>
                 <div class="card">
                     <h2>Presets</h2>
                     <div class="button-grid">
@@ -129,7 +177,6 @@
                             <button class="btn btn-secondary" data-rcon="mp_warmup_pausetimer 1">Pause timer</button>
                             <button class="btn btn-secondary" data-rcon="mp_warmup_pausetimer 0">Resume timer</button>
                             <button class="btn btn-secondary" data-rcon="mp_warmuptime 3600; mp_warmup_start">60 min warmup</button>
-                            <button class="btn btn-secondary" data-rcon="mp_restartgame 1">Restart match</button>
                         </div>
                     </div>
                     <div class="card">
@@ -163,35 +210,76 @@
                         <input type="text" id="rconInput" placeholder="Any server command, e.g. changelevel de_nuke">
                         <button class="btn btn-secondary" id="btnRcon">Send</button>
                     </div>
-                    <p class="hint">Output shows in the Activity log on the Server page.</p>
+                    <div class="terminal-log" id="liveLog"></div>
+                </div>
+                </div>
+
+                <div class="mh-panel" data-panel="restore" hidden>
+                    <div class="card">
+                        <h2>Restore a round</h2>
+                        <p class="hint">Goes back to the start of a round, with the score and money everyone had. Use it after a crash or a mistake.</p>
+                        <div class="round-grid" id="mhRestoreGrid"></div>
+                    </div>
+                </div>
+
+                <div class="mh-panel" data-panel="series" hidden>
+                    <div class="card">
+                        <h2>Series</h2>
+                        <div id="mhSeries"></div>
+                    </div>
                 </div>
             </section>
 
             <!-- ================= LIVE ================= -->
             <section id="tab-live" class="tab-content">
-                <div class="card">
-                    <h2>Friends page</h2>
-                    <p class="hint" id="liveHint">Friends on your network open this address in any browser (PC, phone or TV): it shows the server with a
-                        <strong>Join</strong> button (opens Steam and CS2) and the live scoreboard. Read-only: it cannot control the server.</p>
-                    <div class="live-links" id="liveLinks"></div>
-                    <div class="button-group">
-                        <a class="btn btn-primary" id="liveOpen" target="_blank" rel="noopener" hidden>Open friends page</a>
-                    </div>
-                    <div id="liveInternet" hidden>
-                        <p class="hint">Internet mode: friends outside your network cannot open this page (it only answers on your network).
-                            Send them this command to paste in the CS2 console (~). Port 27015 (TCP+UDP) must be forwarded on your router.</p>
-                        <div class="button-group">
-                            <code class="public-connect" id="livePublicCmd"></code>
-                            <button class="btn" id="livePublicCopy" type="button">Copy</button>
+                <p class="hint" id="liveOff" hidden>The friends page is off: ports 80 and 3001 are both used by other programs.</p>
+                <div class="friends-layout" id="liveOn">
+                    <aside class="card share-card">
+                        <h2>Share with friends</h2>
+                        <p class="hint">Friends open this address on any phone, PC or TV on your network: <strong>Join</strong> button,
+                            live scoreboard, stats and map veto. Read-only: it cannot control the server.</p>
+                        <div class="share-main">
+                            <a class="share-url" id="liveUrl" target="_blank" rel="noopener"></a>
+                            <div class="share-actions">
+                                <button class="btn btn-primary btn-sm" id="liveCopyLink" type="button">Copy link</button>
+                                <a class="btn btn-secondary btn-sm" id="liveOpen" target="_blank" rel="noopener">Open in browser</a>
+                            </div>
                         </div>
-                    </div>
+                        <div class="share-qr"><img id="liveQr" alt="QR code of the friends page"><span class="hint">Scan with a phone camera</span></div>
+                        <div class="share-alt" id="liveAlt"></div>
+
+                        <h2 class="mt">Invite message</h2>
+                        <p class="hint" id="inviteHint">Edit it if you like, then paste it in your group chat.</p>
+                        <textarea id="inviteText" rows="6" spellcheck="false"></textarea>
+                        <div class="share-actions">
+                            <button class="btn btn-primary btn-sm" id="inviteCopy" type="button">Copy message</button>
+                            <a class="btn btn-secondary btn-sm" id="inviteWhatsapp" target="_blank" rel="noopener">WhatsApp</a>
+                        </div>
+                        <p class="hint warn-text" id="liveInternet" hidden>Internet mode: the message uses your public IP for the game.
+                            The page link only works on your network unless port 80 is forwarded too. Port 27015 (TCP+UDP) must be forwarded.</p>
+                    </aside>
+
+                    <section class="card preview-card">
+                        <div class="preview-bar">
+                            <div class="seg" id="previewDevice">
+                                <button type="button" data-v="desktop" class="on">Desktop</button><button type="button" data-v="phone">Phone</button>
+                            </div>
+                            <span class="spacer"></span>
+                            <button class="btn btn-secondary btn-sm" id="previewReload" type="button" title="Reload the page">Reload</button>
+                            <a class="btn btn-secondary btn-sm" id="previewOpen" target="_blank" rel="noopener">Open ↗</a>
+                        </div>
+                        <div class="preview-stage" id="previewStage">
+                            <iframe id="previewFrame" title="Friends page preview"></iframe>
+                        </div>
+                        <p class="hint preview-note">This is the real page your friends see, live. Here you are the host: you can run the veto for both teams.</p>
+                    </section>
                 </div>
             </section>
 
             <!-- ================= MATCHES ================= -->
             <section id="tab-matches" class="tab-content">
-                <p class="page-intro">Every match is saved round by round. If the server crashes, open the match and
-                    <strong>restore</strong> the last round: start the server on the same map first. Demos are listed with their match.</p>
+                <p class="page-intro">Every match is saved round by round, with its demo. The match being played is under <strong>Live match</strong>;
+                    here you can restore any round of an older one (start the server on the same map first).</p>
                 <div class="filter-bar">
                     <input type="search" id="fPlayer" placeholder="Player name..." autocomplete="off">
                     <select id="fMap" aria-label="Map"><option value="">All maps</option></select>
@@ -220,7 +308,7 @@
                 </div>
             </section>
 
-            <!-- ================= HEALTH ================= -->
+            <!-- ================= HEALTH & UPDATES ================= -->
             <section id="tab-health" class="tab-content">
                 <div class="stats">
                     <div class="stat"><span>CS2 server</span><strong id="infoCs2">checking...</strong></div>
@@ -240,11 +328,7 @@
                     </div>
                     <ul class="doctor-list" id="doctorList"></ul>
                 </div>
-            </section>
-
-            <!-- ================= SETUP ================= -->
-            <section id="tab-setup" class="tab-content">
-                <div class="card">
+                <div class="card" id="setupCard">
                     <h2>Install / update / repair</h2>
                     <p class="hint">Installs or updates the CS2 dedicated server (steamcmd), MetaMod, CounterStrikeSharp and Inventory Simulator,
                         patches gameinfo.gi and copies the server cfgs. Run it after every CS2 update or whenever something breaks.
@@ -375,6 +459,7 @@
             <p class="wizard-error" id="wzError"></p>
             <div class="wizard-actions">
                 <button class="btn btn-secondary" id="wzBack">Back</button>
+                <button class="btn btn-ghost" id="wzCancel" hidden>Cancel</button>
                 <span class="spacer"></span>
                 <button class="btn btn-secondary" id="wzLater" hidden>Finish without installing</button>
                 <button class="btn btn-primary" id="wzNext">Next</button>
@@ -383,6 +468,7 @@
     </div>
     <script src="app.js"></script>
     <script src="matches.js"></script>
+    <script src="live-match.js"></script>
     <script src="wizard.js"></script>
 </body>
 </html>

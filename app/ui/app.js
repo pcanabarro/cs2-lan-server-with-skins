@@ -17,8 +17,12 @@ function log(message, type = 'info', target = $('terminalLog')) {
     const p = document.createElement('p');
     p.className = type;
     p.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
-    target.appendChild(p);
-    target.scrollTop = target.scrollHeight;
+    // Server activity also shows under the live match's console.
+    const targets = target === $('terminalLog') ? [target, $('liveLog')] : [target];
+    targets.forEach((t, i) => {
+        t.appendChild(i === 0 ? p : p.cloneNode(true));
+        t.scrollTop = t.scrollHeight;
+    });
 }
 
 function el(tag, text, className) {
@@ -40,6 +44,7 @@ async function refreshStatus() {
         $('statusBadge').className = 'status-badge' + (s.running ? ' online' : '');
         $('btnStart').disabled = s.running || s.setupRunning;
         $('btnStop').disabled = !s.running;
+        renderHomeState(s);
         $('btnSetup').disabled = s.setupRunning;
 
         $('infoCs2').textContent = s.cs2.installed ? `${s.cs2.patchVersion ?? '?'} (${s.cs2.versionDate ?? '?'})` : 'not installed';
@@ -55,6 +60,41 @@ async function refreshStatus() {
     }
 }
 
+/** Home hero: start form when offline; current map + "Open live match" when the server runs. */
+function renderHomeState(s) {
+    $('homeState').className = 'state-pill' + (s.setupRunning ? ' busy' : s.running ? ' on' : '');
+    $('homeStateText').textContent = s.setupRunning ? 'Updating' : s.running ? 'Server online' : 'Server offline';
+    $('homeStart').hidden = s.running;
+    $('homeHero').classList.toggle('running', s.running);
+    $('homeServer').hidden = !s.running;
+    $('btnStart').hidden = s.running;
+    $('btnOpenMatch').hidden = !s.running;
+    $('btnStop').hidden = !s.running;
+    if (!s.running) {
+        $('homeTitle').textContent = 'Start a match';
+        $('homeMeta').textContent = 'Pick the map, the mode and who plays. Friends join from the Friends page.';
+    } else {
+        renderHomeOnline();
+    }
+    // The Live match item lives only while the server runs.
+    $('liveNav').hidden = !s.running;
+    if (!s.running && $('tab-match').classList.contains('active')) openTab('tab-server');
+}
+
+/** Server on: its name, the map being played, mode · network · players. */
+let homePlayers = { humans: 0, bots: 0 };
+function renderHomeOnline() {
+    if (!state.running) return;
+    const snap = typeof liveMatch !== 'undefined' && liveMatch ? liveMatch.snapshot : null;
+    const map = snap?.map ?? $('mapSelect').value;
+    const opt = (id) => $(id).selectedOptions[0]?.textContent ?? '';
+    $('homeServer').textContent = $('hostnameInput').value || 'CS2 LAN Server';
+    $('homeTitle').textContent = mapName(map);
+    const people = `${homePlayers.humans} player${homePlayers.humans === 1 ? '' : 's'}${homePlayers.bots ? ` + ${homePlayers.bots} bot${homePlayers.bots === 1 ? '' : 's'}` : ''}`;
+    const phase = snap && snap.phase !== 'idle' ? ({ warmup: 'Warmup', live: `Live · round ${snap.round}`, over: 'Match over' })[snap.phase] : null;
+    $('homeMeta').textContent = [opt('modeSelect'), opt('networkSelect'), people, phase].filter(Boolean).join(' · ');
+}
+
 async function refreshPlayers() {
     const list = $('playerList');
     if (!state.running) {
@@ -64,6 +104,8 @@ async function refreshPlayers() {
     }
     const data = await api('GET', '/api/players').catch(() => ({ players: [] }));
     $('playerCount').textContent = String(data.players.length);
+    homePlayers = { humans: data.players.filter((p) => !p.bot).length, bots: data.players.filter((p) => p.bot).length };
+    renderHomeOnline();
     if (data.players.length === 0) {
         list.replaceChildren(el('li', 'No players online', 'muted'));
         return;
@@ -92,7 +134,7 @@ async function startServer() {
         (data.warnings ?? []).forEach((w) => log(`WARNING: ${w}`, 'error'));
         if (data.checks) renderDoctor(data.checks);
         if (data.setupStarted) {
-            openTab('tab-setup');
+            openSetup();
             $('setupLog').replaceChildren();
             setupLogCount = 0;
             pollSetup();
@@ -270,7 +312,7 @@ async function fixAll() {
         if ((data.manual ?? []).length) log('Some items need your click (admin prompt or a setting): see the Doctor list.', 'error');
         if (data.checks) renderDoctor(data.checks);
         if ((data.messages ?? []).some((m) => m.startsWith('Setup started'))) {
-            openTab('tab-setup');
+            openSetup();
             $('setupLog').replaceChildren();
             setupLogCount = 0;
             pollSetup();
@@ -288,7 +330,7 @@ async function fixOne(check, button) {
         const data = await api('POST', '/api/doctor/fix', { id: check.id });
         log(data.message ?? data.error, data.success ? 'success' : 'error');
         if (data.setupStarted) {
-            openTab('tab-setup');
+            openSetup();
             $('setupLog').replaceChildren();
             setupLogCount = 0;
             pollSetup();
@@ -303,6 +345,12 @@ async function fixOne(check, button) {
 
 const tabLoaders = {};
 
+/** Setup lives at the bottom of Health & updates. */
+function openSetup() {
+    openTab('tab-health');
+    $('setupCard').scrollIntoView({ block: 'start' });
+}
+
 function openTab(id) {
     document.querySelectorAll('.tab-content').forEach((t) => t.classList.toggle('active', t.id === id));
     document.querySelectorAll('.tab-btn').forEach((t) => {
@@ -313,42 +361,92 @@ function openTab(id) {
     tabLoaders[id]?.();
 }
 
-// ---------- live ----------
+// ---------- live (Friends tab: share + embedded friends page) ----------
+let liveInfo = null;
+let liveSelected = 0;
+let inviteEdited = false;
+
 async function loadLiveInfo() {
     const info = await api('GET', '/api/live/info').catch(() => null);
-    const box = $('liveLinks');
-    if (!info || !info.enabled) {
-        $('liveHint').textContent = 'The friends page is off: ports 80 and 3001 are both used by other programs.';
-        return;
-    }
-    box.replaceChildren(...info.urls.map(({ url, qr }) => {
-        const item = el('div', undefined, 'live-link');
-        // The SVG is generated by our own backend from the URL (qrcode library), not user input.
-        const img = el('img');
-        img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qr)}`;
-        img.alt = `QR code for ${url}`;
-        const a = el('a', url);
-        a.href = url;
-        a.target = '_blank';
-        a.rel = 'noopener';
-        item.append(img, a);
-        return item;
-    }));
-    $('liveOpen').href = info.localUrl;
-    $('liveInternet').hidden = info.network !== 'internet';
-    $('livePublicCmd').textContent = info.publicConnect ?? 'Public IP not found (offline?). Check it on a site like whatismyip.com.';
-    $('livePublicCopy').hidden = !info.publicConnect;
-    $('liveOpen').hidden = false;
+    $('liveOff').hidden = Boolean(info && info.enabled);
+    $('liveOn').hidden = !(info && info.enabled);
+    if (!info || !info.enabled) return;
+    const first = !liveInfo;
+    liveInfo = info;
+    liveSelected = Math.min(liveSelected, info.urls.length - 1);
+    renderShare();
+    if (first) setPreview();
+    $('homeLiveUrl').textContent = info.urls[0].url;
+    $('homeLiveUrl').href = info.urls[0].url;
 }
+
+function renderShare() {
+    const { url, qr } = liveInfo.urls[liveSelected];
+    $('liveUrl').textContent = url;
+    $('liveUrl').href = url;
+    $('liveOpen').href = url;
+    // The SVG is generated by our own backend from the URL (qrcode library), not user input.
+    $('liveQr').src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qr)}`;
+    $('liveAlt').replaceChildren(...(liveInfo.urls.length > 1 ? [el('span', 'Also works:', 'hint')] : []),
+        ...liveInfo.urls.map((u, i) => {
+            if (i === liveSelected) return document.createTextNode('');
+            const b = el('button', u.url.replace(/^http:\/\//, '').replace(/\/$/, ''), 'chip-btn');
+            b.type = 'button';
+            b.title = 'Show this address and its QR code';
+            b.onclick = () => { liveSelected = i; renderShare(); if (!inviteEdited) renderInvite(); $('previewOpen').href = liveInfo.urls[i].url; };
+            return b;
+        }));
+    $('liveInternet').hidden = liveInfo.network !== 'internet';
+    if (!inviteEdited) renderInvite();
+}
+
+function renderInvite() {
+    const url = liveInfo.urls[liveSelected].url;
+    const connect = liveInfo.network === 'internet' ? liveInfo.publicConnect : liveInfo.lanConnect;
+    const lines = ["Let's play CS2!", `Join + live scoreboard: ${url}`];
+    if (connect) lines.push(`Or paste in the CS2 console (~): ${connect}`);
+    $('inviteText').value = lines.join('\n');
+    updateWhatsapp();
+}
+
+function updateWhatsapp() {
+    $('inviteWhatsapp').href = `https://wa.me/?text=${encodeURIComponent($('inviteText').value)}`;
+}
+
+function flash(button, text) {
+    const old = button.dataset.label ?? button.textContent;
+    button.dataset.label = old;
+    button.textContent = text;
+    setTimeout(() => (button.textContent = old), 1800);
+}
+
+function copyTo(button, text) {
+    navigator.clipboard.writeText(text).then(() => flash(button, 'Copied!'), () => flash(button, 'Select & copy'));
+}
+
+/** Embedded friends page: same page as in a browser, from this PC (so the host can run vetoes). */
+function setPreview() {
+    if (!liveInfo) return;
+    // The page has its own Scoreboard / Stats / Veto tabs: no second selector here.
+    $('previewFrame').src = liveInfo.localUrl;
+    $('previewOpen').href = liveInfo.urls[liveSelected].url;
+}
+
+const segPick = (id, fn) => document.querySelectorAll(`#${id} button`).forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll(`#${id} button`).forEach((x) => x.classList.toggle('on', x === b));
+    fn(b.dataset.v);
+}));
+segPick('previewDevice', (v) => $('previewStage').classList.toggle('phone', v === 'phone'));
+$('previewReload').addEventListener('click', () => { $('previewFrame').src = 'about:blank'; setTimeout(setPreview, 50); });
+$('liveCopyLink').addEventListener('click', () => copyTo($('liveCopyLink'), $('liveUrl').textContent));
+$('inviteCopy').addEventListener('click', () => copyTo($('inviteCopy'), $('inviteText').value));
+$('inviteText').addEventListener('input', () => { inviteEdited = true; updateWhatsapp(); });
 
 // ---------- wiring ----------
 $('btnStart').addEventListener('click', startServer);
-$('livePublicCopy').addEventListener('click', () => {
-    navigator.clipboard.writeText($('livePublicCmd').textContent)
-        .then(() => ($('livePublicCopy').textContent = 'Copied!'))
-        .catch(() => ($('livePublicCopy').textContent = 'Select & copy'))
-        .finally(() => setTimeout(() => ($('livePublicCopy').textContent = 'Copy'), 2000));
-});
+$('btnOpenMatch').addEventListener('click', () => openTab('tab-match'));
+$('homeOpenFriends').addEventListener('click', () => openTab('tab-live'));
+$('homeCopyLink').addEventListener('click', () => copyTo($('homeCopyLink'), $('homeLiveUrl').textContent));
 $('btnStop').addEventListener('click', stopServer);
 $('btnSetup').addEventListener('click', startSetup);
 $('btnDoctorFix').addEventListener('click', fixAll);
@@ -375,12 +473,16 @@ loadLiveInfo();
 refreshDoctor();
 refreshStatus().then(refreshPlayers);
 pollSetup();
-setInterval(() => refreshStatus().then(refreshPlayers), 5000);
+// Hidden window (tray / minimized): no polling; catch up as soon as it shows again.
+setInterval(() => !document.hidden && refreshStatus().then(refreshPlayers), 5000);
+document.addEventListener('visibilitychange', () => !document.hidden && refreshStatus().then(refreshPlayers));
 setInterval(() => !state.setupRunning && refreshDoctor(), 60000);
 // Deep links: index.html#matches opens that page.
 // Runs after every script (matches.js registers its loader) has loaded.
 window.addEventListener('DOMContentLoaded', () => {
     // http://localhost/config (friends-page address, host PC only) opens straight on Settings.
+    const alias = { setup: 'health', controls: 'match', friends: 'live', home: 'server' };
+    const want = alias[location.hash.slice(1)] ?? location.hash.slice(1);
     if (location.pathname === '/config') openTab('tab-settings');
-    else if (location.hash && $(`tab-${location.hash.slice(1)}`)) openTab(`tab-${location.hash.slice(1)}`);
+    else if (want && $(`tab-${want}`) && want !== 'match') openTab(`tab-${want}`);
 });

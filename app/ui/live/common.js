@@ -32,6 +32,9 @@ const WEAPON_NAMES = {
 };
 const weaponName = (w) => WEAPON_NAMES[w] ?? (/^knife|bayonet/.test(w) ? 'Knife' : w);
 
+/** Gap after round 12 (half), 24 (end of regulation) and every 3 overtime rounds (OT halves). */
+const roundGap = (n, total) => n < total && (n === 12 || (n >= 24 && (n - 24) % 3 === 0));
+
 const fmtDate = (ms) => new Date(ms).toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
 const fmtDateTime = (ms) => new Date(ms).toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 

@@ -113,7 +113,7 @@ async function wzFinish(install) {
         if (install) {
             const r = await api('POST', '/api/setup', { updateCs2: true });
             log(r.message ?? r.error, r.success ? 'success' : 'error');
-            openTab('tab-setup');
+            openSetup();
             $('setupLog').replaceChildren();
             setupLogCount = 0;
             pollSetup();
@@ -138,6 +138,8 @@ async function openWizard() {
     $('wzToken').value = '';
     wz.disk = null;
     wzUpdateSkinsHint();
+    // Reopened from Settings: the host can leave without changing anything.
+    $('wzCancel').hidden = !settings.onboarded;
     $('wizard').hidden = false;
     wzShow(0);
 }
@@ -153,6 +155,8 @@ $('wzNext').addEventListener('click', () => {
 });
 $('wzBack').addEventListener('click', () => wz.step > 0 && wzShow(wz.step - 1));
 $('wzLater').addEventListener('click', () => wzFinish(false));
+$('wzCancel').addEventListener('click', () => ($('wizard').hidden = true));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('wizard').hidden && !$('wzCancel').hidden) $('wizard').hidden = true; });
 $('wzDir').addEventListener('change', wzCheckDisk);
 $('wzSkins').addEventListener('change', wzUpdateSkinsHint);
 document.querySelectorAll('input[name="wzNetwork"]').forEach((r) => r.addEventListener('change', () => {

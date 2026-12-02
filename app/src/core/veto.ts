@@ -33,6 +33,26 @@ export interface SeriesMap {
   /** Team that starts on CT; null while undecided or when it goes to a knife round. */
   startsCt: TeamIndex | null;
   knife: boolean;
+  /** Set when the map was played (from the server log at game over, or by the host). */
+  result?: MapResult;
+}
+
+export interface MapResult {
+  /** Null when the app could not tell (knife round decided the sides): the host picks it. */
+  winner: TeamIndex | null;
+  /** Rounds won by [team 0, team 1]; for an unconfirmed knife map, [CT, T] at the end. */
+  score: [number, number];
+  source: 'auto' | 'manual';
+  at: number;
+}
+
+export interface SeriesProgress {
+  wins: [number, number];
+  /** Wins needed to take the series (2 in a BO3). */
+  needed: number;
+  winner: TeamIndex | null;
+  /** Index of the next map to play; null when the series is decided or every map has a result. */
+  next: number | null;
 }
 
 export interface VetoState {
@@ -166,4 +186,73 @@ function finishIfOnlyDecider(state: VetoState): void {
     }
   }
   state.status = 'done';
+}
+
+// ---------- series results ----------
+
+const other = (side: 'CT' | 'T'): 'CT' | 'T' => (side === 'CT' ? 'T' : 'CT');
+
+/**
+ * Side of a team in a given round (1-based), MR12: sides swap after round 12; in overtime (MR3 halves)
+ * the first half is played on the starting side again, then they swap every 3 rounds.
+ */
+export function sideAtRound(startsCt: TeamIndex, team: TeamIndex, round: number): 'CT' | 'T' {
+  const start = team === startsCt ? 'CT' : 'T';
+  if (round <= 12) return start;
+  if (round <= 24) return other(start);
+  return Math.floor((round - 25) / 3) % 2 === 0 ? start : other(start);
+}
+
+export function seriesProgress(state: Pick<VetoState, 'format' | 'series'>): SeriesProgress {
+  const needed = Math.floor(MAPS_IN_SERIES[state.format] / 2) + 1;
+  const wins: [number, number] = [0, 0];
+  for (const m of state.series) if (m.result && m.result.winner !== null) wins[m.result.winner]++;
+  const winner: TeamIndex | null = wins[0] >= needed ? 0 : wins[1] >= needed ? 1 : null;
+  const next = winner !== null ? null : state.series.findIndex((m) => !m.result);
+  return { wins, needed, winner, next: next === -1 || next === null ? null : next };
+}
+
+/**
+ * A match on `map` reached game over with this final score (score.ct = the team on CT at the end).
+ * Records it on the series map of that name that has no result yet. Returns true when recorded.
+ */
+export function recordMapResult(state: VetoState, map: string, score: { ct: number; t: number }, now = Date.now()): boolean {
+  if (state.status !== 'done') return false;
+  const entry = state.series.find((m) => m.map === map && !m.result);
+  if (!entry) return false;
+  const total = score.ct + score.t;
+  if (total === 0) return false;
+  if (entry.startsCt === null) {
+    entry.result = { winner: null, score: [score.ct, score.t], source: 'auto', at: now };
+  } else {
+    const sideOf0 = sideAtRound(entry.startsCt, 0, total);
+    const s0 = sideOf0 === 'CT' ? score.ct : score.t;
+    const s1 = total - s0;
+    entry.result = { winner: s0 > s1 ? 0 : s1 > s0 ? 1 : null, score: [s0, s1], source: 'auto', at: now };
+  }
+  state.version++;
+  return true;
+}
+
+/** The host sets (or clears, winner undefined) the result of a series map. */
+export function setMapResult(state: VetoState, index: number, winner: TeamIndex | null | undefined, now = Date.now()): string | null {
+  const entry = state.series[index];
+  if (!entry) return 'Map not found in the series.';
+  if (winner === undefined) {
+    delete entry.result;
+  } else {
+    const prev = entry.result;
+    let score: [number, number] = prev ? prev.score : [0, 0];
+    // An unconfirmed knife map stored [CT, T]: put the winner's rounds on their side.
+    if (prev && prev.winner === null && winner !== null) {
+      const hi = Math.max(...prev.score);
+      const lo = Math.min(...prev.score);
+      score = winner === 0 ? [hi, lo] : [lo, hi];
+    } else if (prev && winner !== null && prev.winner !== null && prev.winner !== winner) {
+      score = [prev.score[1], prev.score[0]];
+    }
+    entry.result = { winner, score, source: 'manual', at: now };
+  }
+  state.version++;
+  return null;
 }

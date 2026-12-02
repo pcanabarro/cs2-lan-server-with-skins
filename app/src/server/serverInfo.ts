@@ -47,6 +47,7 @@ export function createServerInfoProvider(settings: SettingsStore, match?: MatchS
     try {
       const status = await sendRcon('status', { password: s.rconPassword, timeoutMs: 2000 });
       const players = parseStatusPlayers(status);
+      match?.syncPresent(players.map((p) => p.name));
       base.map = parseStatusMap(status) ?? base.map;
       base.bots = players.filter((p) => p.bot).length;
       base.names = players.filter((p) => !p.bot).map((p) => p.name).slice(0, 32);

@@ -96,6 +96,8 @@ export interface LiveSnapshot {
   updatedAt: number;
   /** Increases on every change: lets clients skip identical frames. */
   version: number;
+  /** Increases on every map load and warmup start seen in the log (the app sets its warmup then). */
+  mapLoads: number;
 }
 
 interface PlayerState extends Omit<LivePlayer, 'adr' | 'hsPercent' | 'rating'>, Omit<PlayerMatchStats, keyof LivePlayer | 'key'> {
@@ -129,6 +131,7 @@ export class MatchState {
   private rounds: RoundResult[] = [];
   private bomb = { planted: false, site: null as string | null };
   private nextId = 1;
+  private mapLoads = 0;
   /** Opening kill already happened this round. */
   private roundHadKill = false;
   /** First 1vN of the round, per side: decided at team_win. */
@@ -199,6 +202,7 @@ export class MatchState {
       topFragger: top?.name ?? null,
       updatedAt: this.updatedAt,
       version: this.version,
+      mapLoads: this.mapLoads,
     };
   }
 
@@ -211,6 +215,23 @@ export class MatchState {
     const multi = [...p.multiKills];
     if (p.roundKills > 0) multi[Math.min(p.roundKills, 5) - 1]++;
     return hltvRating(p.rounds + 1, p.kills, p.deaths, multi);
+  }
+
+  /**
+   * Reconciles with the server's real player list (RCON `status`). CS2 does not always log a bot
+   * leaving (bot_quota, bot_kick, a human taking its slot), so those would stay on the scoreboard.
+   * Anyone not in `names` is marked disconnected; the next log event about them reconnects them.
+   */
+  syncPresent(names: string[]): void {
+    const present = new Set(names);
+    let changed = false;
+    for (const p of this.players.values()) {
+      if (p.connected && !present.has(p.name)) {
+        p.connected = false;
+        changed = true;
+      }
+    }
+    if (changed) this.touch();
   }
 
   /** Detailed per-player stats for the match archive (stays on the host PC). */
@@ -377,6 +398,7 @@ export class MatchState {
         this.startedAt = this.now();
         return true;
       case 'warmup_start':
+        this.mapLoads++;
         this.phase = 'warmup';
         this.startedAt = null;
         return true;
@@ -393,6 +415,7 @@ export class MatchState {
         if (e.team === 'T') this.score.t = e.score;
         return true;
       case 'map':
+        this.mapLoads++;
         if (e.map !== this.map) this.reset(e.map);
         return true;
       case 'game_over':

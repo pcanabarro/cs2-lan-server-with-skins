@@ -58,7 +58,7 @@ function renderRounds(s) {
         const slot = el('span', r ? REASON_ICONS[r.reason] ?? '•' : '', 'slot' + (r ? ' ' + teamClass(r.winner) : '') + (i === s.round && s.phase === 'live' ? ' now' : ''));
         slot.title = r ? `Round ${i}: ${r.winner} (${r.reason})` : `Round ${i}`;
         slots.push(slot);
-        if (i === MR || (i > MR * 2 && (i - MR * 2) % 3 === 0 && i < total)) slots.push(el('span', undefined, 'half'));
+        if (roundGap(i, total)) slots.push(el('span', undefined, i >= MR * 2 ? 'half ot' : 'half'));
     }
     $('rounds').replaceChildren(...slots);
 }
@@ -115,7 +115,7 @@ const ratingClass = (r) => (r === null || r === undefined ? '' : r >= 1.15 ? 'po
 
 function setConnected(on) {
     $('conn').className = 'dot' + (on ? ' on' : '');
-    $('connText').textContent = on ? 'Live' : 'Reconnecting...';
+    $('connText').textContent = on ? 'Connected' : 'Reconnecting...';
 }
 
 // Server-Sent Events, with polling as a fallback (some TV browsers lack EventSource).

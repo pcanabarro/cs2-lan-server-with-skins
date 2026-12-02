@@ -62,10 +62,19 @@ export async function readStatsFiles(paths: ServerPaths): Promise<MatchStatsFile
 const overlaps = (m: Pick<MatchRecord, 'map' | 'startedAt' | 'lastAt'>, f: MatchStatsFile) =>
   m.map === f.map && m.startedAt <= f.lastAt + OVERLAP_SLACK_MS && f.startedAt <= m.lastAt + OVERLAP_SLACK_MS;
 
-/** Removes the stats files of a deleted match (called with the record before it is removed). */
-export async function deleteStatsFor(paths: ServerPaths, match: Pick<MatchRecord, 'map' | 'startedAt' | 'lastAt'>): Promise<void> {
+/**
+ * Removes the stats files of a deleted match (called with the record before it is removed).
+ * The same match often has two records (one from the log, one from CS2 backups): stats that also
+ * belong to a record that stays are kept.
+ */
+export async function deleteStatsFor(
+  paths: ServerPaths,
+  match: Pick<MatchRecord, 'id' | 'map' | 'startedAt' | 'lastAt'>,
+  remaining: Pick<MatchRecord, 'id' | 'map' | 'startedAt' | 'lastAt'>[] = [],
+): Promise<void> {
+  const others = remaining.filter((m) => m.id !== match.id);
   for (const f of await readStatsFiles(paths)) {
-    if (overlaps(match, f)) await fs.rm(path.join(statsDir(paths), `${f.id}.json`), { force: true });
+    if (overlaps(match, f) && !others.some((m) => overlaps(m, f))) await fs.rm(path.join(statsDir(paths), `${f.id}.json`), { force: true });
   }
 }
 

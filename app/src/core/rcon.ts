@@ -53,7 +53,8 @@ export function parseStatusPlayers(status: string): StatusPlayer[] {
     if (!inPlayers) continue;
     if (line.includes('#end') || line.includes('---------')) break;
     const m = line.match(/^\s*\d+\s+(\S+)\s+(\S+)\s+\S+\s+\S+\s+\S+\s+(?:\S+\s+)?'(.+)'\s*$/);
-    if (m) players.push({ time: m[1], ping: m[2], name: m[3], bot: m[1] === 'BOT' });
+    // SourceTV / GOTV is the demo recorder, listed as a bot: not a player.
+    if (m && !(m[1] === 'BOT' && /^(SourceTV|GOTV)$/i.test(m[3]))) players.push({ time: m[1], ping: m[2], name: m[3], bot: m[1] === 'BOT' });
   }
   return players;
 }

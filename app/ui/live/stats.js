@@ -242,7 +242,7 @@ function matchDetail(m) {
             const s = el('span', REASON_ICONS[x.reason] ?? '•', 'slot ' + teamClass(x.winner));
             s.title = `Round ${i + 1}: ${x.winner ?? '?'} (${x.reason})`;
             r.append(s);
-            if (i + 1 === 12) r.append(el('span', undefined, 'half'));
+            if (roundGap(i + 1, m.rounds.length)) r.append(el('span', undefined, i + 1 >= 24 ? 'half ot' : 'half'));
         });
         box.append(r);
     }

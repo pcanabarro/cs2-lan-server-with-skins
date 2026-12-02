@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { buildLaunchArgs, toCommandLine } from '../src/core/launcher.js';
 import { MatchState } from '../src/core/live/match.js';
 import { parseLogLine } from '../src/core/live/parser.js';
-import { createLiveApp } from '../src/server/live.js';
+import { createLiveApp, type SavedVeto } from '../src/server/live.js';
+import { isOwnHostName } from '../src/server/app.js';
+import os from 'node:os';
 
 const ts = (msg: string) => `11/30/2026 - 20:15:01.123 - ${msg}`;
 const A = '"Nitron<2><[U:1:1001]><CT>"';
@@ -118,6 +120,16 @@ describe('match state', () => {
     expect(m.snapshot()).toMatchObject({ score: { ct: 5, t: 3 }, map: 'de_inferno' });
   });
 
+  it('drops players that left without a log line, using the real player list', () => {
+    const m = new MatchState();
+    m.ingest(lines(`${A} entered the game`, `${B} entered the game`, '"Sox<7><BOT><CT>" entered the game'));
+    m.syncPresent(['Nitron', 'Bot Kelvin']);
+    expect(m.snapshot().players.map((p) => p.name).sort()).toEqual(['Bot Kelvin', 'Nitron']);
+    // A later event about a hidden player brings them back.
+    m.ingest(lines('"Sox<7><BOT><CT>" entered the game'));
+    expect(m.snapshot().players.some((p) => p.name === 'Sox')).toBe(true);
+  });
+
   it('notifies listeners and bumps the version', () => {
     const m = new MatchState();
     let calls = 0;
@@ -177,6 +189,51 @@ describe('live server', () => {
       expect((await post('/api/veto/load', { index: 0 })).status).toBe(503); // no panel hooks in this test
       expect(JSON.stringify(done)).not.toContain(created.token);
     });
+  });
+
+  it('records the series result at game over and saves the veto', async () => {
+    const saved: (SavedVeto | null)[] = [];
+    const live = createLiveApp({ token: 't', liveUiDir });
+    live.setHooks({ saveVeto: async (v) => void saved.push(v ? structuredClone(v) : null) });
+    const server = live.app.listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const post = (url: string, body: unknown) => fetch(`${base}${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+    try {
+      await post('/api/veto', { format: 'bo3', pool: ['de_dust2', 'de_nuke', 'de_mirage'], teams: ['A', 'B'] });
+      await post('/api/veto/action', { action: 'pick', map: 'de_dust2' });
+      await post('/api/veto/action', { action: 'side', side: 'CT' }); // B starts CT on Dust2
+      await post('/api/veto/action', { action: 'pick', map: 'de_nuke' });
+      await post('/api/veto/action', { action: 'side', side: 'T' });
+      const done = await post('/api/veto/action', { action: 'side', side: 'knife' });
+      expect(done.veto).toMatchObject({ status: 'done', progress: { next: 0 } });
+      // Dust2 ends 7:13 after 20 rounds: B is on T at the end, so B won 13-7.
+      expect(live.recordResult('de_dust2', { ct: 7, t: 13 })).toBe(true);
+      const view = await (await fetch(`${base}/api/veto`)).json();
+      expect(view.veto.series[0].result).toMatchObject({ winner: 1, score: [7, 13] });
+      expect(view.veto.progress).toMatchObject({ wins: [0, 1], next: 1 });
+      expect(saved.at(-1)?.state.series[0].result?.winner).toBe(1);
+      expect(live.setResult(0, 0)).toBeNull();
+      expect(live.getVeto()?.series[0].result).toMatchObject({ winner: 0, source: 'manual' });
+    } finally {
+      server.close();
+    }
+  });
+
+  it('accepts only this PC\'s own names as the panel host', () => {
+    expect(isOwnHostName('localhost:3000')).toBe(true);
+    expect(isOwnHostName('127.0.0.1')).toBe(true);
+    expect(isOwnHostName(os.hostname().toLowerCase())).toBe(true);
+    expect(isOwnHostName(`${os.hostname()}.local`)).toBe(true);
+    expect(isOwnHostName('evil.example.com')).toBe(false);
+    expect(isOwnHostName(undefined)).toBe(false);
+  });
+
+  it('counts map loads and warmup starts (the app sets its warmup then)', () => {
+    const m = new MatchState();
+    const before = m.snapshot().mapLoads;
+    m.ingest([ts('Started map "de_nuke" (CRC "1")'), ts('World triggered "Warmup_Start"')].join('\n'));
+    expect(m.snapshot().mapLoads).toBe(before + 2);
   });
 
   it('accepts logs only with the right token', async () => {

@@ -269,21 +269,45 @@ function sideText(v, s) {
     return `${v.teams[s.startsCt]} starts CT · ${v.teams[1 - s.startsCt]} starts T`;
 }
 
+/** "Alpha won 13–7", or null when the map has no confirmed result. */
+function resultText(v, s) {
+    const r = s.result;
+    if (!r) return null;
+    if (r.winner === null) return `Played ${r.score[0]}–${r.score[1]} (CT–T)`;
+    return `${v.teams[r.winner]} won ${r.score[r.winner]}–${r.score[1 - r.winner]}`;
+}
+
 function renderSeries(v) {
     $('seriesCard').hidden = v.series.length === 0;
     const host = vetoData.you.host;
+    const pr = v.progress;
+    const head = $('seriesCard').querySelector('.card-head');
+    head.replaceChildren(el('h2', 'Series'));
+    if (pr && v.status === 'done') {
+        const score = el('span', `${v.teams[0]} ${pr.wins[0]} – ${pr.wins[1]} ${v.teams[1]}`, 'series-score');
+        head.append(score, el('span', pr.winner !== null ? `${v.teams[pr.winner]} wins the series` : `first to ${pr.needed}`, pr.winner !== null ? 'series-won' : 'muted small'));
+    }
     $('seriesList').replaceChildren(...v.series.map((s, i) => {
-        const li = el('li', undefined, 'series-item');
+        const res = resultText(v, s);
+        const playing = !s.result && lastSnapshot && lastSnapshot.map === s.map && lastSnapshot.phase !== 'idle';
+        const state = s.result ? 'done' : pr && pr.winner !== null ? 'skip' : playing ? 'playing' : pr && pr.next === i ? 'next' : '';
+        const li = el('li', undefined, 'series-item ' + state);
         paintMap(li, s.map);
         const info = el('div', undefined, 'si-info');
         info.append(el('span', `Map ${i + 1}`, 'si-n'), el('strong', mapName(s.map)),
             el('span', `${s.pickedBy === null ? (v.mode === 'random' ? 'Drawn' : 'Decider') : `${v.teams[s.pickedBy]} pick`} · ${sideText(v, s)}`, 'muted small'));
         li.append(info);
-        if (host && v.status === 'done') {
+        const right = el('div', undefined, 'si-right');
+        li.append(right);
+        if (res) right.append(el('span', res, 'si-result' + (s.result.winner === null ? ' pending' : '')));
+        else if (state === 'playing') right.append(el('span', 'Playing', 'si-playing'));
+        else if (state === 'next') right.append(el('span', 'Up next', 'si-next'));
+        else if (state === 'skip') right.append(el('span', 'Not needed', 'muted small'));
+        if (host && v.status === 'done' && !s.result && state !== 'skip' && state !== 'playing') {
             const load = el('button', 'Load on server', 'btn small');
             load.title = 'Host PC only: sets the team names and changes the server to this map.';
             load.onclick = () => act(() => api('POST', '/api/veto/load', { index: i }));
-            li.append(load);
+            right.append(load);
         }
         return li;
     }));
@@ -312,12 +336,18 @@ function renderSeriesStrip() {
         return;
     }
     const current = lastSnapshot?.map;
+    const pr = v.progress;
     strip.hidden = false;
-    strip.replaceChildren(el('span', `${v.teams[0]} vs ${v.teams[1]} · ${v.format.toUpperCase()}`, 'ss-title'), ...v.series.map((s, i) => {
-        const chip = el('span', `${i + 1}. ${mapName(s.map)}`, 'ss-map' + (s.map === current ? ' now' : ''));
+    const title = pr ? `${v.teams[0]} ${pr.wins[0]} – ${pr.wins[1]} ${v.teams[1]} · ${v.format.toUpperCase()}` : `${v.teams[0]} vs ${v.teams[1]} · ${v.format.toUpperCase()}`;
+    strip.replaceChildren(el('span', title, 'ss-title'), ...v.series.map((s, i) => {
+        const r = s.result;
+        const label = r && r.winner !== null ? `${i + 1}. ${mapName(s.map)} ${r.score[0]}–${r.score[1]}` : `${i + 1}. ${mapName(s.map)}`;
+        const chip = el('span', label, 'ss-map' + (!r && s.map === current ? ' now' : '') + (r ? ' played' : '') + (pr && pr.winner !== null && !r ? ' skip' : ''));
+        if (r && r.winner !== null) chip.title = resultText(v, s);
         paintMap(chip, s.map);
         return chip;
     }));
+    if (pr && pr.winner !== null) strip.append(el('span', `${v.teams[pr.winner]} wins`, 'ss-won'));
     const close = el('button', '×', 'ss-close');
     close.type = 'button';
     close.title = 'Clear the series (removes the finished veto)';

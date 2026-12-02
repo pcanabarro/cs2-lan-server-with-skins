@@ -1,4 +1,6 @@
 import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import QRCode from 'qrcode';
 import type { MatchState } from '../core/live/match.js';
@@ -8,17 +10,18 @@ import { GAME_MODES, launchServer, type GameMode, type NetworkMode } from '../co
 import { loadManifest, type LoadedManifest } from '../core/manifest.js';
 import { serverPaths } from '../core/paths.js';
 import { isSkinsPluginActive, readInstallMarker } from '../core/plugins.js';
-import { findDedicatedServers, isFaceitRunning, stopDedicatedServers } from '../core/processes.js';
+import { findDedicatedServers, forgetServerLookup, isFaceitRunning, stopDedicatedServers } from '../core/processes.js';
 import { parseStatusMap, parseStatusPlayers, RconCommandError, sendRcon } from '../core/rcon.js';
 import { runSetup } from '../core/setup.js';
 import type { Settings, SettingsStore } from '../core/settings.js';
 import { readInstalledCs2, type SteamcmdProgress } from '../core/steamcmd.js';
-import { liveUrls } from './live.js';
+import { lanAddresses, liveUrls } from './live.js';
 import { freeDiskBytes } from '../core/system.js';
 import { FULL_INSTALL_BYTES } from '../core/doctor.js';
-import { archivedRoundPath, deleteMatch, isMatchId, listMatchHistory, readMatches, RESTORE_FILE, saveLogMatch, setDemoValid, stageRestore, syncMatchArchive } from '../core/matches.js';
+import { archivedRoundPath, deleteMatch, dropDuplicateLogMatches, isMatchId, listMatchHistory, readMatches, RESTORE_FILE, saveLogMatch, setDemoValid, stageRestore, syncMatchArchive } from '../core/matches.js';
 import { deleteStatsFor, loadStats, saveMatchStats } from '../core/stats.js';
-import type { PublicHooks } from './live.js';
+import type { PublicHooks, SavedVeto } from './live.js';
+import { seriesProgress, type TeamIndex, type VetoState } from '../core/veto.js';
 
 export interface AppContext {
   settings: SettingsStore;
@@ -26,9 +29,18 @@ export interface AppContext {
   cfgTemplatesDir: string;
   uiDir: string;
   /** Live scoreboard server (separate port, LAN-visible). */
-  live?: { port: number; match: MatchState; setHooks?: (hooks: PublicHooks) => void };
+  live?: {
+    port: number;
+    match: MatchState;
+    setHooks?: (hooks: PublicHooks) => void;
+    getVeto?: () => VetoState | null;
+    recordResult?: (map: string, score: { ct: number; t: number }) => boolean;
+    setResult?: (index: number, winner: TeamIndex | null | undefined) => string | null;
+  };
   /** Public IPv4 of this PC, shown in internet mode so the host can send friends the connect command. */
   publicIp?: () => Promise<string | null>;
+  /** How often to check that the server still runs while a match is live (default 5 s; 0 = never, for tests). */
+  liveWatchMs?: number;
   /** Copy new round backups into the match archive every N ms (0/undefined = only on demand). */
   archiveIntervalMs?: number;
 }
@@ -47,11 +59,29 @@ interface SetupJob {
   startAfter: StartRequest | null;
 }
 
+/**
+ * Host names that mean "this PC": localhost, its computer name (also .local) and its own IPs.
+ * Opening http://nitron/config on the host must work; any other name (a DNS-rebinding page) must not.
+ */
+export function isOwnHostName(hostHeader: string | undefined): boolean {
+  const host = (hostHeader ?? '').toLowerCase().replace(/^\[(.*)\](:\d+)?$/, '$1').replace(/:\d+$/, '');
+  if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return true;
+  const name = os.hostname().toLowerCase();
+  if (host === name || host === `${name}.local`) return true;
+  return Object.values(os.networkInterfaces()).some((list) => (list ?? []).some((a) => a.address.toLowerCase() === host));
+}
+
 interface StartRequest {
   map: string;
   mode: GameMode;
   network: NetworkMode;
 }
+
+/** Warmup on every map load: the host ends it from the panel when everyone is ready. */
+export const WARMUP_SECONDS = 3600;
+const MAP_SETUP_GUARD_MS = 20_000;
+/** Time on the final scoreboard before the next series map loads. */
+const NEXT_MAP_DELAY_MS = 15_000;
 
 export function createApp(ctx: AppContext) {
   const app = express();
@@ -67,8 +97,7 @@ export function createApp(ctx: AppContext) {
   // Only answer requests addressed to localhost: blocks DNS-rebinding pages
   // from driving RCON / setup through the user's browser.
   app.use((req: Request, res: Response, next: NextFunction) => {
-    const host = (req.headers.host ?? '').replace(/:\d+$/, '');
-    if (host === 'localhost' || host === '127.0.0.1') return next();
+    if (isOwnHostName(req.headers.host)) return next();
     res.status(403).json({ success: false, error: 'Forbidden host' });
   });
   app.use(express.json({ limit: '64kb' }));
@@ -217,6 +246,7 @@ export function createApp(ctx: AppContext) {
       maxPlayers: req.mode === 'deathmatch' ? 16 : undefined,
       logUrl: ctx.live ? `http://127.0.0.1:${ctx.live.port}/log/${s.liveToken}` : undefined,
     });
+    forgetServerLookup();
     ctx.live?.match.reset(req.map);
     const warnings = [...fixed.map((f) => `Fixed: ${f}`), ...checks.filter((c) => c.status === 'warn').map((c) => `${c.title}: ${c.message}`)];
     return {
@@ -285,6 +315,8 @@ export function createApp(ctx: AppContext) {
 
   app.post('/api/stop', wrap(async (_req, res) => {
     const n = await stopDedicatedServers();
+    // The log stops with the server: nothing would tell the live match it ended.
+    ctx.live?.match.reset();
     res.json(n > 0 ? { success: true, message: 'Server stopped.' } : { success: false, message: 'Server is not running.' });
   }));
 
@@ -327,6 +359,7 @@ export function createApp(ctx: AppContext) {
     res.json({
       enabled: true, port: ctx.live.port, localUrl: `http://127.0.0.1:${ctx.live.port}/`, urls: urls.map((url, i) => ({ url, qr: qr[i] })),
       network: s.network, publicConnect: publicIp ? `connect ${publicIp}:27015` : null,
+      lanConnect: lanAddresses()[0] ? `connect ${lanAddresses()[0]}:27015` : null,
     });
   }));
 
@@ -343,8 +376,21 @@ export function createApp(ctx: AppContext) {
   if (ctx.live) {
     const match = ctx.live.match;
     let savedKey = '';
+    let lastPhase = match.snapshot().phase;
+    let lastMapLoads = match.snapshot().mapLoads;
     match.onChange(() => {
       const snap = match.snapshot();
+      // A map loaded (server start, changelevel, series): long warmup, no end-of-match vote in a series.
+      if (snap.mapLoads !== lastMapLoads) {
+        lastMapLoads = snap.mapLoads;
+        scheduleMapSetup();
+      }
+      // Game over: the veto series (if any) records the winner of this map and loads the next one.
+      if (snap.phase === 'over' && lastPhase !== 'over' && snap.map && ctx.live?.recordResult?.(snap.map, snap.score)) {
+        console.log(`Series: result recorded for ${snap.map} (${snap.score.ct}:${snap.score.t}).`);
+        scheduleNextSeriesMap();
+      }
+      lastPhase = snap.phase;
       const key = `${snap.startedAt}:${snap.rounds.length}:${snap.phase}`;
       if (key === savedKey || !snap.startedAt || snap.rounds.length === 0) return;
       savedKey = key;
@@ -358,22 +404,142 @@ export function createApp(ctx: AppContext) {
         .catch((err: Error) => console.error(`Match log: ${err.message}`));
     });
 
+    // Server closed outside the app (console quit, crash): drop the live match once its process is gone.
+    if (ctx.liveWatchMs !== 0) {
+      setInterval(async () => {
+        if (match.snapshot().phase === 'idle') return;
+        const running = await findDedicatedServers().then((p) => p.length > 0, () => true);
+        if (!running) match.reset();
+      }, ctx.liveWatchMs ?? 5000).unref();
+    }
+
     // The public page's Stats tab and the veto's "load map" (host PC only) use the panel's paths and RCON.
     ctx.live.setHooks?.({
       stats: async () => {
         await syncArchive();
         return loadStats(await paths());
       },
-      loadMap: async (map, names) => {
-        if (!/^[a-z0-9_]{2,64}$/i.test(map)) throw new Error('Invalid map');
-        const password = (await ctx.settings.load()).rconPassword;
-        // Team 1 starts as CT. Names were cleaned by the veto (no quotes or semicolons).
-        if (names) await sendRcon(`mp_teamname_1 "${names.ct}"; mp_teamname_2 "${names.t}"`, { password, timeoutMs: 3000 });
-        await sendRcon(`changelevel ${map}`, { password, timeoutMs: 5000 });
-        return `Changing to ${map}${names ? ` (${names.ct} starts CT)` : ''}.`;
+      loadMap: loadMapOnServer,
+      saveVeto: async (veto) => {
+        const file = path.join((await paths()).serverDir, 'lan-host', 'veto.json');
+        if (!veto) return void (await fs.rm(file, { force: true }));
+        await fs.mkdir(path.dirname(file), { recursive: true });
+        await fs.writeFile(file, JSON.stringify(veto));
+      },
+      loadVeto: async () => {
+        const file = path.join((await paths()).serverDir, 'lan-host', 'veto.json');
+        try {
+          const v = JSON.parse(await fs.readFile(file, 'utf8')) as SavedVeto;
+          return v && v.state && Array.isArray(v.state.series) ? v : null;
+        } catch {
+          return null;
+        }
       },
     });
   }
+
+  /** The series map that comes next (null: no finished veto, or the series is decided). */
+  function nextSeriesMap(): { index: number; map: string; names: { ct: string; t: string } | null } | null {
+    const veto = ctx.live?.getVeto?.() ?? null;
+    if (!veto || veto.status !== 'done') return null;
+    const { next } = seriesProgress(veto);
+    if (next === null) return null;
+    const entry = veto.series[next];
+    const names = entry.startsCt === null ? null : { ct: veto.teams[entry.startsCt], t: veto.teams[(1 - entry.startsCt) as TeamIndex] };
+    return { index: next, map: entry.map, names };
+  }
+
+  /**
+   * After a map loads: warmup of WARMUP_SECONDS (the host ends it with "End warmup" when everyone is in),
+   * and, while a series is going, no map vote at the end (the app loads the next series map).
+   * Our own mp_warmup_start logs another warmup start: the guard ignores it.
+   */
+  let mapSetupTimer: NodeJS.Timeout | null = null;
+  let lastMapSetupAt = 0;
+  function scheduleMapSetup(): void {
+    if (Date.now() - lastMapSetupAt < MAP_SETUP_GUARD_MS) return;
+    if (mapSetupTimer) clearTimeout(mapSetupTimer);
+    mapSetupTimer = setTimeout(() => {
+      mapSetupTimer = null;
+      lastMapSetupAt = Date.now();
+      void (async () => {
+        const password = (await ctx.settings.load()).rconPassword;
+        const series = nextSeriesMap() !== null;
+        const cmd = `mp_warmuptime ${WARMUP_SECONDS}; mp_warmup_pausetimer 0; mp_warmup_start${series ? '; mp_endmatch_votenextmap 0' : ''}`;
+        await sendRcon(cmd, { password, timeoutMs: 3000 });
+      })().catch((err: Error) => console.error(`Map setup: ${err.message}`));
+    }, 3000);
+  }
+
+  /** Game over on a series map: show the scoreboard for a moment, then load the next map. */
+  function scheduleNextSeriesMap(): void {
+    const next = nextSeriesMap();
+    if (!next) return;
+    setTimeout(() => {
+      // Still the same next map (the host may have changed it by hand meanwhile).
+      if (nextSeriesMap()?.index !== next.index) return;
+      loadMapOnServer(next.map, next.names)
+        .then((msg) => console.log(`Series: ${msg}`))
+        .catch((err: Error) => console.error(`Series next map: ${err.message}`));
+    }, NEXT_MAP_DELAY_MS);
+  }
+
+  /** Changes the running server to a map, with the veto's team names on their starting sides. */
+  async function loadMapOnServer(map: string, names: { ct: string; t: string } | null): Promise<string> {
+    if (!/^[a-z0-9_]{2,64}$/i.test(map)) throw new Error('Invalid map');
+    const password = (await ctx.settings.load()).rconPassword;
+    // Team 1 starts as CT. Names were cleaned by the veto (no quotes or semicolons).
+    if (names) await sendRcon(`mp_teamname_1 "${names.ct}"; mp_teamname_2 "${names.t}"`, { password, timeoutMs: 3000 });
+    await sendRcon(`changelevel ${map}`, { password, timeoutMs: 5000 });
+    return `Changing to ${map}${names ? ` (${names.ct} starts CT)` : ''}.`;
+  }
+
+  // ---------- live match page (panel): scoreboard, restore points of this match, veto series ----------
+  let liveRecordCache: { key: string; at: number; value: { id: string; map: string; rounds: unknown[]; source: string } | null } | null = null;
+  app.get('/api/live/match', wrap(async (_req, res) => {
+    const running = (await findDedicatedServers().catch(() => [])).length > 0;
+    const snapshot = ctx.live?.match.snapshot() ?? null;
+    let record = null;
+    if (running && snapshot && snapshot.phase === 'live') {
+      // The restore points change once per round: rebuild only then (the page asks every 2 s).
+      const key = `${snapshot.startedAt}:${snapshot.rounds.length}`;
+      if (!liveRecordCache || liveRecordCache.key !== key || Date.now() - liveRecordCache.at > 30_000) {
+        await syncArchive();
+        const p = await paths();
+        const matches = dropDuplicateLogMatches(await readMatches(p));
+        const id = liveMatchId(matches);
+        const m = matches.find((x) => x.id === id);
+        liveRecordCache = { key, at: Date.now(), value: m ? { id: m.id, map: m.map, rounds: m.rounds, source: m.source ?? 'backup' } : null };
+      }
+      record = liveRecordCache.value;
+    }
+    const veto = ctx.live?.getVeto?.() ?? null;
+    res.json({
+      success: true, running, snapshot, record,
+      veto: veto && veto.status === 'done' ? { teams: veto.teams, format: veto.format, series: veto.series, progress: seriesProgress(veto) } : null,
+    });
+  }));
+
+  /** Host fixes a series result: winner 0 / 1, or "clear". */
+  app.post('/api/live/series/result', wrap(async (req, res) => {
+    const w = req.body?.winner;
+    const winner = w === 0 || w === 1 ? w : w === 'clear' ? undefined : null;
+    if (winner === null) return res.status(400).json({ success: false, error: 'Winner must be 0, 1 or "clear".' });
+    const error = ctx.live?.setResult?.(Number(req.body?.index), winner) ?? 'No veto.';
+    res.status(error ? 400 : 200).json(error ? { success: false, error } : { success: true });
+  }));
+
+  app.post('/api/live/series/load', wrap(async (req, res) => {
+    const veto = ctx.live?.getVeto?.() ?? null;
+    const entry = veto?.series[Number(req.body?.index)];
+    if (!veto || !entry) return res.status(404).json({ success: false, error: 'Map not found in the series.' });
+    const names = entry.startsCt === null ? null : { ct: veto.teams[entry.startsCt], t: veto.teams[(1 - entry.startsCt) as TeamIndex] };
+    try {
+      res.json({ success: true, message: await loadMapOnServer(entry.map, names) });
+    } catch (err) {
+      res.status(502).json({ success: false, error: (err as Error).message });
+    }
+  }));
 
   /** Deletes demo files by name (validated by findDemo). Returns the names that failed, e.g. still recording. */
   const deleteDemoFiles = async (p: Awaited<ReturnType<typeof paths>>, names: string[]): Promise<string[]> => {
@@ -446,8 +612,9 @@ export function createApp(ctx: AppContext) {
     if (!isMatchId(id)) return res.status(400).json({ success: false, error: 'Invalid match' });
     const p = await paths();
     await archiving;
-    const record = (await readMatches(p)).find((m) => m.id === id);
-    if (record) await deleteStatsFor(p, record);
+    const all = await readMatches(p);
+    const record = all.find((m) => m.id === id);
+    if (record) await deleteStatsFor(p, record, all);
     const demos = req.body?.demos === true ? ((await listMatchHistory(p)).matches.find((m) => m.id === id)?.demos ?? []) : [];
     if (!(await deleteMatch(p, id))) return res.status(404).json({ success: false, error: 'Match not found' });
     const failed = await deleteDemoFiles(p, demos.map((d) => d.name));

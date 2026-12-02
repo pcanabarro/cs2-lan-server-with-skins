@@ -225,38 +225,14 @@ function openConfirm(card, question, options) {
     timer = setTimeout(close, 10000);
 }
 
-// ---------- live match controls ----------
+// ---------- live match: its controls live on the Live match page ----------
 
-async function matchCommand(button, command, done) {
-    const label = button.textContent;
-    button.disabled = true;
-    const r = await api('POST', '/api/rcon', { command }).catch(() => ({ error: 'Backend not reachable' }));
-    log(`> ${command}`);
-    log(r.success ? (r.response?.trim() || 'Command executed successfully') : r.error ?? 'Command failed', r.success ? 'success' : 'error');
-    button.textContent = r.success ? done : 'Failed';
-    setTimeout(() => {
-        button.textContent = label;
-        button.disabled = false;
-    }, 2500);
-    if (!r.success) alert(r.error ?? 'Command failed');
-}
-
-/** Pause / resume / restart, shown on the card of the match being played. */
-function liveControls(card) {
+function liveBar() {
     const bar = el('div', undefined, 'live-controls');
-    bar.append(el('span', 'Match controls', 'muted'));
-    const pause = el('button', 'Pause', 'btn btn-secondary btn-sm');
-    pause.title = 'Pauses at the next freeze time (mp_pause_match)';
-    pause.addEventListener('click', () => matchCommand(pause, 'mp_pause_match', 'Pausing at freeze time'));
-    const resume = el('button', 'Resume', 'btn btn-secondary btn-sm');
-    resume.title = 'mp_unpause_match';
-    resume.addEventListener('click', () => matchCommand(resume, 'mp_unpause_match', 'Resumed'));
-    const restart = el('button', 'Restart match', 'btn btn-secondary btn-sm');
-    restart.title = 'mp_restartgame 1: score, money and stats go back to zero';
-    restart.addEventListener('click', () => openConfirm(card, 'Restart the match for everyone? Score, money and stats go back to 0:0.', [
-        { label: 'Restart match', danger: true, run: () => matchCommand(restart, 'mp_restartgame 1', 'Restarting') },
-    ]));
-    bar.append(pause, resume, restart);
+    bar.append(el('span', 'Being played now', 'muted'));
+    const open = el('button', 'Open live match', 'btn btn-secondary btn-sm');
+    open.addEventListener('click', () => openTab('tab-match'));
+    bar.append(open);
     return bar;
 }
 
@@ -317,7 +293,7 @@ function renderPendingLive(live) {
     const score = el('div', `${live.score.ct} : ${live.score.t}`, 'match-score');
     score.append(el('small', 'CT · T'));
     head.append(info, score);
-    card.append(head, liveControls(card));
+    card.append(head, liveBar());
     return card;
 }
 
@@ -361,14 +337,16 @@ function renderMatch(m) {
     head.append(info, score);
     const trash = trashButton(card, question, options);
     card.append(head);
-    if (isLive) card.append(liveControls(card));
+    if (isLive) card.append(liveBar());
 
     // Players per team (from the last backup).
     if (m.players.length) {
         const teams = el('div', undefined, 'match-teams');
         for (const [team, label] of [[1, labelA], [2, labelB]]) {
             const box = el('div', undefined, 'match-team');
-            box.append(el('h3', label), teamTable(m.players.filter((p) => p.team === team)));
+            const players = m.players.filter((p) => p.team === team);
+            // CS2 backups list humans only: a team of bots has no rows.
+            box.append(el('h3', label), players.length ? teamTable(players) : el('p', 'Bots only (CS2 does not save bot stats)', 'only-bots'));
             teams.append(box);
         }
         card.append(teams);

@@ -426,3 +426,18 @@ table.mini tr.sep td.t { color: var(--t); }
 .srv-players span.nobody { background: none; border-style: dashed; color: var(--muted); }
 .ss-close { border: 1px solid var(--line2); background: none; color: var(--muted); width: 26px; height: 26px; border-radius: 50%; cursor: pointer; font-size: 1rem; line-height: 1; margin-left: 4px; }
 .ss-close:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.3); }
+.rounds .half.ot, .small-rounds .half.ot { width: 12px; position: relative; }
+.rounds .half.ot::after, .small-rounds .half.ot::after { content: ''; position: absolute; left: 5px; top: 2px; bottom: 2px; width: 2px; border-radius: 1px; background: var(--t); opacity: 0.6; }
+.series-score { font-weight: 800; font-variant-numeric: tabular-nums; }
+.series-won { color: var(--accent); font-weight: 800; }
+.si-result { font-weight: 700; color: var(--accent); text-align: right; }
+.si-result.pending { color: var(--t); }
+.si-next { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
+.series-item.next { box-shadow: 0 0 0 1px rgba(152, 194, 122, 0.55); }
+.series-item.skip { opacity: 0.45; }
+.ss-map.played { opacity: 0.75; }
+.ss-map.skip { opacity: 0.35; }
+.ss-won { color: var(--accent); font-weight: 800; font-size: 0.85rem; }
+.si-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+.si-playing { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #ff9b8a; padding: 2px 8px; border-radius: 4px; background: rgba(224, 96, 78, 0.15); }
+.series-item.playing { box-shadow: 0 0 0 1px rgba(224, 96, 78, 0.5); }

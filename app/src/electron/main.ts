@@ -59,7 +59,7 @@ if (!app.requestSingleInstanceLock()) {
 
     const httpApp = createApp({
       settings,
-      live: liveEnabled ? { port: livePort, match: live.match, setHooks: live.setHooks } : undefined,
+      live: liveEnabled ? { port: livePort, match: live.match, setHooks: live.setHooks, getVeto: live.getVeto, recordResult: live.recordResult, setResult: live.setResult } : undefined,
       publicIp,
       archiveIntervalMs: 20_000,
       bundledManifestPath: path.join(resourcesRoot, 'manifest.json'),
@@ -117,6 +117,14 @@ function createWindow() {
     if (!url.startsWith(PANEL_URL)) {
       event.preventDefault();
       if (/^https?:\/\//.test(url)) void shell.openExternal(url);
+    }
+  });
+  // The friends page embedded in the Friends tab: its Join button is a steam:// link, which a frame
+  // cannot open by itself. Hand it to Windows (opens Steam), like a browser would.
+  window.webContents.on('will-frame-navigate', (event) => {
+    if (/^steam:\/\//i.test(event.url)) {
+      event.preventDefault();
+      void shell.openExternal(event.url);
     }
   });
   // Closing hides to the tray: the live scoreboard and the panel keep running.

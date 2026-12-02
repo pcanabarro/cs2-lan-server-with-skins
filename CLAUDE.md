@@ -1,13 +1,16 @@
 # CLAUDE.md
 
 Servidor CS2 de LAN com skins (MetaMod + CounterStrikeSharp + Inventory Simulator) e o app **CS2 LAN Host**
-(`app/`, Electron) que substitui os `.bat`. Plano, decisões e o que já foi feito em cada fase:
+(`app/`, Electron) que substitui os `.bat` (alternativa manual em `scripts/`: `setup-server.bat`, `start-competitive.bat`,
+`start-deathmatch-bots.bat`; `web-ui/`, `start_ui.bat` e `legacy/` foram removidos). Plano, decisões e o que já foi feito em cada fase:
 `docs/PLAN-lan-host-app.md`. Detalhes do app (comandos, módulos): `app/README.md`.
 
 ## Estado (2026-12-02)
 - Branch `feature/lan-host-app`, tudo commitado e no `origin`: fases 1, 2, 3 e 5, UI nova (sidebar), aba Matches
   (backups de round + partidas pelo log + demos + filtros + restore + excluir + controles da partida ao vivo),
   página dos amigos (`http://<pc>.local/`, porta 80, Join com IP público no modo internet + placar) e `/config` só no PC do host.
+- Não commitado ainda: página pública com abas Placar / Stats / Veto (`ui/live/`, `src/core/stats.ts`, `src/core/veto.ts`)
+  e a reorganização do repo (scripts em `scripts/`, README novo).
 - Falta (quando o usuário pedir): merge em `master` e tag `app-v1.0.0` (dispara `.github/workflows/release-app.yml`).
 - Fase 4 (descoberta A2S) fica para a 1.1.
 

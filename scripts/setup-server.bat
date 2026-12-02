@@ -2,8 +2,8 @@
 setlocal EnableExtensions EnableDelayedExpansion
 
 REM Usage:
-REM   repair_skins_plugin.bat                 Update CS2 server + reinstall plugins
-REM   repair_skins_plugin.bat --skip-cs2-update  Only reinstall plugins (no steamcmd)
+REM   scripts\setup-server.bat                    Update CS2 server + reinstall plugins
+REM   scripts\setup-server.bat --skip-cs2-update  Only reinstall plugins (no steamcmd)
 
 set "SKIP_CS2_UPDATE=0"
 for %%A in (%*) do (
@@ -11,8 +11,8 @@ for %%A in (%*) do (
 )
 
 if /I not "%~1"=="--inner" (
-  set "REPAIR_LOG=%~dp0repair_skins_plugin.log"
-  echo ===== repair_skins_plugin.bat started %date% %time% ===== > "!REPAIR_LOG!"
+  set "REPAIR_LOG=%~dp0setup-server.log"
+  echo ===== setup-server.bat started %date% %time% ===== > "!REPAIR_LOG!"
   echo Running... this can take several minutes when CS2 needs an update.
   echo Progress is being written to "!REPAIR_LOG!"
   cmd /c ""%~f0" --inner !SKIP_CS2_UPDATE! >> "!REPAIR_LOG!" 2>&1"
@@ -42,7 +42,7 @@ set "STEAMCMD_ZIP=%TEMP_DIR%\steamcmd.zip"
 set "STEAMCMD_URL=https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip"
 set "CSGO_DIR=%SERVER_DIR%\game\csgo"
 set "GAMEINFO_FILE=%CSGO_DIR%\gameinfo.gi"
-set "SCRIPT_DIR=%~dp0"
+for %%I in ("%~dp0..") do set "REPO_DIR=%%~fI\"
 
 set "METAMOD_ZIP=%TEMP_DIR%\metamod.zip"
 set "CSS_ZIP=%TEMP_DIR%\counterstrikesharp.zip"
@@ -175,7 +175,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "}" || goto :error
 
 if not exist "%CSGO_DIR%\cfg" mkdir "%CSGO_DIR%\cfg" || goto :error
-xcopy "%SCRIPT_DIR%cfg\*" "%CSGO_DIR%\cfg\" /E /I /Y >nul
+xcopy "%REPO_DIR%cfg\*" "%CSGO_DIR%\cfg\" /E /I /Y >nul
 if errorlevel 1 goto :error
 
 echo [9/9] Repair complete.
@@ -192,7 +192,7 @@ echo - PlayerSettings
 echo - WeaponPaints
 echo.
 echo Next steps:
-echo 1) Start the Web UI with "%SCRIPT_DIR%start_ui.bat" (or start_cs2_lan_competitive.bat)
+echo 1) Start the server from the CS2 LAN Host app (or scripts\start-competitive.bat)
 echo 2) Join the server in CS2
 echo 3) Type "meta list" and "css_plugins list" in the server console to confirm plugins loaded
 echo 4) Use !ws in chat to refresh skins

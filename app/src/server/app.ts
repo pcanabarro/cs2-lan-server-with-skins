@@ -16,7 +16,9 @@ import { readInstalledCs2, type SteamcmdProgress } from '../core/steamcmd.js';
 import { liveUrls } from './live.js';
 import { freeDiskBytes } from '../core/system.js';
 import { FULL_INSTALL_BYTES } from '../core/doctor.js';
-import { archivedRoundPath, deleteMatch, isMatchId, listMatchHistory, RESTORE_FILE, saveLogMatch, setDemoValid, stageRestore, syncMatchArchive } from '../core/matches.js';
+import { archivedRoundPath, deleteMatch, isMatchId, listMatchHistory, readMatches, RESTORE_FILE, saveLogMatch, setDemoValid, stageRestore, syncMatchArchive } from '../core/matches.js';
+import { deleteStatsFor, loadStats, saveMatchStats } from '../core/stats.js';
+import type { PublicHooks } from './live.js';
 
 export interface AppContext {
   settings: SettingsStore;
@@ -24,7 +26,7 @@ export interface AppContext {
   cfgTemplatesDir: string;
   uiDir: string;
   /** Live scoreboard server (separate port, LAN-visible). */
-  live?: { port: number; match: MatchState };
+  live?: { port: number; match: MatchState; setHooks?: (hooks: PublicHooks) => void };
   /** Public IPv4 of this PC, shown in internet mode so the host can send friends the connect command. */
   publicIp?: () => Promise<string | null>;
   /** Copy new round backups into the match archive every N ms (0/undefined = only on demand). */
@@ -346,7 +348,30 @@ export function createApp(ctx: AppContext) {
       const key = `${snap.startedAt}:${snap.rounds.length}:${snap.phase}`;
       if (key === savedKey || !snap.startedAt || snap.rounds.length === 0) return;
       savedKey = key;
-      archiving = archiving.then(async () => saveLogMatch(await paths(), snap)).catch((err: Error) => console.error(`Match log: ${err.message}`));
+      const stats = match.statsSnapshot();
+      archiving = archiving
+        .then(async () => {
+          const p = await paths();
+          await saveLogMatch(p, snap);
+          await saveMatchStats(p, stats);
+        })
+        .catch((err: Error) => console.error(`Match log: ${err.message}`));
+    });
+
+    // The public page's Stats tab and the veto's "load map" (host PC only) use the panel's paths and RCON.
+    ctx.live.setHooks?.({
+      stats: async () => {
+        await syncArchive();
+        return loadStats(await paths());
+      },
+      loadMap: async (map, names) => {
+        if (!/^[a-z0-9_]{2,64}$/i.test(map)) throw new Error('Invalid map');
+        const password = (await ctx.settings.load()).rconPassword;
+        // Team 1 starts as CT. Names were cleaned by the veto (no quotes or semicolons).
+        if (names) await sendRcon(`mp_teamname_1 "${names.ct}"; mp_teamname_2 "${names.t}"`, { password, timeoutMs: 3000 });
+        await sendRcon(`changelevel ${map}`, { password, timeoutMs: 5000 });
+        return `Changing to ${map}${names ? ` (${names.ct} starts CT)` : ''}.`;
+      },
     });
   }
 
@@ -421,6 +446,8 @@ export function createApp(ctx: AppContext) {
     if (!isMatchId(id)) return res.status(400).json({ success: false, error: 'Invalid match' });
     const p = await paths();
     await archiving;
+    const record = (await readMatches(p)).find((m) => m.id === id);
+    if (record) await deleteStatsFor(p, record);
     const demos = req.body?.demos === true ? ((await listMatchHistory(p)).matches.find((m) => m.id === id)?.demos ?? []) : [];
     if (!(await deleteMatch(p, id))) return res.status(404).json({ success: false, error: 'Match not found' });
     const failed = await deleteDemoFiles(p, demos.map((d) => d.name));

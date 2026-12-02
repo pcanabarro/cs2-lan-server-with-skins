@@ -158,6 +158,27 @@ describe('live server', () => {
     }
   }
 
+  it('runs a shared veto and reports stats as unavailable without the panel', async () => {
+    await withServer(async (base) => {
+      const post = (url: string, body: unknown, token?: string) => fetch(`${base}${url}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Veto-Token': token } : {}) }, body: JSON.stringify(body),
+      });
+      expect(await (await fetch(`${base}/api/stats`)).json()).toEqual({ available: false });
+      expect((await post('/api/veto', { format: 'bo3', pool: ['de_mirage'] })).status).toBe(400);
+      const created = await (await post('/api/veto', { format: 'bo1', pool: ['de_mirage', 'de_nuke'], teams: ['A', 'B'] })).json();
+      expect(created).toMatchObject({ you: { admin: true, host: true }, veto: { status: 'running', current: { team: 0, action: 'ban' } } });
+      const claim = await (await post('/api/veto/claim', { team: 1 }, created.token)).json();
+      // The creator token still works next to the captain token.
+      expect(claim.you).toMatchObject({ admin: true, team: 1 });
+      const banned = await (await post('/api/veto/action', { action: 'ban', map: 'de_nuke' }, `${created.token},${claim.token}`)).json();
+      expect(banned.veto).toMatchObject({ remaining: ['de_mirage'], current: { team: 1, action: 'side', map: 'de_mirage' } });
+      const done = await (await post('/api/veto/action', { action: 'side', side: 'T' }, claim.token)).json();
+      expect(done.veto).toMatchObject({ status: 'done', series: [{ map: 'de_mirage', startsCt: 0 }] });
+      expect((await post('/api/veto/load', { index: 0 })).status).toBe(503); // no panel hooks in this test
+      expect(JSON.stringify(done)).not.toContain(created.token);
+    });
+  });
+
   it('accepts logs only with the right token', async () => {
     await withServer(async (base, match) => {
       const body = ts('World triggered "Match_Start" on "de_nuke"');
@@ -173,7 +194,7 @@ describe('live server', () => {
     await withServer(async (base) => {
       const page = await fetch(`${base}/`);
       expect(page.status).toBe(200);
-      expect(await page.text()).toContain('JOIN SERVER');
+      expect(await page.text()).toContain('Join server');
       expect((await fetch(`${base}/live`, { redirect: 'manual' })).headers.get('location')).toBe('/');
       expect((await fetch(`${base}/live-assets/live.js`)).status).toBe(200);
       expect((await fetch(`${base}/live-assets/../app.js`)).status).toBe(404);

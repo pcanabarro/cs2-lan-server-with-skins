@@ -15,6 +15,51 @@ export interface LivePlayer {
   money: number | null;
   alive: boolean;
   connected: boolean;
+  /** Health this round (from damage events; 100 at round start). */
+  health: number;
+  /** Rounds this player finished on CT or T. */
+  rounds: number;
+  /** HLTV 1.0 rating so far (null before the first round ends). */
+  rating: number | null;
+}
+
+/** Everything the stats page needs about one player in one match (not sent on the public stream). */
+export interface PlayerMatchStats {
+  /** SteamID ("[U:1:123]") or "bot:<name>": stays on the host PC, the public API sends names only. */
+  key: string;
+  name: string;
+  bot: boolean;
+  team: Team;
+  kills: number;
+  deaths: number;
+  assists: number;
+  flashAssists: number;
+  headshots: number;
+  damage: number;
+  utilityDamage: number;
+  rounds: number;
+  firstKills: number;
+  firstDeaths: number;
+  /** Rounds with exactly 1, 2, 3, 4 and 5 kills. */
+  multiKills: [number, number, number, number, number];
+  clutchesWon: number;
+  clutchesLost: number;
+  /** Biggest clutch won: 1vN. */
+  bestClutch: number;
+  plants: number;
+  defuses: number;
+  weapons: Record<string, { kills: number; headshots: number }>;
+  /** Kills with log flags: noscope, penetrated (wallbang), throughsmoke, attackerblind, attackerinair. */
+  special: Record<string, number>;
+}
+
+export interface MatchStatsSnapshot {
+  map: string | null;
+  phase: MatchPhase;
+  startedAt: number | null;
+  score: { ct: number; t: number };
+  rounds: RoundResult[];
+  players: PlayerMatchStats[];
 }
 
 export interface KillFeedEntry {
@@ -53,10 +98,22 @@ export interface LiveSnapshot {
   version: number;
 }
 
-interface PlayerState extends Omit<LivePlayer, 'adr' | 'hsPercent'> {
+interface PlayerState extends Omit<LivePlayer, 'adr' | 'hsPercent' | 'rating'>, Omit<PlayerMatchStats, keyof LivePlayer | 'key'> {
   key: string;
-  /** Health this round, used to cap damage at what the victim actually had. */
-  health: number;
+  /** Kills this round (for multi-kills). */
+  roundKills: number;
+}
+
+const GRENADE_DAMAGE = /^(hegrenade|inferno|molotov|incgrenade|flashbang|smokegrenade|decoy)$/;
+const SPECIAL_FLAGS = ['noscope', 'penetrated', 'throughsmoke', 'attackerblind', 'attackerinair'];
+
+/** HLTV 1.0 rating: kills, survival and multi-kill rounds per round against the pro averages. */
+export function hltvRating(rounds: number, kills: number, deaths: number, multi: readonly number[]): number | null {
+  if (rounds <= 0) return null;
+  const killRating = kills / rounds / 0.679;
+  const survivalRating = (rounds - deaths) / rounds / 0.317;
+  const rmk = ((multi[0] ?? 0) + 4 * (multi[1] ?? 0) + 9 * (multi[2] ?? 0) + 16 * (multi[3] ?? 0) + 25 * (multi[4] ?? 0)) / rounds / 1.277;
+  return Math.round(((killRating + 0.7 * survivalRating + rmk) / 2.7) * 100) / 100;
 }
 
 const KILL_FEED_SIZE = 12;
@@ -72,6 +129,10 @@ export class MatchState {
   private rounds: RoundResult[] = [];
   private bomb = { planted: false, site: null as string | null };
   private nextId = 1;
+  /** Opening kill already happened this round. */
+  private roundHadKill = false;
+  /** First 1vN of the round, per side: decided at team_win. */
+  private clutch: Partial<Record<'CT' | 'T', { key: string; vs: number }>> = {};
   private version = 0;
   private updatedAt = Date.now();
   private jsonBuffer: string[] | null = null;
@@ -112,11 +173,17 @@ export class MatchState {
     const roundsPlayed = Math.max(this.score.ct + this.score.t, 0);
     const players = [...this.players.values()]
       .filter((p) => p.connected || p.kills || p.deaths)
-      .map(({ key: _k, health: _h, ...p }) => ({
-        ...p,
-        adr: roundsPlayed ? Math.round(p.damage / roundsPlayed) : p.damage,
-        hsPercent: p.kills ? Math.round((p.headshots / p.kills) * 100) : 0,
-      }))
+      .map((p): LivePlayer => {
+        const rounds = p.rounds || roundsPlayed;
+        return {
+          id: p.id, name: p.name, team: p.team, bot: p.bot, kills: p.kills, deaths: p.deaths, assists: p.assists,
+          headshots: p.headshots, damage: p.damage, money: p.money, alive: p.alive, connected: p.connected,
+          health: p.health, rounds: p.rounds,
+          adr: rounds ? Math.round(p.damage / rounds) : p.damage,
+          hsPercent: p.kills ? Math.round((p.headshots / p.kills) * 100) : 0,
+          rating: this.liveRating(p),
+        };
+      })
       .sort((a, b) => b.kills - a.kills || b.damage - a.damage || a.deaths - b.deaths);
     const top = players.find((p) => p.kills > 0);
     return {
@@ -135,6 +202,31 @@ export class MatchState {
     };
   }
 
+  /**
+   * Rating on the scoreboard counts the round in progress too, so it shows from round 1
+   * (the archive uses finished rounds only).
+   */
+  private liveRating(p: PlayerState): number | null {
+    if (this.phase !== 'live') return hltvRating(p.rounds, p.kills, p.deaths, p.multiKills);
+    const multi = [...p.multiKills];
+    if (p.roundKills > 0) multi[Math.min(p.roundKills, 5) - 1]++;
+    return hltvRating(p.rounds + 1, p.kills, p.deaths, multi);
+  }
+
+  /** Detailed per-player stats for the match archive (stays on the host PC). */
+  statsSnapshot(): MatchStatsSnapshot {
+    const players = [...this.players.values()]
+      .filter((p) => (p.team === 'CT' || p.team === 'T') && (p.rounds > 0 || p.kills || p.deaths))
+      .map((p): PlayerMatchStats => ({
+        key: p.key, name: p.name, bot: p.bot, team: p.team, kills: p.kills, deaths: p.deaths, assists: p.assists,
+        flashAssists: p.flashAssists, headshots: p.headshots, damage: p.damage, utilityDamage: p.utilityDamage,
+        rounds: p.rounds, firstKills: p.firstKills, firstDeaths: p.firstDeaths, multiKills: [...p.multiKills],
+        clutchesWon: p.clutchesWon, clutchesLost: p.clutchesLost, bestClutch: p.bestClutch, plants: p.plants,
+        defuses: p.defuses, weapons: structuredClone(p.weapons), special: { ...p.special },
+      }));
+    return { map: this.map, phase: this.phase, startedAt: this.startedAt, score: { ...this.score }, rounds: [...this.rounds], players };
+  }
+
   private touch(): void {
     this.version++;
     this.updatedAt = this.now();
@@ -143,8 +235,14 @@ export class MatchState {
 
   private clearStats(): void {
     for (const p of this.players.values()) {
-      Object.assign(p, { kills: 0, deaths: 0, assists: 0, headshots: 0, damage: 0, alive: true, health: 100 });
+      Object.assign(p, {
+        kills: 0, deaths: 0, assists: 0, headshots: 0, damage: 0, alive: true, health: 100, rounds: 0, roundKills: 0,
+        flashAssists: 0, utilityDamage: 0, firstKills: 0, firstDeaths: 0, multiKills: [0, 0, 0, 0, 0], clutchesWon: 0,
+        clutchesLost: 0, bestClutch: 0, plants: 0, defuses: 0, weapons: {}, special: {},
+      });
     }
+    this.roundHadKill = false;
+    this.clutch = {};
     this.killFeed = [];
     this.rounds = [];
     this.bomb = { planted: false, site: null };
@@ -158,7 +256,9 @@ export class MatchState {
     if (!p) {
       p = {
         key, id: this.nextId++, name: lp.name, team: lp.team, bot, kills: 0, deaths: 0, assists: 0, headshots: 0,
-        damage: 0, money: null, alive: true, connected: true, health: 100,
+        damage: 0, money: null, alive: true, connected: true, health: 100, rounds: 0, roundKills: 0,
+        flashAssists: 0, utilityDamage: 0, firstKills: 0, firstDeaths: 0, multiKills: [0, 0, 0, 0, 0], clutchesWon: 0,
+        clutchesLost: 0, bestClutch: 0, plants: 0, defuses: 0, weapons: {}, special: {},
       };
       this.players.set(key, p);
     }
@@ -177,8 +277,22 @@ export class MatchState {
         v.alive = false;
         v.health = 0;
         // Team kills subtract like in-game.
-        if (a.key !== v.key) a.kills += a.team === v.team && a.team !== 'NONE' ? -1 : 1;
+        const enemy = a.key !== v.key && !(a.team === v.team && a.team !== 'NONE');
+        if (a.key !== v.key) a.kills += enemy ? 1 : -1;
         if (e.headshot && a.team !== v.team) a.headshots++;
+        if (enemy) {
+          a.roundKills++;
+          const w = (a.weapons[e.weapon] ??= { kills: 0, headshots: 0 });
+          w.kills++;
+          if (e.headshot) w.headshots++;
+          for (const f of e.flags) if (SPECIAL_FLAGS.includes(f)) a.special[f] = (a.special[f] ?? 0) + 1;
+          if (!this.roundHadKill && this.phase === 'live') {
+            a.firstKills++;
+            v.firstDeaths++;
+          }
+        }
+        this.roundHadKill = true;
+        this.noteClutch();
         this.killFeed.unshift({
           at: this.now(), attacker: a.name, attackerTeam: a.team, victim: v.name, victimTeam: v.team,
           weapon: e.weapon, headshot: e.headshot, flags: e.flags,
@@ -191,10 +305,12 @@ export class MatchState {
         p.deaths++;
         p.alive = false;
         p.health = 0;
+        this.noteClutch();
         return true;
       }
       case 'assist': {
-        if (!e.flash) this.player(e.attacker).assists++;
+        if (e.flash) this.player(e.attacker).flashAssists++;
+        else this.player(e.attacker).assists++;
         return true;
       }
       case 'damage': {
@@ -203,7 +319,10 @@ export class MatchState {
         // Damage counts only up to the health the victim had (ADR rule).
         const dealt = Math.max(0, Math.min(e.damage, v.health));
         v.health = e.health;
-        if (a.team !== v.team) a.damage += dealt;
+        if (a.team !== v.team) {
+          a.damage += dealt;
+          if (GRENADE_DAMAGE.test(e.weapon)) a.utilityDamage += dealt;
+        }
         return true;
       }
       case 'team_switch': {
@@ -223,15 +342,24 @@ export class MatchState {
         this.player(e.player).money = e.money;
         return true;
       case 'bomb':
-        if (e.action === 'planted') this.bomb = { planted: true, site: e.site };
-        if (e.action === 'defused') this.bomb = { planted: false, site: null };
+        if (e.action === 'planted') {
+          this.bomb = { planted: true, site: e.site };
+          this.player(e.player).plants++;
+        }
+        if (e.action === 'defused') {
+          this.bomb = { planted: false, site: null };
+          this.player(e.player).defuses++;
+        }
         return e.action === 'planted' || e.action === 'defused';
       case 'round_start':
         for (const p of this.players.values()) {
           p.alive = true;
           p.health = 100;
+          p.roundKills = 0;
         }
         this.bomb = { planted: false, site: null };
+        this.roundHadKill = false;
+        this.clutch = {};
         // The app started mid-match: count it from here.
         if (this.phase === 'idle') {
           this.phase = 'live';
@@ -258,6 +386,7 @@ export class MatchState {
         this.score = { ct: e.ct, t: e.t };
         this.rounds.push({ round: e.ct + e.t, winner: e.team, reason: roundReasonLabel(e.reason) });
         this.bomb = { planted: false, site: null };
+        if (this.phase === 'live') this.closeRound(e.team);
         return true;
       case 'team_score':
         if (e.team === 'CT') this.score.ct = e.score;
@@ -271,6 +400,39 @@ export class MatchState {
         if (e.ct !== null && e.t !== null) this.score = { ct: e.ct, t: e.t };
         return true;
     }
+  }
+
+  /** After a death: the first time a side is down to one player against at least one enemy, that is a clutch. */
+  private noteClutch(): void {
+    if (this.phase !== 'live') return;
+    const alive = (team: Team) => [...this.players.values()].filter((p) => p.team === team && p.connected && p.alive);
+    for (const [side, other] of [['CT', 'T'], ['T', 'CT']] as const) {
+      if (this.clutch[side]) continue;
+      const mine = alive(side);
+      const enemies = alive(other).length;
+      if (mine.length === 1 && enemies >= 1) this.clutch[side] = { key: mine[0].key, vs: enemies };
+    }
+  }
+
+  /** Round won by `winner`: rounds played, multi-kills, clutches. */
+  private closeRound(winner: Team): void {
+    for (const p of this.players.values()) {
+      if ((p.team === 'CT' || p.team === 'T') && p.connected) p.rounds++;
+      if (p.roundKills > 0) p.multiKills[Math.min(p.roundKills, 5) - 1]++;
+      p.roundKills = 0;
+    }
+    for (const side of ['CT', 'T'] as const) {
+      const c = this.clutch[side];
+      const p = c && this.players.get(c.key);
+      if (!c || !p) continue;
+      if (side === winner) {
+        p.clutchesWon++;
+        p.bestClutch = Math.max(p.bestClutch, c.vs);
+      } else {
+        p.clutchesLost++;
+      }
+    }
+    this.clutch = {};
   }
 
   /**

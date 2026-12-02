@@ -59,7 +59,7 @@ if (!app.requestSingleInstanceLock()) {
 
     const httpApp = createApp({
       settings,
-      live: liveEnabled ? { port: livePort, match: live.match } : undefined,
+      live: liveEnabled ? { port: livePort, match: live.match, setHooks: live.setHooks } : undefined,
       publicIp,
       archiveIntervalMs: 20_000,
       bundledManifestPath: path.join(resourcesRoot, 'manifest.json'),
@@ -70,7 +70,7 @@ if (!app.requestSingleInstanceLock()) {
     await new Promise<void>((resolve, reject) => {
       server = httpApp.listen(PORT, '127.0.0.1', () => resolve());
       server.once('error', (err: NodeJS.ErrnoException) =>
-        reject(err.code === 'EADDRINUSE' ? new Error(`Port ${PORT} is in use (close start_ui.bat or set CS2_LAN_HOST_PORT).`) : err),
+        reject(err.code === 'EADDRINUSE' ? new Error(`Port ${PORT} is in use (close the other app using it or set CS2_LAN_HOST_PORT).`) : err),
       );
     });
 

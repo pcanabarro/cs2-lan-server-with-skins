@@ -1,6 +1,5 @@
 'use strict';
-// Join card: server status + "Join" (steam://connect) + copyable console command.
-// Uses $ and el from live.js. Names come from the game: textContent only.
+// Join card: server status + "Join" (steam://connect) + copyable console command. Uses common.js.
 
 let joinInfo = null;
 
@@ -11,23 +10,35 @@ function renderJoin(info) {
     $('srvStateText').textContent = !info || !info.available ? 'Unavailable' : online ? 'Online' : 'Offline';
     if (info && info.available) {
         $('srvName').textContent = info.hostname;
+        $('cardName').textContent = info.hostname;
         document.title = `${info.hostname} · CS2 LAN`;
     }
+    // RCON status can miss bots (map still loading): the live scoreboard knows them from the log.
+    const liveBots = online && lastSnapshot ? lastSnapshot.players.filter((p) => p.bot && p.connected && (p.team === 'CT' || p.team === 'T')).map((p) => p.name) : [];
+    const bots = online ? Math.max(info.bots, liveBots.length) : 0;
     const meta = [];
     if (online) {
-        if (info.map) meta.push(info.map.replace(/^[a-z]+_/, '').replace(/^\w/, (c) => c.toUpperCase()));
+        if (info.map) meta.push(mapName(info.map));
         meta.push(info.mode);
-        meta.push(`${info.players} player${info.players === 1 ? '' : 's'}${info.bots ? ` + ${info.bots} bot${info.bots === 1 ? '' : 's'}` : ''}`);
+        meta.push(`${info.players} player${info.players === 1 ? '' : 's'}${bots ? ` + ${bots} bot${bots === 1 ? '' : 's'}` : ''}`);
     } else if (info && info.available) {
         meta.push('The host has not started the server yet. This page updates by itself.');
     }
     $('srvMeta').textContent = meta.join(' · ');
-    $('srvPlayers').replaceChildren(...(online ? info.names.map((n) => el('span', n)) : []));
+    const chips = online ? info.names.map((n) => el('span', n)) : [];
+    for (const name of liveBots) {
+        const chip = el('span', name, 'is-bot');
+        chip.append(el('em', 'BOT'));
+        chips.push(chip);
+    }
+    if (online && !chips.length) chips.push(el('span', 'Nobody connected yet: be the first!', 'nobody'));
+    $('srvPlayers').replaceChildren(...chips);
 
-    const btn = $('joinBtn');
-    btn.classList.toggle('disabled', !online);
-    btn.setAttribute('aria-disabled', String(!online));
-    btn.href = online ? info.steamUrl : '#';
+    for (const btn of [$('joinBtn'), $('miniJoin')]) {
+        btn.classList.toggle('disabled', !online);
+        btn.setAttribute('aria-disabled', String(!online));
+        btn.href = online ? info.steamUrl : '#';
+    }
     $('copyBtn').hidden = !online;
     if (online) $('connectCmd').textContent = info.console;
     $('joinHint').hidden = !online;
@@ -55,26 +66,14 @@ async function pollServer() {
     setTimeout(pollServer, 5000);
 }
 
-// http://<pc>.local is not a "secure context", so navigator.clipboard may be missing: fall back to execCommand.
-function copyText(text) {
-    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.setAttribute('readonly', '');
-    area.style.position = 'fixed';
-    area.style.opacity = '0';
-    document.body.append(area);
-    area.select();
-    const ok = document.execCommand('copy');
-    area.remove();
-    return ok ? Promise.resolve() : Promise.reject(new Error('copy failed'));
-}
-
 $('copyBtn').addEventListener('click', () => {
     copyText($('connectCmd').textContent)
         .then(() => ($('copyLabel').textContent = 'Copied!'))
         .catch(() => ($('copyLabel').textContent = 'Select & copy'))
         .finally(() => setTimeout(() => ($('copyLabel').textContent = 'Copy'), 2000));
 });
+for (const btn of [$('joinBtn'), $('miniJoin')]) {
+    btn.addEventListener('click', (e) => { if (btn.classList.contains('disabled')) e.preventDefault(); });
+}
 
 pollServer();

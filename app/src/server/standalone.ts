@@ -29,7 +29,7 @@ const livePort = listening?.port ?? 0;
 if (listening) console.log(`Friends page (join + scoreboard) at http://localhost${livePort === 80 ? '' : `:${livePort}`}/`);
 
 const app = createApp({
-  live: listening ? { port: livePort, match: live.match } : undefined,
+  live: listening ? { port: livePort, match: live.match, setHooks: live.setHooks } : undefined,
   publicIp,
   settings,
   archiveIntervalMs: 20_000,

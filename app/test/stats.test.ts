@@ -1,0 +1,180 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { hltvRating, MatchState } from '../src/core/live/match.js';
+import type { MatchRecord } from '../src/core/matches.js';
+import { serverPaths, type ServerPaths } from '../src/core/paths.js';
+import { buildStats, deleteStatsFor, readStatsFiles, saveMatchStats, type MatchStatsFile } from '../src/core/stats.js';
+import { applyVetoAction, createVeto, currentStep, parseSetup, planSteps, remainingMaps, type VetoSetup } from '../src/core/veto.js';
+
+const ts = (msg: string) => `11/30/2026 - 20:15:01.123 - ${msg}`;
+const lines = (...msgs: string[]) => msgs.map(ts).join('\n');
+const CT1 = '"Nitron<2><[U:1:1001]><CT>"';
+const CT2 = '"Mate<5><[U:1:1003]><CT>"';
+const T1 = '"Friend<4><[U:1:1002]><TERRORIST>"';
+const T2 = '"Bot Kelvin<3><BOT><TERRORIST>"';
+const kill = (a: string, v: string, extra = '') => `${a} [0 0 0] killed ${v} [0 0 0] with "ak47"${extra}`;
+
+describe('detailed match stats', () => {
+  function liveMatch() {
+    const m = new MatchState(() => 1000);
+    m.reset('de_mirage');
+    m.ingest(lines(
+      'World triggered "Match_Start" on "de_mirage"',
+      `${CT1} entered the game`, `${CT2} entered the game`, `${T1} entered the game`, `${T2} entered the game`,
+      'World triggered "Round_Start"',
+      // Nitron opens, Mate dies, Nitron is left 1v1 and wins it: a 2k with a clutch.
+      kill(CT1, T2, ' (headshot) (noscope)'),
+      kill(T1, CT2),
+      `${CT1} [0 0 0] attacked ${T1} [0 0 0] with "hegrenade" (damage "40") (damage_armor "0") (health "60") (armor "0") (hitgroup "generic")`,
+      kill(CT1, T1),
+      'Team "CT" triggered "SFUI_Notice_CTs_Win" (CT "1") (T "0")',
+    ));
+    return m;
+  }
+
+  it('tracks opening kills, multi-kills, clutches, weapons and utility damage', () => {
+    const s = liveMatch().statsSnapshot();
+    const nitron = s.players.find((p) => p.name === 'Nitron')!;
+    expect(nitron).toMatchObject({
+      key: '[U:1:1001]', kills: 2, headshots: 1, firstKills: 1, rounds: 1, multiKills: [0, 1, 0, 0, 0],
+      clutchesWon: 1, bestClutch: 1, utilityDamage: 40, special: { noscope: 1 },
+    });
+    expect(nitron.weapons.ak47).toEqual({ kills: 2, headshots: 1 });
+    expect(s.players.find((p) => p.name === 'Bot Kelvin')).toMatchObject({ firstDeaths: 1, bot: true });
+    // Friend was also last alive for T (1v1) and lost.
+    expect(s.players.find((p) => p.name === 'Friend')).toMatchObject({ clutchesLost: 1 });
+  });
+
+  it('keeps SteamIDs out of the public snapshot but rates players', () => {
+    const snap = liveMatch().snapshot();
+    expect(JSON.stringify(snap)).not.toContain('U:1:');
+    expect(snap.players.find((p) => p.name === 'Nitron')!.rating).toBeGreaterThan(1);
+  });
+
+  it('shows a rating during round 1, before any round ends', () => {
+    const m = new MatchState(() => 1000);
+    m.reset('de_nuke');
+    m.ingest(lines('World triggered "Match_Start" on "de_nuke"', `${CT1} entered the game`, `${T1} entered the game`, 'World triggered "Round_Start"', kill(CT1, T1)));
+    const players = m.snapshot().players;
+    expect(players.find((p) => p.name === 'Nitron')!.rating).toBeGreaterThan(1);
+    expect(players.find((p) => p.name === 'Friend')!.rating).toBe(0);
+    expect(m.statsSnapshot().players.every((p) => p.rounds === 0)).toBe(true);
+  });
+
+  it('computes the HLTV 1.0 rating', () => {
+    expect(hltvRating(0, 5, 1, [])).toBeNull();
+    // An average pro line (0.679 KPR, 0.317 survival, 1.277 RMK) rates 1.00.
+    expect(hltvRating(1000, 679, 683, [1277, 0, 0, 0, 0])).toBe(1);
+  });
+});
+
+describe('stats report', () => {
+  let root: string;
+  let paths: ServerPaths;
+  beforeEach(async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'cs2-stats-'));
+    paths = serverPaths(root);
+  });
+  afterEach(() => fs.rm(root, { recursive: true, force: true }));
+
+  const t0 = new Date(2026, 11, 2, 20, 0, 0).getTime();
+  const player = (key: string, name: string, team: 'CT' | 'T', kills: number, deaths: number) => ({
+    key, name, bot: false, team, kills, deaths, assists: 2, flashAssists: 1, headshots: Math.floor(kills / 2), damage: kills * 90,
+    utilityDamage: 30, rounds: 20, firstKills: 3, firstDeaths: 1, multiKills: [5, 2, 1, 0, kills > 20 ? 1 : 0] as [number, number, number, number, number],
+    clutchesWon: 1, clutchesLost: 0, bestClutch: 2, plants: 1, defuses: 0, weapons: { ak47: { kills, headshots: 2 } }, special: { penetrated: 1 },
+  });
+  const file: MatchStatsFile = {
+    id: '20261202-200000_de_mirage', map: 'de_mirage', startedAt: t0, lastAt: t0 + 40 * 60000, finished: true,
+    score: { ct: 13, t: 7 }, rounds: [{ round: 1, winner: 'CT', reason: 'elimination' }, { round: 2, winner: 'T', reason: 'bomb exploded' }],
+    players: [player('[U:1:1]', 'Nitron', 'CT', 25, 10), player('[U:1:2]', 'Friend', 'T', 12, 18)],
+  };
+  const logRecord: MatchRecord = {
+    id: file.id, map: 'de_mirage', startedAt: t0, lastAt: t0 + 40 * 60000, rounds: [], score: { team1: 13, team2: 7 },
+    players: [], source: 'log', teamLabels: ['CT', 'T'], finished: true,
+  };
+  const backupRecord: MatchRecord = {
+    id: '20261203-210000_de_nuke', map: 'de_nuke', startedAt: t0 + 86400000, lastAt: t0 + 86400000 + 3600000,
+    rounds: [{ round: 1, timestamp: '', time: 0, file: 'round01.txt' }], score: { team1: 5, team2: 13 },
+    players: [{ name: 'Nitron', team: 1, kills: 10, deaths: 15, assists: 1, mvps: 2 }, { name: 'Stranger', team: 2, kills: 20, deaths: 8, assists: 0, mvps: 5 }],
+  };
+
+  it('merges detailed and backup-only matches by player', () => {
+    const r = buildStats([logRecord, backupRecord], [file]);
+    expect(r.totals).toMatchObject({ matches: 2, detailedMatches: 1, rounds: 38, players: 3, aces: 1 });
+    const nitron = r.players.find((p) => p.name === 'Nitron')!;
+    expect(nitron).toMatchObject({ matches: 2, wins: 1, losses: 1, kills: 35, deaths: 25, mvps: 2, adr: 113, hsPercent: 48, form: ['L', 'W'] });
+    expect(nitron.maps.map((m) => m.map).sort()).toEqual(['de_mirage', 'de_nuke']);
+    expect(r.players.find((p) => p.name === 'Stranger')).toMatchObject({ adr: null, rating: null, wins: 1 });
+    expect(r.maps.find((m) => m.map === 'de_mirage')).toMatchObject({ ctRounds: 1, tRounds: 1 });
+    expect(r.records.find((x) => x.label === 'Most kills')).toMatchObject({ player: 'Nitron', value: '25' });
+    expect(r.matches[0].map).toBe('de_nuke'); // newest first
+    expect(JSON.stringify(r)).not.toContain('U:1:');
+  });
+
+  it('saves, reads and deletes stats files', async () => {
+    const m = new MatchState(() => t0);
+    m.reset('de_mirage');
+    m.ingest(lines('World triggered "Match_Start" on "de_mirage"', 'World triggered "Round_Start"', kill(CT1, T1), 'Team "CT" triggered "SFUI_Notice_CTs_Win" (CT "1") (T "0")'));
+    expect(await saveMatchStats(paths, m.statsSnapshot(), t0 + 60000)).toBe(file.id);
+    expect(await readStatsFiles(paths)).toHaveLength(1);
+    await deleteStatsFor(paths, logRecord);
+    expect(await readStatsFiles(paths)).toHaveLength(0);
+  });
+});
+
+describe('map veto', () => {
+  const MAPS = ['de_ancient', 'de_anubis', 'de_dust2', 'de_inferno', 'de_mirage', 'de_nuke', 'de_train'];
+  const setup = (format: 'bo1' | 'bo3' | 'bo5', pool = MAPS): VetoSetup => parseSetup({ format, pool, teams: ['Alpha', 'Bravo'] }) as VetoSetup;
+
+  it('plans the usual tournament order', () => {
+    expect(planSteps(7, 3).map((s) => `${s.team}${s.action}`)).toEqual(['0ban', '1ban', '0pick', '1pick', '0ban', '1ban']);
+    expect(planSteps(7, 1).every((s) => s.action === 'ban')).toBe(true);
+    expect(planSteps(3, 3).map((s) => s.action)).toEqual(['pick', 'pick']);
+  });
+
+  it('validates the setup', () => {
+    expect(parseSetup({ format: 'bo3', pool: ['de_mirage'] })).toMatch(/at least 3/);
+    expect(parseSetup({ format: 'bo9', pool: MAPS })).toMatch(/BO1/);
+    expect(parseSetup({ format: 'bo1', pool: ['de_mirage', 'bad map;quit'], teams: ['"; quit', ''] })).toEqual({
+      format: 'bo1', mode: 'veto', pool: ['de_mirage'], teams: ['quit', 'Team B'],
+    });
+  });
+
+  it('runs a BO3: picks get a side from the other team, the decider from the team that did not ban last', () => {
+    const v = createVeto(setup('bo3'));
+    expect(applyVetoAction(v, 1, { action: 'ban', map: 'de_nuke' })).toMatch(/Alpha's turn/);
+    expect(applyVetoAction(v, 0, { action: 'ban', map: 'de_nuke' })).toBeNull();
+    expect(applyVetoAction(v, 1, { action: 'ban', map: 'de_nuke' })).toMatch(/not available/);
+    applyVetoAction(v, 1, { action: 'ban', map: 'de_train' });
+    applyVetoAction(v, 0, { action: 'pick', map: 'de_mirage' });
+    expect(currentStep(v)).toMatchObject({ team: 1, action: 'side', map: 'de_mirage' });
+    applyVetoAction(v, 1, { action: 'side', side: 'CT' });
+    applyVetoAction(v, 1, { action: 'pick', map: 'de_inferno' });
+    applyVetoAction(v, 0, { action: 'side', side: 'knife' });
+    applyVetoAction(v, 0, { action: 'ban', map: 'de_ancient' });
+    applyVetoAction(v, 1, { action: 'ban', map: 'de_anubis' });
+    expect(remainingMaps(v)).toEqual(['de_dust2']);
+    expect(currentStep(v)).toMatchObject({ team: 0, action: 'side', map: 'de_dust2' });
+    applyVetoAction(v, 0, { action: 'side', side: 'T' });
+    expect(v.status).toBe('done');
+    expect(v.series).toEqual([
+      { map: 'de_mirage', pickedBy: 0, startsCt: 1, knife: false },
+      { map: 'de_inferno', pickedBy: 1, startsCt: null, knife: true },
+      { map: 'de_dust2', pickedBy: null, startsCt: 1, knife: false },
+    ]);
+  });
+
+  it('with exactly the maps of the series, only orders them', () => {
+    const v = createVeto(setup('bo1', ['de_mirage']));
+    expect(currentStep(v)).toMatchObject({ team: 1, action: 'side', map: 'de_mirage' });
+  });
+
+  it('draws maps, order and sides in random mode', () => {
+    const v = createVeto({ ...setup('bo3'), mode: 'random' }, 0, () => 0);
+    expect(v.status).toBe('done');
+    expect(v.series.map((s) => s.map)).toEqual(['de_ancient', 'de_anubis', 'de_dust2']);
+    expect(v.series.every((s) => s.startsCt === 0)).toBe(true);
+  });
+});

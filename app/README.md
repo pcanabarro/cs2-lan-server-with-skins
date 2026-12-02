@@ -1,6 +1,6 @@
 # CS2 LAN Host (app)
 
-Electron app that replaces the `.bat` scripts: installs/updates the CS2 server, installs plugins,
+Electron app that replaces the `.bat` scripts (`../scripts/`): installs/updates the CS2 server, installs plugins,
 starts/stops the server and controls it via RCON. Plan: `../docs/PLAN-lan-host-app.md`.
 
 Run these from a **Windows** terminal (PowerShell/cmd), not WSL: Electron and the paths are Windows-only.
@@ -18,7 +18,7 @@ npm run icon      # regenerate build/icon.ico and assets/icon.ico
 - Settings: `%APPDATA%\CS2 LAN Host\settings.json` (Steam token encrypted with Windows DPAPI).
   In dev, the RCON password and token are imported from the repo's `.env`.
 - Plugin versions: `../manifest.json` (fetched from GitHub `master` first, bundled copy as fallback).
-- Port: set `CS2_LAN_HOST_PORT` (app) or `PORT` (serve) if 3000 is busy, e.g. while `start_ui.bat` is running.
+- Port: set `CS2_LAN_HOST_PORT` (app) or `PORT` (serve) if 3000 is busy.
 
 Doctor (`src/core/doctor.ts`): checks disk, FACEIT, CS2 install/version (Steam API), plugins vs manifest,
 gameinfo.gi, rcon_password in cfgs, skins/guidelines, legacy plugins, port 27015, firewall and internet-mode risks.
@@ -32,6 +32,19 @@ players) with a **Join** button (`steam://connect/<ip>:27015`, the IP the friend
 In internet mode the Join uses the **public IP** (`src/core/publicIp.ts`: ipify, AWS checkip, icanhazip; cached 10 min);
 visitors on the host's network also see the LAN `connect`, since many routers have no NAT hairpin. The Friends tab
 shows the public `connect` command for the host to send to friends outside the house. The CS2 server POSTs its log to `http://127.0.0.1:<port>/log/<token>`.
+
+The page has three public tabs (`#score`, `#stats`, `#veto`; scripts `common.js`, `live.js`, `join.js`, `stats.js`, `veto.js`):
+- **Scoreboard:** score, alive players per side, round history (24 slots, win reason icons), HP bars, +/-, ADR, HS%, rating
+  (HLTV 1.0), money, kill feed with HS/wallbang/no-scope tags. Shows the veto's series when one finished.
+- **Stats** (`src/core/stats.ts`, `GET /api/stats`): at every round end the app also writes
+  `<serverDir>/lan-host/stats/<matchId>.json` from the log (headshots, damage, grenade damage, opening kills, 1K-5K,
+  clutches, plants/defuses, kills per weapon, wallbangs/no-scopes/through smoke). The report merges these with the match
+  archive (backup-only matches count K/D/A and MVPs): totals, sortable leaderboard with player details, records, maps
+  (CT/T round split), weapons, match history. Names only: SteamIDs stay on disk. Deleting a match deletes its stats file.
+- **Veto** (`src/core/veto.ts`, `/api/veto*`): one shared session in memory. Pool + BO1/BO3/BO5, ban & pick (two bans,
+  picks, remaining bans, decider; the other team picks the side, or knife) or random draw. Whoever starts it gets a
+  creator token; captains claim a team on their phone (token in localStorage). The creator and the host PC can act for
+  either team. Host PC only: **Load on server** sets `mp_teamname_1/2` and runs `changelevel`.
 
 Matches (`src/core/matches.ts`): every 20 s (and before each start) the app copies new round backups
 (`game/csgo/backup_roundNN.txt`, overwritten by CS2 on the next match) into `<serverDir>/lan-host/matches/<id>/`.

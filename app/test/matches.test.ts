@@ -203,6 +203,7 @@ describe('matches from the server log', () => {
   const started = new Date(2026, 11, 2, 11, 36, 0).getTime();
   const player = (name: string, team: 'CT' | 'T' | 'NONE', kills: number) => ({
     id: 1, name, team, bot: false, kills, deaths: 1, assists: 0, headshots: 0, damage: 0, adr: 0, hsPercent: 0, money: null, alive: true, connected: true,
+    health: 100, rounds: 0, rating: null,
   });
   const snap = (rounds: number, phase: 'live' | 'over' = 'live') => ({
     map: 'de_mirage', phase, startedAt: started, score: { ct: rounds - 1, t: 1 },

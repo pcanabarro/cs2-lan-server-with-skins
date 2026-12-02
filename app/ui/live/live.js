@@ -1,77 +1,117 @@
 'use strict';
+// Live scoreboard (Server-Sent Events). Uses helpers from common.js.
 
-// Every value from the server (player names!) goes through textContent: names are attacker-controlled.
-const $ = (id) => document.getElementById(id);
-const el = (tag, text, className) => {
-    const n = document.createElement(tag);
-    if (text !== undefined && text !== null) n.textContent = String(text);
-    if (className) n.className = className;
-    return n;
-};
-const teamClass = (team) => (team === 'CT' ? 'ct' : team === 'T' ? 't' : '');
 const PHASES = { idle: 'Waiting', warmup: 'Warmup', live: 'Live', over: 'Match over' };
+const REASON_ICONS = { 'bomb exploded': '✹', 'bomb defused': '✂', elimination: '☠', 'time ran out': '⏱' };
+const MR = 12; // rounds per half (MR12)
 
 let lastVersion = -1;
+let lastSnapshot = null;
 
 function render(s) {
     if (s.version === lastVersion) return;
     lastVersion = s.version;
+    lastSnapshot = s;
 
-    $('map').textContent = s.map ? s.map.replace(/^de_/, '') : 'Waiting for the server...';
+    $('map').textContent = s.map ? mapName(s.map) : 'Waiting for the server...';
+    if (s.map) paintMap($('scoreTop'), s.map);
     $('scoreCt').textContent = s.score.ct;
     $('scoreT').textContent = s.score.t;
-    $('round').textContent = s.phase === 'idle' ? '-' : `Round ${s.round}`;
+    $('round').textContent = s.phase === 'idle' ? '-' : s.phase === 'over' ? 'Final' : `Round ${s.round}`;
     $('phase').textContent = PHASES[s.phase] ?? s.phase;
-    $('phase').className = 'phase' + (s.phase === 'live' ? ' live' : '');
+    $('phase').className = 'phase ' + s.phase;
     $('bomb').hidden = !s.bomb.planted;
-    $('bomb').textContent = s.bomb.site ? `💣 Bomb planted at ${s.bomb.site}` : '💣 Bomb planted';
-    $('rounds').replaceChildren(...s.rounds.map((r) => {
-        const d = el('span', undefined, teamClass(r.winner));
-        d.title = `Round ${r.round}: ${r.winner} (${r.reason})`;
-        return d;
-    }));
+    $('bomb').textContent = s.bomb.site ? `Bomb planted · ${s.bomb.site}` : 'Bomb planted';
 
-    renderTeam($('ctBody'), s.players.filter((p) => p.team === 'CT'));
-    renderTeam($('tBody'), s.players.filter((p) => p.team === 'T'));
+    renderRounds(s);
+    renderAlive($('aliveCt'), s.players.filter((p) => p.team === 'CT' && p.connected));
+    renderAlive($('aliveT'), s.players.filter((p) => p.team === 'T' && p.connected));
+    renderTeam($('ctBody'), s.players.filter((p) => p.team === 'CT'), s.phase === 'live');
+    renderTeam($('tBody'), s.players.filter((p) => p.team === 'T'), s.phase === 'live');
 
     $('feed').replaceChildren(...(s.killFeed.length ? s.killFeed.map((k) => {
         const li = el('li');
-        li.append(el('span', k.attacker, teamClass(k.attackerTeam)), el('span', k.weapon, 'weapon'));
-        if (k.headshot) li.append(el('span', 'HS', 'hs'));
-        li.append(el('span', k.victim, teamClass(k.victimTeam)));
+        li.append(el('span', k.attacker, 'who ' + teamClass(k.attackerTeam)), el('span', weaponName(k.weapon), 'weapon'));
+        if (k.headshot) li.append(el('span', 'HS', 'tag hs'));
+        if (k.flags.includes('penetrated')) li.append(el('span', 'WALL', 'tag'));
+        if (k.flags.includes('noscope')) li.append(el('span', 'NOSCOPE', 'tag'));
+        if (k.flags.includes('throughsmoke')) li.append(el('span', 'SMOKE', 'tag'));
+        li.append(el('span', k.victim, 'who ' + teamClass(k.victimTeam)));
         return li;
     }) : [el('li', 'No kills yet', 'muted')]));
 
     const tf = $('topFragger');
     tf.replaceChildren();
-    if (s.topFragger) tf.append('Top fragger: ', el('strong', s.topFragger));
+    if (s.topFragger) tf.append(el('span', 'Top fragger', 'label'), el('strong', s.topFragger));
+    if (typeof renderSeriesStrip === 'function') renderSeriesStrip();
+    // The join card lists bots from this snapshot.
+    if (typeof joinInfo !== 'undefined' && joinInfo) renderJoin(joinInfo);
 }
 
-function renderTeam(tbody, players) {
+/** One slot per round of regulation (24), more in overtime; a gap marks the half. */
+function renderRounds(s) {
+    const played = new Map(s.rounds.map((r) => [r.round, r]));
+    const total = Math.max(MR * 2, s.rounds.length + (s.phase === 'live' ? 1 : 0));
+    const slots = [];
+    for (let i = 1; i <= total; i++) {
+        const r = played.get(i);
+        const slot = el('span', r ? REASON_ICONS[r.reason] ?? '•' : '', 'slot' + (r ? ' ' + teamClass(r.winner) : '') + (i === s.round && s.phase === 'live' ? ' now' : ''));
+        slot.title = r ? `Round ${i}: ${r.winner} (${r.reason})` : `Round ${i}`;
+        slots.push(slot);
+        if (i === MR || (i > MR * 2 && (i - MR * 2) % 3 === 0 && i < total)) slots.push(el('span', undefined, 'half'));
+    }
+    $('rounds').replaceChildren(...slots);
+}
+
+function renderAlive(node, players) {
+    node.replaceChildren(...players.map((p) => {
+        const pip = el('span', undefined, 'pip' + (p.alive ? '' : ' down'));
+        pip.title = p.name;
+        return pip;
+    }));
+}
+
+function renderTeam(tbody, players, live) {
     if (!players.length) {
         const tr = el('tr', undefined, 'empty');
         const td = el('td', 'No players');
-        td.colSpan = 7;
+        td.colSpan = 9;
         tr.append(td);
         tbody.replaceChildren(tr);
         return;
     }
     tbody.replaceChildren(...players.map((p) => {
-        const tr = el('tr', undefined, p.alive ? '' : 'dead');
-        const name = el('td', p.name, 'name');
-        if (p.bot) name.append(el('span', 'BOT', 'bot'));
+        const tr = el('tr', undefined, p.alive || !live ? '' : 'dead');
+        const name = el('td', undefined, 'name');
+        const line = el('div', undefined, 'pname');
+        line.append(el('span', p.name, 'n'));
+        if (p.bot) line.append(el('span', 'BOT', 'bot'));
+        name.append(line);
+        if (live) {
+            const hp = el('div', undefined, 'hp');
+            const bar = el('i');
+            bar.style.width = `${Math.max(0, Math.min(100, p.health ?? 100))}%`;
+            if ((p.health ?? 100) < 35) bar.className = 'low';
+            hp.append(bar);
+            name.append(hp);
+        }
+        const diff = p.kills - p.deaths;
         tr.append(
             name,
             el('td', p.kills, 'k'),
             el('td', p.deaths),
             el('td', p.assists),
-            el('td', p.adr),
-            el('td', `${p.hsPercent}%`),
+            el('td', diff > 0 ? `+${diff}` : diff, 'opt ' + (diff > 0 ? 'pos' : diff < 0 ? 'neg' : '')),
+            el('td', p.adr, 'opt'),
+            el('td', `${p.hsPercent}%`, 'opt'),
+            el('td', p.rating === null || p.rating === undefined ? '-' : p.rating.toFixed(2), 'opt2 ' + (p.rounds >= 2 ? ratingClass(p.rating) : '')),
             el('td', p.money === null ? '-' : `$${p.money}`, 'money'),
         );
         return tr;
     }));
 }
+
+const ratingClass = (r) => (r === null || r === undefined ? '' : r >= 1.15 ? 'pos' : r < 0.85 ? 'neg' : '');
 
 function setConnected(on) {
     $('conn').className = 'dot' + (on ? ' on' : '');

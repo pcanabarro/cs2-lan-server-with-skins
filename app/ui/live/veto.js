@@ -295,7 +295,7 @@ function renderLog(v) {
         return $('vetoLog').replaceChildren(...v.series.map((s, i) => el('li', `Map ${i + 1}: ${mapName(s.map)} drawn · ${sideText(v, s)}`)));
     }
     $('vetoLog').replaceChildren(...(done.length ? done.map((s) => {
-        const li = el('li', undefined, s.action);
+        const li = el('li', undefined, 'log-' + s.action);
         li.append(el('strong', v.teams[s.team], `t${s.team}`), ' ');
         if (s.action === 'side') li.append(s.side === 'knife' ? `goes to a knife round on ${mapName(s.map)}` : `starts ${s.side} on ${mapName(s.map)}`);
         else li.append(`${s.action === 'ban' ? 'banned' : 'picked'} ${mapName(s.map)}`);

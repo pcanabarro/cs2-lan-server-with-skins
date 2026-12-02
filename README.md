@@ -1,10 +1,18 @@
 <div align="center">
 
-# CS2 LAN Server with Skins
+<img src="docs/images/logo.png" alt="CS2 LAN Host logo" width="120">
+
+# CS2 LAN Host
 
 **Host a Counter-Strike 2 server for your friends in one click, with skins, a live scoreboard, stats and map vetoes.**
 
-[Download CS2 LAN Host](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest) · [App docs](app/README.md) · [Plan](docs/PLAN-lan-host-app.md)
+[![Download](https://img.shields.io/github/v/release/pcanabarro/cs2-lan-server-with-skins?label=download&color=6f8f5c&style=for-the-badge)](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest)
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-5b9bd5?style=for-the-badge&logo=windows)
+[![License: MIT](https://img.shields.io/badge/license-MIT-e0a84a?style=for-the-badge)](LICENSE)
+
+[Download](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest) · [App docs](app/README.md) · [Report a bug](https://github.com/pcanabarro/cs2-lan-server-with-skins/issues)
+
+<img src="docs/images/friends-scoreboard.png" alt="Live scoreboard on the friends page" width="900">
 
 </div>
 
@@ -24,6 +32,24 @@ A Windows desktop app, **CS2 LAN Host**, that installs, updates, repairs and run
 | **Friends page** | `http://<your-pc>.local/` on any phone, PC or TV: **Join** button, live **scoreboard**, **stats** and **map veto**. |
 | **Matches** | Every match saved with round restore points, demos, delete and restore. |
 | **Self-updating** | The app and the plugin versions update themselves. |
+
+## Screenshots
+
+**The app:** start the server, check its health and keep every match with round restore points.
+
+<p align="center">
+  <img src="docs/images/app-server.png" alt="Server tab" width="49%">
+  <img src="docs/images/app-health.png" alt="Health checks" width="49%">
+</p>
+<p align="center"><img src="docs/images/app-matches.png" alt="Match history with restore points" width="90%"></p>
+
+**The friends page** (`http://<your-pc>.local/`): join button, live scoreboard, stats and map veto, on any device.
+
+<p align="center">
+  <img src="docs/images/friends-stats.png" alt="Stats: leaderboard and records" width="68%">
+  <img src="docs/images/friends-phone.png" alt="Friends page on a phone" width="25%">
+</p>
+<p align="center"><img src="docs/images/friends-veto.png" alt="Map veto" width="90%"></p>
 
 ## Quick start
 
@@ -106,4 +132,14 @@ Inventory Simulator settings in `cfg/InventorySimulator/config.cfg`.
 - Secrets live in `.env` (scripts) or the app settings (token encrypted with Windows DPAPI). Never commit them.
 - The friends page is read-only: no RCON, no settings, no SteamIDs. The control panel only answers on the host PC.
 
-Not affiliated with Valve. Counter-Strike is a trademark of Valve Corporation.
+Skins come from Inventory Simulator. Valve's server guidelines do not allow them on public servers: this project is
+meant for LAN parties and private games between friends.
+
+## Credits
+
+Made by **[pcanabarro](https://github.com/pcanabarro)**.
+
+Built on [MetaMod:Source](https://www.sourcemm.net/), [CounterStrikeSharp](https://github.com/roflmuffin/CounterStrikeSharp)
+and [CS2 Inventory Simulator](https://github.com/ianlucas/cs2-inventory-simulator-plugin). Thanks to their authors.
+
+Released under the [MIT License](LICENSE). Not affiliated with Valve. Counter-Strike is a trademark of Valve Corporation.

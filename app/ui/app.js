@@ -71,8 +71,8 @@ async function refreshPlayers() {
     // textContent only: player names are attacker-controlled.
     list.replaceChildren(...data.players.map((p) => {
         const li = el('li');
-        const name = el('strong', `${p.bot ? '🤖' : '👤'} ${p.name}`);
-        const ping = el('span', p.bot ? 'BOT' : `${p.ping}ms`, 'muted');
+        const name = el('span', p.name);
+        const ping = el('span', p.bot ? 'BOT' : `${p.ping} ms`, 'muted');
         li.append(name, ping);
         return li;
     }));
@@ -120,25 +120,6 @@ async function sendRcon(command) {
     } catch {
         log('Connection error', 'error');
     }
-}
-
-// ---------- demos ----------
-async function loadDemos() {
-    const list = $('demoList');
-    const demos = await api('GET', '/api/demos').catch(() => []);
-    if (!Array.isArray(demos) || demos.length === 0) {
-        list.replaceChildren(el('li', 'No demos found'));
-        return;
-    }
-    list.replaceChildren(...demos.map((d) => {
-        const li = el('li');
-        const label = el('span', `${d.name} `);
-        label.append(el('small', `${d.date} · ${d.sizeMb} MB`, 'muted'));
-        const a = el('a', 'Download');
-        a.href = `/download/demo/${encodeURIComponent(d.name)}`;
-        li.append(label, a);
-        return li;
-    }));
 }
 
 // ---------- setup ----------
@@ -228,19 +209,32 @@ async function saveSettings(extra = {}) {
 // ---------- doctor ----------
 let doctorBusy = false;
 
+const STATUS_ORDER = { error: 0, warn: 1, ok: 2, skip: 3 };
+
 function renderDoctor(checks) {
     const problems = checks.filter((c) => c.status === 'error' || c.status === 'warn');
     const errors = problems.filter((c) => c.status === 'error').length;
+    const warns = problems.length - errors;
     $('doctorSummary').textContent = problems.length === 0
         ? `All ${checks.length} checks passed.`
-        : `${errors} problem(s), ${problems.length - errors} warning(s).`;
+        : `${errors} problem(s), ${warns} warning(s).`;
     $('doctorSummary').className = 'doctor-summary' + (errors ? ' text-danger' : '');
+
+    // Top bar chip + sidebar badge.
+    const level = errors ? 'error' : warns ? 'warn' : 'ok';
+    $('healthChip').className = `health-chip ${level}`;
+    $('healthText').textContent = errors ? `${errors} problem${errors > 1 ? 's' : ''}` : warns ? `${warns} warning${warns > 1 ? 's' : ''}` : 'All good';
+    $('healthBadge').hidden = problems.length === 0;
+    $('healthBadge').textContent = String(problems.length);
+    $('healthBadge').className = 'nav-badge' + (errors ? '' : ' warn');
+
     // textContent only (messages include file and process names).
-    $('doctorList').replaceChildren(...checks.map((c) => {
+    const sorted = [...checks].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
+    $('doctorList').replaceChildren(...sorted.map((c) => {
         const li = el('li', undefined, c.status);
         li.append(el('span', undefined, 'dot'), el('strong', c.title), el('span', c.message));
         if (c.fix && c.status !== 'ok' && c.status !== 'skip') {
-            const b = el('button', c.fix.label, `btn ${c.fix.kind === 'elevated' ? 'btn-warning' : 'btn-secondary'}`);
+            const b = el('button', c.fix.label, `btn btn-sm ${c.fix.kind === 'elevated' ? 'btn-warning' : 'btn-secondary'}`);
             b.addEventListener('click', () => fixOne(c, b));
             li.append(b);
         } else {
@@ -254,6 +248,7 @@ async function refreshDoctor() {
     if (doctorBusy) return;
     doctorBusy = true;
     $('doctorSummary').textContent = 'Checking...';
+    $('healthText').textContent = 'Checking...';
     try {
         const data = await api('GET', '/api/doctor');
         if (data.checks) renderDoctor(data.checks);
@@ -306,9 +301,16 @@ async function fixOne(check, button) {
     }
 }
 
+const tabLoaders = {};
+
 function openTab(id) {
     document.querySelectorAll('.tab-content').forEach((t) => t.classList.toggle('active', t.id === id));
-    document.querySelectorAll('.tab-btn').forEach((t) => t.classList.toggle('active', t.dataset.tab === id));
+    document.querySelectorAll('.tab-btn').forEach((t) => {
+        t.classList.toggle('active', t.dataset.tab === id);
+        if (t.dataset.tab === id) $('pageTitle').textContent = t.dataset.title;
+    });
+    document.querySelector('.content').scrollTop = 0;
+    tabLoaders[id]?.();
 }
 
 // ---------- live ----------
@@ -316,7 +318,7 @@ async function loadLiveInfo() {
     const info = await api('GET', '/api/live/info').catch(() => null);
     const box = $('liveLinks');
     if (!info || !info.enabled) {
-        $('liveHint').textContent = 'Live scoreboard is disabled: port 3001 is in use by another program.';
+        $('liveHint').textContent = 'The friends page is off: ports 80 and 3001 are both used by other programs.';
         return;
     }
     box.replaceChildren(...info.urls.map(({ url, qr }) => {
@@ -332,19 +334,26 @@ async function loadLiveInfo() {
         item.append(img, a);
         return item;
     }));
-    if (!$('liveFrame').src) $('liveFrame').src = info.localUrl;
+    $('liveOpen').href = info.localUrl;
+    $('liveInternet').hidden = info.network !== 'internet';
+    $('livePublicCmd').textContent = info.publicConnect ?? 'Public IP not found (offline?). Check it on a site like whatismyip.com.';
+    $('livePublicCopy').hidden = !info.publicConnect;
+    $('liveOpen').hidden = false;
 }
 
 // ---------- wiring ----------
 $('btnStart').addEventListener('click', startServer);
+$('livePublicCopy').addEventListener('click', () => {
+    navigator.clipboard.writeText($('livePublicCmd').textContent)
+        .then(() => ($('livePublicCopy').textContent = 'Copied!'))
+        .catch(() => ($('livePublicCopy').textContent = 'Select & copy'))
+        .finally(() => setTimeout(() => ($('livePublicCopy').textContent = 'Copy'), 2000));
+});
 $('btnStop').addEventListener('click', stopServer);
 $('btnSetup').addEventListener('click', startSetup);
 $('btnDoctorFix').addEventListener('click', fixAll);
 $('btnDoctorRefresh').addEventListener('click', refreshDoctor);
-$('doctorToggle').addEventListener('click', () => {
-    const all = $('doctorCard').classList.toggle('show-all');
-    $('doctorToggle').textContent = all ? 'Show problems only' : 'Show all checks';
-});
+$('healthChip').addEventListener('click', () => openTab('tab-health'));
 $('btnSaveSettings').addEventListener('click', () => saveSettings());
 $('btnClearGslt').addEventListener('click', () => confirm('Remove the saved Steam token?') && saveSettings({ gslt: null }));
 $('btnRcon').addEventListener('click', () => {
@@ -366,7 +375,12 @@ loadLiveInfo();
 refreshDoctor();
 refreshStatus().then(refreshPlayers);
 pollSetup();
-loadDemos();
 setInterval(() => refreshStatus().then(refreshPlayers), 5000);
-setInterval(loadDemos, 15000);
 setInterval(() => !state.setupRunning && refreshDoctor(), 60000);
+// Deep links: index.html#matches opens that page.
+// Runs after every script (matches.js registers its loader) has loaded.
+window.addEventListener('DOMContentLoaded', () => {
+    // http://localhost/config (friends-page address, host PC only) opens straight on Settings.
+    if (location.pathname === '/config') openTab('tab-settings');
+    else if (location.hash && $(`tab-${location.hash.slice(1)}`)) openTab(`tab-${location.hash.slice(1)}`);
+});

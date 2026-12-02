@@ -15,6 +15,8 @@ export interface Settings {
   pluginsEnabled: boolean;
   /** Secret path for the CS2 -> app log endpoint (live scoreboard). Never sent to the UI. */
   liveToken: string;
+  /** First-run wizard finished. */
+  onboarded: boolean;
   network: NetworkMode;
   mode: GameMode;
   map: string;
@@ -47,6 +49,7 @@ export function defaultSettings(): Settings {
     skinsEnabled: true,
     pluginsEnabled: true,
     liveToken: crypto.randomBytes(16).toString('hex'),
+    onboarded: false,
     network: 'lan',
     mode: 'competitive',
     map: 'de_mirage',
@@ -71,14 +74,16 @@ export class SettingsStore {
     }
     this.settings = { ...defaultSettings(), ...loaded };
     if (!this.settings.rconPassword) this.settings.rconPassword = generateRconPassword();
+    // People upgrading from an older version already set things up: no wizard for them.
+    if (!fresh && loaded.onboarded === undefined) this.settings.onboarded = true;
     // Fields added in later versions get persisted once, so they stay stable.
-    if (fresh || !loaded.liveToken) await this.persist();
+    if (fresh || !loaded.liveToken || loaded.onboarded === undefined) await this.persist();
     return this.settings;
   }
 
   async update(patch: Partial<Omit<Settings, 'gsltEncrypted'>>): Promise<Settings> {
     const current = await this.load();
-    const allowed: Array<keyof Settings> = ['serverDir', 'hostname', 'rconPassword', 'skinsEnabled', 'pluginsEnabled', 'network', 'mode', 'map'];
+    const allowed: Array<keyof Settings> = ['serverDir', 'hostname', 'rconPassword', 'skinsEnabled', 'pluginsEnabled', 'onboarded', 'network', 'mode', 'map'];
     for (const key of allowed) {
       if (patch[key as keyof typeof patch] !== undefined) (current as unknown as Record<string, unknown>)[key] = patch[key as keyof typeof patch];
     }

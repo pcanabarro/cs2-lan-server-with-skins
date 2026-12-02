@@ -1,0 +1,437 @@
+/**
+ * Match history: archives CS2 round backups (backup_roundNN.txt) per match and pairs them with demos.
+ *
+ * CS2 writes one backup file per round into game/csgo and overwrites them on the next match, so after a
+ * crash the rounds survive only until someone starts a new match. The archiver copies every new backup
+ * into <serverDir>/lan-host/matches/<matchId>/ and groups them into matches:
+ *   - a round 0 file, another map, or a gap of more than MATCH_GAP_MS starts a new match;
+ *   - anything else (including rounds replayed after a restore) belongs to the latest match.
+ */
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { listDemos, readDemoInfo, type DemoFile, type DemoInfo } from './demos.js';
+import type { LiveSnapshot } from './live/match.js';
+import type { ServerPaths } from './paths.js';
+
+export const MATCH_GAP_MS = 60 * 60 * 1000;
+/** tv_autorecord starts at map load, so a demo can begin a long warmup before round 0. */
+const DEMO_LEAD_MS = 75 * 60 * 1000;
+const DEMO_TAIL_MS = 10 * 60 * 1000;
+const BACKUP_RE = /^(.+)_round(\d+)\.txt$/i;
+const MATCH_ID_RE = /^\d{8}-\d{6}_[a-z0-9_]+$/i;
+/** File the restore button copies a backup to (must sit in game/csgo for mp_backup_restore_load_file). */
+export const RESTORE_FILE = 'lanhost_restore.txt';
+
+// ---------- Valve KeyValues ----------
+
+export type KvNode = { [key: string]: string | KvNode };
+
+/** Minimal KeyValues parser: quoted or bare tokens, nested blocks, // comments. */
+export function parseKeyValues(text: string): KvNode {
+  const tokens: string[] = [];
+  const re = /"((?:[^"\\]|\\.)*)"|([{}])|\/\/[^\n]*|([^\s{}"]+)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    if (m[1] !== undefined) tokens.push(`"${m[1]}`);
+    else if (m[2]) tokens.push(m[2]);
+    else if (m[3]) tokens.push(`"${m[3]}`);
+  }
+  let i = 0;
+  const block = (): KvNode => {
+    const node: KvNode = {};
+    while (i < tokens.length) {
+      const t = tokens[i++];
+      if (t === '}') return node;
+      if (t === '{') continue;
+      const key = t.slice(1);
+      const next = tokens[i];
+      if (next === '{') {
+        i++;
+        node[key] = block();
+      } else if (next !== undefined && next !== '}') {
+        node[key] = tokens[i++].slice(1);
+      }
+    }
+    return node;
+  };
+  return block();
+}
+
+// ---------- backup files ----------
+
+export interface BackupPlayer {
+  name: string;
+  team: 1 | 2;
+  kills: number;
+  deaths: number;
+  assists: number;
+  mvps: number;
+}
+
+export interface BackupInfo {
+  /** "2026-08-22 03:21:33" as written by the server (local time). */
+  timestamp: string;
+  time: number;
+  map: string;
+  round: number;
+  score: { team1: number; team2: number };
+  players: BackupPlayer[];
+}
+
+const num = (v: unknown) => (typeof v === 'string' && /^-?\d+$/.test(v) ? Number(v) : 0);
+const sub = (node: KvNode | undefined, key: string): KvNode | undefined => {
+  const v = node?.[key];
+  return v && typeof v === 'object' ? v : undefined;
+};
+
+/** Server timestamps are local time without zone: "YYYY-MM-DD HH:MM:SS". */
+export function parseLocalTimestamp(ts: string): number {
+  const m = ts.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
+  if (!m) return NaN;
+  return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+}
+
+export function parseBackup(text: string): BackupInfo | null {
+  const root = parseKeyValues(text);
+  const save = sub(root, 'SaveFile');
+  if (!save || typeof save.map !== 'string' || typeof save.timestamp !== 'string') return null;
+  const time = parseLocalTimestamp(save.timestamp);
+  if (Number.isNaN(time)) return null;
+  // Score = sum of every half (FirstHalfScore, SecondHalfScore, overtime halves...).
+  const score = { team1: 0, team2: 0 };
+  for (const [key, value] of Object.entries(save)) {
+    if (/HalfScore$|^OvertimeScore/i.test(key) && typeof value === 'object') {
+      score.team1 += num(value.team1);
+      score.team2 += num(value.team2);
+    }
+  }
+  const players: BackupPlayer[] = [];
+  for (const team of [1, 2] as const) {
+    for (const p of Object.values(sub(save, `PlayersOnTeam${team}`) ?? {})) {
+      if (typeof p !== 'object' || typeof p.name !== 'string') continue;
+      players.push({ name: p.name, team, kills: num(p.kills), deaths: num(p.deaths), assists: num(p.assists), mvps: num(p.mvps) });
+    }
+  }
+  return { timestamp: save.timestamp, time, map: save.map, round: num(save.round), score, players };
+}
+
+// ---------- archive ----------
+
+export interface ArchivedRound {
+  round: number;
+  timestamp: string;
+  time: number;
+  file: string;
+  /** Score when this backup was written (restoring it resumes at round + 1). */
+  score?: { team1: number; team2: number };
+}
+
+export interface MatchRecord {
+  id: string;
+  map: string;
+  startedAt: number;
+  lastAt: number;
+  rounds: ArchivedRound[];
+  score: { team1: number; team2: number };
+  players: BackupPlayer[];
+  /**
+   * 'backup': built from CS2 round backups (restore points). 'log': built from the server log the app
+   * receives (stats only, no restore), used when CS2 writes no backups. Missing = 'backup' (older records).
+   */
+  source?: 'backup' | 'log';
+  /** Labels for team 1 / team 2. Log records use the sides at the last save (CT, T). */
+  teamLabels?: [string, string];
+  /** Log records: the match reached game over. */
+  finished?: boolean;
+}
+
+export function matchesDir(paths: ServerPaths): string {
+  return path.join(paths.serverDir, 'lan-host', 'matches');
+}
+
+function pad(n: number, len = 2) {
+  return String(n).padStart(len, '0');
+}
+
+export function makeMatchId(time: number, map: string): string {
+  const d = new Date(time);
+  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  return `${stamp}_${map.replace(/[^a-z0-9_]/gi, '_')}`;
+}
+
+export function isMatchId(id: string): boolean {
+  return MATCH_ID_RE.test(id);
+}
+
+async function readMatch(dir: string): Promise<MatchRecord | null> {
+  const raw = await fs.readFile(path.join(dir, 'match.json'), 'utf8').catch(() => null);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as MatchRecord;
+  } catch {
+    return null;
+  }
+}
+
+export async function readMatches(paths: ServerPaths): Promise<MatchRecord[]> {
+  const root = matchesDir(paths);
+  const ids = await fs.readdir(root).catch(() => [] as string[]);
+  const out: MatchRecord[] = [];
+  for (const id of ids) {
+    if (!isMatchId(id)) continue;
+    const m = await readMatch(path.join(root, id));
+    if (m) out.push(m);
+  }
+  return out.sort((a, b) => b.startedAt - a.startedAt);
+}
+
+/** Decides which match a backup belongs to. Returns null when it must start a new one. */
+export function pickMatch(matches: MatchRecord[], b: BackupInfo, gapMs = MATCH_GAP_MS): MatchRecord | null {
+  if (b.round === 0) {
+    // Round 0 is rewritten when the same match is restored to the start: keep it only if identical.
+    return matches.find((m) => m.rounds.some((r) => r.round === 0 && r.time === b.time)) ?? null;
+  }
+  const candidates = matches.filter((m) => m.map === b.map && b.time >= m.startedAt && b.time - m.lastAt <= gapMs);
+  // A match that already has backups wins over a log-only record of the same match (round 0 is often
+  // written a moment before the log's Match_Start).
+  const hasRounds = (m: MatchRecord) => (m.rounds.length > 0 ? 1 : 0);
+  return candidates.sort((x, y) => hasRounds(y) - hasRounds(x) || y.startedAt - x.startedAt)[0] ?? null;
+}
+
+export interface SyncResult {
+  archived: number;
+  newMatches: string[];
+}
+
+/**
+ * Copies new round backups from game/csgo into the archive. Safe to run often: files already archived
+ * (same round + timestamp) are skipped.
+ */
+export async function syncMatchArchive(paths: ServerPaths): Promise<SyncResult> {
+  const names = await fs.readdir(paths.csgoDir).catch(() => [] as string[]);
+  const backups: { file: string; info: BackupInfo }[] = [];
+  for (const name of names) {
+    if (!BACKUP_RE.test(name) || name === RESTORE_FILE) continue;
+    const full = path.join(paths.csgoDir, name);
+    const text = await fs.readFile(full, 'utf8').catch(() => null);
+    const info = text ? parseBackup(text) : null;
+    if (info) backups.push({ file: full, info });
+  }
+  // Oldest first so matches grow in order.
+  backups.sort((a, b) => a.info.time - b.info.time || a.info.round - b.info.round);
+
+  const root = matchesDir(paths);
+  const matches = await readMatches(paths);
+  const deleted = await readDeleted(paths);
+  // Rounds of deleted matches stay in game/csgo until the next match overwrites them: never re-archive them.
+  const seen = new Set([...matches.flatMap((m) => m.rounds.map((r) => `${r.round}@${r.time}`)), ...deleted.rounds]);
+  const dirty = new Set<MatchRecord>();
+  const result: SyncResult = { archived: 0, newMatches: [] };
+
+  for (const { file, info } of backups) {
+    if (seen.has(`${info.round}@${info.time}`)) continue;
+    let match = pickMatch(matches, info);
+    if (!match) {
+      match = { id: makeMatchId(info.time, info.map), map: info.map, startedAt: info.time, lastAt: info.time, rounds: [], score: info.score, players: info.players };
+      matches.push(match);
+      result.newMatches.push(match.id);
+    }
+    const dir = path.join(root, match.id);
+    await fs.mkdir(dir, { recursive: true });
+    const target = `round${pad(info.round)}.txt`;
+    await fs.copyFile(file, path.join(dir, target));
+    match.source = 'backup';
+    delete match.teamLabels;
+    match.rounds = match.rounds.filter((r) => r.round !== info.round);
+    match.rounds.push({ round: info.round, timestamp: info.timestamp, time: info.time, file: target, score: info.score });
+    match.rounds.sort((a, b) => a.round - b.round);
+    match.startedAt = Math.min(match.startedAt, info.time);
+    if (info.time >= match.lastAt) {
+      match.lastAt = info.time;
+      match.score = info.score;
+      match.players = info.players;
+    }
+    seen.add(`${info.round}@${info.time}`);
+    dirty.add(match);
+    result.archived++;
+  }
+  for (const m of dirty) {
+    await fs.writeFile(path.join(root, m.id, 'match.json'), JSON.stringify(m, null, 2));
+  }
+  return result;
+}
+
+// ---------- demos ----------
+
+/** auto-20260402-1616-de_dust2-Host.dem -> local start time + map. */
+export function parseDemoName(name: string): { time: number; map: string } | null {
+  const m = name.match(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(?:(\d{2}))?-([a-z0-9_]+?)-/i);
+  if (!m) return null;
+  return { time: new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0)).getTime(), map: m[7] };
+}
+
+/**
+ * Pairs each demo with the match it recorded: the demo that was already recording when round 0 was saved
+ * (latest one of that map started before the match), plus demos started during the match (server restarts).
+ */
+export function assignDemos(matches: Pick<MatchRecord, 'id' | 'map' | 'startedAt' | 'lastAt'>[], demos: DemoFile[]): Map<string, DemoFile[]> {
+  const out = new Map<string, DemoFile[]>();
+  const add = (key: string, demo: DemoFile) => out.set(key, [...(out.get(key) ?? []), demo]);
+  const info = demos.map((demo) => {
+    const parsed = parseDemoName(demo.name);
+    return { demo, map: parsed?.map ?? null, start: parsed?.time ?? demo.mtime };
+  });
+  const used = new Set<DemoFile>();
+  for (const m of matches) {
+    const sameMap = info.filter((d) => (d.map === null || d.map === m.map) && !used.has(d.demo));
+    const during = sameMap.filter((d) => d.start >= m.startedAt && d.start <= m.lastAt + DEMO_TAIL_MS);
+    const before = sameMap
+      .filter((d) => d.start < m.startedAt && d.start >= m.startedAt - DEMO_LEAD_MS)
+      .sort((a, b) => b.start - a.start)[0];
+    for (const d of [...(before ? [before] : []), ...during]) {
+      used.add(d.demo);
+      add(m.id, d.demo);
+    }
+  }
+  for (const d of info) if (!used.has(d.demo)) add('', d.demo);
+  return out;
+}
+
+/** valid: the host marked this demo as a real match (it shows as a match card, never as a test). */
+export type DemoSummary = { name: string; size: number; time: number; map: string | null; valid?: boolean } & DemoInfo;
+
+export interface MatchSummary extends MatchRecord {
+  demos: DemoSummary[];
+}
+
+/**
+ * Saves the match the app followed through the server log, as a 'log' record (overwritten at every
+ * round). Does nothing before the first round ends, or when CS2 backups already filled the record.
+ */
+export async function saveLogMatch(
+  paths: ServerPaths,
+  snap: Pick<LiveSnapshot, 'map' | 'phase' | 'startedAt' | 'score' | 'players' | 'rounds'>,
+  now = Date.now(),
+): Promise<string | null> {
+  if (!snap.map || !snap.startedAt || snap.rounds.length === 0) return null;
+  const id = makeMatchId(snap.startedAt, snap.map);
+  if ((await readDeleted(paths)).ids.includes(id)) return null;
+  const dir = path.join(matchesDir(paths), id);
+  const existing = await readMatch(dir);
+  if (existing?.rounds.length) return id;
+  const players: BackupPlayer[] = snap.players
+    .filter((p) => p.team === 'CT' || p.team === 'T')
+    .map((p) => ({ name: p.name, team: p.team === 'CT' ? 1 : 2, kills: p.kills, deaths: p.deaths, assists: p.assists, mvps: 0 }));
+  const record: MatchRecord = {
+    id, map: snap.map, startedAt: snap.startedAt, lastAt: now, rounds: [],
+    score: { team1: snap.score.ct, team2: snap.score.t }, players,
+    source: 'log', teamLabels: ['CT', 'T'], finished: snap.phase === 'over',
+  };
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(path.join(dir, 'match.json'), JSON.stringify(record, null, 2));
+  return id;
+}
+
+const OVERLAP_SLACK_MS = 5 * 60 * 1000;
+const overlaps = (a: MatchRecord, b: MatchRecord) =>
+  a.map === b.map && a.startedAt <= b.lastAt + OVERLAP_SLACK_MS && b.startedAt <= a.lastAt + OVERLAP_SLACK_MS;
+
+/** A log record and a backup record of the same match: keep the backup one (it has restore points). */
+export function dropDuplicateLogMatches(matches: MatchRecord[]): MatchRecord[] {
+  const withBackups = matches.filter((m) => m.rounds.length > 0);
+  return matches.filter((m) => m.rounds.length > 0 || !withBackups.some((b) => overlaps(m, b)));
+}
+
+// ---------- delete ----------
+
+interface DeletedList {
+  /** Match ids deleted by the host (the log recorder must not recreate them). */
+  ids: string[];
+  /** "round@time" keys of their backups (the archiver must not re-import them). */
+  rounds: string[];
+}
+
+function deletedFile(paths: ServerPaths): string {
+  return path.join(paths.serverDir, 'lan-host', 'deleted.json');
+}
+
+async function readDeleted(paths: ServerPaths): Promise<DeletedList> {
+  try {
+    const d = JSON.parse(await fs.readFile(deletedFile(paths), 'utf8')) as Partial<DeletedList>;
+    return { ids: Array.isArray(d.ids) ? d.ids : [], rounds: Array.isArray(d.rounds) ? d.rounds : [] };
+  } catch {
+    return { ids: [], rounds: [] };
+  }
+}
+
+/** Removes a match from the archive for good. Returns false when it does not exist. */
+export async function deleteMatch(paths: ServerPaths, id: string): Promise<boolean> {
+  if (!isMatchId(id)) return false;
+  const dir = path.join(matchesDir(paths), id);
+  const match = await readMatch(dir);
+  if (!match) return false;
+  const deleted = await readDeleted(paths);
+  const KEEP = 500;
+  deleted.ids = [...new Set([...deleted.ids, id])].slice(-KEEP);
+  deleted.rounds = [...new Set([...deleted.rounds, ...match.rounds.map((r) => `${r.round}@${r.time}`)])].slice(-KEEP * 30);
+  await fs.mkdir(path.dirname(deletedFile(paths)), { recursive: true });
+  await fs.writeFile(deletedFile(paths), JSON.stringify(deleted, null, 2));
+  await fs.rm(dir, { recursive: true, force: true });
+  return true;
+}
+
+/** Demos the host marked as real matches (short ones are hidden as tests by default). */
+function demoFlagsFile(paths: ServerPaths): string {
+  return path.join(paths.serverDir, 'lan-host', 'demo-flags.json');
+}
+
+export async function readDemoFlags(paths: ServerPaths): Promise<Record<string, boolean>> {
+  try {
+    const parsed = JSON.parse(await fs.readFile(demoFlagsFile(paths), 'utf8')) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function setDemoValid(paths: ServerPaths, name: string, valid: boolean): Promise<void> {
+  const flags = await readDemoFlags(paths);
+  if (valid) flags[name] = true;
+  else delete flags[name];
+  await fs.mkdir(path.dirname(demoFlagsFile(paths)), { recursive: true });
+  await fs.writeFile(demoFlagsFile(paths), JSON.stringify(flags, null, 2));
+}
+
+export async function listMatchHistory(paths: ServerPaths): Promise<{ matches: MatchSummary[]; otherDemos: DemoSummary[] }> {
+  const [all, demos, flags] = await Promise.all([readMatches(paths), listDemos(paths, Infinity), readDemoFlags(paths)]);
+  const matches = dropDuplicateLogMatches(all);
+  const byMatch = assignDemos(matches, demos);
+  const infos = new Map(await Promise.all(demos.map(async (d) => [d, await readDemoInfo(d)] as const)));
+  const slim = (d: DemoFile, inMatch: boolean): DemoSummary => {
+    const parsed = parseDemoName(d.name);
+    const info = infos.get(d)!;
+    // A demo that recorded a real match (round backups exist) is never a test.
+    const valid = flags[d.name] === true;
+    return { name: d.name, size: d.size, time: parsed?.time ?? d.mtime, map: parsed?.map ?? null, ...info, test: inMatch || valid ? false : info.test, valid };
+  };
+  return {
+    matches: matches.map((m) => ({ ...m, demos: (byMatch.get(m.id) ?? []).map((d) => slim(d, true)) })),
+    otherDemos: (byMatch.get('') ?? []).map((d) => slim(d, false)),
+  };
+}
+
+/** Absolute path of an archived round file, or null (validates ids, no traversal). */
+export async function archivedRoundPath(paths: ServerPaths, matchId: string, round: number): Promise<string | null> {
+  if (!isMatchId(matchId) || !Number.isInteger(round) || round < 0 || round > 99) return null;
+  const file = path.join(matchesDir(paths), matchId, `round${pad(round)}.txt`);
+  return (await fs.access(file).then(() => true, () => false)) ? file : null;
+}
+
+/** Copies an archived round next to the server so `mp_backup_restore_load_file` can read it. */
+export async function stageRestore(paths: ServerPaths, matchId: string, round: number): Promise<{ map: string } | null> {
+  const file = await archivedRoundPath(paths, matchId, round);
+  const match = file ? await readMatch(path.dirname(file)) : null;
+  if (!file || !match) return null;
+  await fs.copyFile(file, path.join(paths.csgoDir, RESTORE_FILE));
+  return { map: match.map };
+}

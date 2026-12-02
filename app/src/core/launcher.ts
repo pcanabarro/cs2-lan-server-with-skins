@@ -50,6 +50,8 @@ export function buildLaunchArgs(o: LaunchOptions): string[] {
   const args = [
     '-dedicated',
     '-usercon', // enable TCP remote console
+    // CS2 no longer writes backup_roundNN.txt without this flag: no files = no restore points in Matches.
+    '-allow_round_backup_files',
     '-port', String(o.port ?? 27015),
     '+ip', '0.0.0.0', // otherwise RCON may bind only to a virtual adapter (WSL/Hyper-V)
     '+tv_port', String(o.tvPort ?? 27020),

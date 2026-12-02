@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { createPublicIpProvider, fetchPublicIp, isPrivateIpv4 } from '../src/core/publicIp.js';
 import { setFollowServerGuidelines, stripRconPassword, syncCfgTemplates } from '../src/core/cfg.js';
 import { createLineSplitter, encodePowerShell } from '../src/core/exec.js';
 import { ensureMetamodSearchPath, hasMetamodSearchPath } from '../src/core/gameinfo.js';
@@ -83,7 +84,7 @@ describe('launcher', () => {
 
   it('binds all interfaces and enables TCP RCON', () => {
     const args = buildLaunchArgs(base);
-    expect(args.slice(0, 2)).toEqual(['-dedicated', '-usercon']);
+    expect(args.slice(0, 3)).toEqual(['-dedicated', '-usercon', '-allow_round_backup_files']);
     expect(args.join(' ')).toContain('+ip 0.0.0.0');
   });
 
@@ -201,6 +202,20 @@ describe('rcon status parsing', () => {
 });
 
 describe('settings', () => {
+  it('shows the wizard on a fresh install but not to people upgrading', async () => {
+    const fresh = new SettingsStore(path.join(await tmpDir(), 'settings.json'), plainCodec);
+    expect((await fresh.load()).onboarded).toBe(false);
+
+    const oldFile = path.join(await tmpDir(), 'settings.json');
+    await fs.writeFile(oldFile, JSON.stringify({ hostname: 'Old', rconPassword: 'x' }));
+    const upgraded = await new SettingsStore(oldFile, plainCodec).load();
+    expect(upgraded).toMatchObject({ onboarded: true, hostname: 'Old' });
+    expect(upgraded.liveToken).toMatch(/^[a-f0-9]{32}$/);
+    // persisted, so the token stays the same next time
+    expect(JSON.parse(await fs.readFile(oldFile, 'utf8')).liveToken).toBe(upgraded.liveToken);
+    expect(await new SettingsStore(oldFile, plainCodec).toPublic()).not.toHaveProperty('liveToken');
+  });
+
   it('generates an RCON password on first run and never exposes secrets', async () => {
     const file = path.join(await tmpDir(), 'settings.json');
     const store = new SettingsStore(file, plainCodec);
@@ -248,5 +263,36 @@ describe('skins toggle', () => {
     await setSkinsEnabled(p, false); // idempotent
     await setSkinsEnabled(p, true);
     await fs.access(path.join(active, 'InventorySimulator.dll'));
+  });
+});
+
+describe('public IP', () => {
+  const reply = (body: string, ok = true) => async () => ({ ok, text: async () => body });
+
+  it('classifies private and public IPv4', () => {
+    for (const ip of ['10.0.0.1', '172.16.5.4', '192.168.0.10', '127.0.0.1', '::ffff:192.168.1.2', '100.100.1.1', '169.254.1.1']) expect(isPrivateIpv4(ip)).toBe(true);
+    for (const ip of ['8.8.8.8', '172.32.0.1', '203.0.113.7', 'not-an-ip']) expect(isPrivateIpv4(ip)).toBe(false);
+  });
+
+  it('takes the first valid public answer and skips bad sources', async () => {
+    const calls: string[] = [];
+    const fetchFn = async (url: string) => {
+      calls.push(url);
+      if (url === 'a') throw new Error('offline');
+      if (url === 'b') return { ok: true, text: async () => '<html>' };
+      return { ok: true, text: async () => ' 203.0.113.7\n' };
+    };
+    expect(await fetchPublicIp(fetchFn, ['a', 'b', 'c'])).toBe('203.0.113.7');
+    expect(calls).toEqual(['a', 'b', 'c']);
+    expect(await fetchPublicIp(reply('192.168.0.2'), ['x'])).toBeNull();
+    expect(await fetchPublicIp(reply('1.2.3.4', false), ['x'])).toBeNull();
+  });
+
+  it('caches the lookup', async () => {
+    let n = 0;
+    const get = createPublicIpProvider(async () => { n++; return { ok: true, text: async () => '203.0.113.7' }; });
+    expect(await get()).toBe('203.0.113.7');
+    expect(await get()).toBe('203.0.113.7');
+    expect(n).toBe(1);
   });
 });

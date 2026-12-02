@@ -171,13 +171,111 @@ describe('live server', () => {
 
   it('serves the scoreboard page but not the control panel', async () => {
     await withServer(async (base) => {
-      const page = await fetch(`${base}/live`);
+      const page = await fetch(`${base}/`);
       expect(page.status).toBe(200);
-      expect(await page.text()).toContain('Live Scoreboard');
+      expect(await page.text()).toContain('JOIN SERVER');
+      expect((await fetch(`${base}/live`, { redirect: 'manual' })).headers.get('location')).toBe('/');
       expect((await fetch(`${base}/live-assets/live.js`)).status).toBe(200);
       expect((await fetch(`${base}/live-assets/../app.js`)).status).toBe(404);
       expect((await fetch(`${base}/api/status`)).status).toBe(404);
       expect((await fetch(`${base}/api/rcon`, { method: 'POST' })).status).toBe(404);
     });
+  });
+});
+
+describe('join page API', () => {
+  it('reports the server and a steam://connect link, without the provider it says unavailable', async () => {
+    const liveUiDir = path.resolve(__dirname, '..', 'ui', 'live');
+    const { app, setServerInfo } = createLiveApp({ token: 't0ken', liveUiDir });
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      expect(await (await fetch(`${base}/api/server`)).json()).toEqual({ available: false });
+      setServerInfo(async () => ({
+        online: true, hostname: 'Nitron LAN', map: 'de_mirage', mode: 'Competitive', network: 'lan', port: 27015, players: 2, bots: 0, names: ['a', 'b'],
+      }));
+      const info = await (await fetch(`${base}/api/server`)).json();
+      expect(info).toMatchObject({ available: true, online: true, hostname: 'Nitron LAN', players: 2 });
+      // Opened from this PC (loopback): falls back to a LAN address so friends can use the same link.
+      expect(info.address).toMatch(/^\d+\.\d+\.\d+\.\d+:27015$/);
+      expect(info.steamUrl).toBe(`steam://connect/${info.address}`);
+      expect(info.console).toBe(`connect ${info.address}`);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('internet mode: Join uses the public IP, LAN visitors also get the LAN address', async () => {
+    const liveUiDir = path.resolve(__dirname, '..', 'ui', 'live');
+    let pub: string | null = '203.0.113.7';
+    const { app, setServerInfo } = createLiveApp({ token: 't0ken', liveUiDir, publicIp: async () => pub });
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const info = { online: true, hostname: 'H', map: 'de_dust2', mode: 'Competitive', port: 27015, players: 0, bots: 0, names: [] };
+    try {
+      setServerInfo(async () => ({ ...info, network: 'internet' as const }));
+      let res = await (await fetch(`${base}/api/server`)).json();
+      expect(res.address).toBe('203.0.113.7:27015');
+      expect(res.steamUrl).toBe('steam://connect/203.0.113.7:27015');
+      expect(res.console).toBe('connect 203.0.113.7:27015');
+      // Loopback counts as the host's own network: the LAN address is offered too (no NAT hairpin needed).
+      expect(res.lanAddress).toMatch(/^\d+\.\d+\.\d+\.\d+:27015$/);
+
+      pub = null;
+      res = await (await fetch(`${base}/api/server`)).json();
+      expect(res.address).not.toContain('203.0.113.7');
+      expect(res.publicUnavailable).toBe(true);
+
+      pub = '203.0.113.7';
+      setServerInfo(async () => ({ ...info, network: 'lan' as const }));
+      res = await (await fetch(`${base}/api/server`)).json();
+      expect(res.address).not.toContain('203.0.113.7');
+      expect(res.lanAddress).toBeUndefined();
+    } finally {
+      server.close();
+    }
+  });
+
+  it('serves the panel at /config for this PC only', async () => {
+    const liveUiDir = path.resolve(__dirname, '..', 'ui', 'live');
+    const panelUiDir = path.resolve(__dirname, '..', 'ui');
+    const { app, setPanel } = createLiveApp({ token: 't0ken', liveUiDir });
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      expect((await fetch(`${base}/config`)).status).toBe(403);
+      const panel = (await import('express')).default();
+      panel.get('/api/status', (_req, res) => res.json({ ok: true }));
+      setPanel(panel, panelUiDir);
+      const page = await fetch(`${base}/config`);
+      expect(page.status).toBe(200);
+      expect(await page.text()).toContain('tab-settings');
+      expect(await (await fetch(`${base}/api/status`)).json()).toEqual({ ok: true });
+      // The friends page keeps its own routes.
+      expect((await fetch(`${base}/api/live`)).status).toBe(200);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('recognizes requests from this PC, also through its LAN address', async () => {
+    const { isFromThisPc, lanAddresses } = await import('../src/server/live.js');
+    expect(isFromThisPc('127.0.0.1', '127.0.0.1')).toBe(true);
+    expect(isFromThisPc('::ffff:192.168.0.20', '::ffff:192.168.0.20')).toBe(true);
+    const own = lanAddresses()[0];
+    if (own) expect(isFromThisPc(`::ffff:${own}`, `::ffff:${own}`)).toBe(true);
+    expect(isFromThisPc('203.0.113.9', '192.168.0.20')).toBe(false);
+    expect(isFromThisPc(undefined, undefined)).toBe(false);
+  });
+
+  it('builds friend URLs without a port on 80', async () => {
+    const { liveUrls, livePortCandidates } = await import('../src/server/live.js');
+    expect(liveUrls(80)[0]).toMatch(/^http:\/\/[^/:]+\.local\/$/);
+    expect(liveUrls(3001)[0]).toMatch(/\.local:3001\/$/);
+    expect(livePortCandidates(undefined)).toEqual([80, 3001]);
+    expect(livePortCandidates('3101')).toEqual([3101]);
   });
 });

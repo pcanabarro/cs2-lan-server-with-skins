@@ -97,12 +97,14 @@ export const FIREWALL_RULE_NAME = 'CS2 LAN Host (cs2.exe)';
  * True when an enabled inbound allow rule covers UDP for this cs2.exe.
  * Uses the firewall COM API: Get-NetFirewallApplicationFilter takes ~40 s.
  */
-export async function firewallAllowsProgram(exe: string, protocol: 'UDP' | 'TCP' = 'UDP'): Promise<boolean | null> {
+/** True when an enabled inbound allow rule covers the program (and the port, when given). */
+export async function firewallAllowsProgram(exe: string, protocol: 'UDP' | 'TCP' = 'UDP', port?: number): Promise<boolean | null> {
   const proto = protocol === 'UDP' ? 17 : 6;
+  const portCheck = port ? ` -and ($_.LocalPorts -eq '*' -or (($_.LocalPorts -split ',') -contains '${Number(port)}'))` : '';
   const script = `
 $p = $env:CS2_EXE
 $hit = (New-Object -ComObject HNetCfg.FwPolicy2).Rules | Where-Object {
-  $_.Enabled -and $_.Direction -eq 1 -and $_.Action -eq 1 -and $_.ApplicationName -eq $p -and ($_.Protocol -eq ${proto} -or $_.Protocol -eq 256)
+  $_.Enabled -and $_.Direction -eq 1 -and $_.Action -eq 1 -and $_.ApplicationName -eq $p -and ($_.Protocol -eq ${proto} -or $_.Protocol -eq 256)${portCheck}
 } | Select-Object -First 1
 if ($hit) { 'ALLOW' } else { 'NONE' }`;
   const { stdout } = await runPowerShell(script, 20_000, { CS2_EXE: exe });

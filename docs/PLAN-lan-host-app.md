@@ -1,6 +1,6 @@
 # Plano: transformar o repo num app instalável ("LAN Host")
 
-Status: **Fases 1, 2 e 5 implementadas** (em teste, não commitadas). Branch: `feature/lan-host-app`.
+Status: **Fases 1, 2, 3 e 5 implementadas**. Falta a Fase 4 (descoberta na LAN e "Entrar"). Branch: `feature/lan-host-app`.
 
 ## O problema hoje
 
@@ -89,7 +89,7 @@ Os `.bat` continuam funcionando durante a transição e são removidos no fim.
 
 1. ✅ **Core em Node/TS:** portar a lógica dos `.bat` para `core/`, com testes. *(Sem mudança visível; tira a fragilidade de batch e PowerShell.)*
 2. ✅ **Doctor + manifesto:** checagens com auto-fix, botão "Verificar e corrigir", `manifest.json` no repo, senha RCON gerada sozinha, **flag de skins**.
-3. **App Electron:** instalador NSIS, wizard de primeiro uso (pasta, espaço em disco, **token GSLT do próprio host** em `safeStorage`, modo LAN/internet), bandeja, auto-update. GitHub Action para buildar o instalador a cada tag.
+3. ✅ **App Electron:** instalador NSIS, wizard de primeiro uso (pasta, espaço em disco, **token GSLT do próprio host** em `safeStorage`, modo LAN/internet), bandeja, auto-update. GitHub Action para buildar o instalador a cada tag.
 4. **Descoberta e "Entrar":** varredura da LAN e `steam://connect`. No modo internet, mostra o IP público e um "copiar comando de connect".
 5. ✅ **Placar ao vivo:** receptor de `logaddress_add_http`, página `/live` (placar, kill feed, K/D, MVP) acessível pela rede.
 6. **Pós-MVP:** robô de versões (rotina agendada abrindo PR no manifesto), ranking histórico (SQLite), presets de partida, demos, UPnP.
@@ -127,7 +127,7 @@ Os `.bat` continuam funcionando durante a transição e são removidos no fim.
 
 ## Próximo passo
 
-Fase 3 (a Fase 5 foi adiantada para a LAN): wizard de primeiro uso, bandeja, instalador NSIS testado, auto-update e GitHub Action de release.
+Fase 4: descoberta na LAN (A2S) + botão "Entrar" (`steam://connect`) e, no modo internet, IP público com "copiar connect".
 
 ### Como ficou a Fase 2 (`app/src/core/doctor.ts`)
 - Cada checagem retorna `ok | warn | error | skip` e, quando dá, uma correção de um destes tipos:
@@ -144,3 +144,18 @@ Fase 3 (a Fase 5 foi adiantada para a LAN): wizard de primeiro uso, bandeja, ins
 - Servidor separado em `0.0.0.0:3001`, só leitura (sem RCON, sem settings, sem SteamID). Página `/live` com SSE e fallback de polling. Aba **Live** no app com os links (`nitron.local` e IP da LAN), QR code e preview.
 - Doctor: checa a regra de firewall para a porta 3001 (redes privadas) e oferece criar com UAC.
 - Visto no servidor real: o formato das linhas bate e a linha `"Bot<6><BOT>" switched from team` vem **sem** o campo de time (o parser aceita). Sem humanos no servidor o CS2 não avança o jogo, então kills reais só dá para ver com alguém jogando.
+
+### Como ficou a Fase 3 (app instalável)
+- **Wizard de primeiro uso** (`ui/wizard.js`): pasta do servidor com espaço livre e instalação detectada (seletor nativo de pasta pelo preload), nome, LAN/internet, skins (desliga sugerido no modo internet), token GSLT com passo a passo, e "INSTALL NOW" que dispara o Setup. Quem já usava (settings existente) não vê o wizard; dá para reabrir em Settings.
+- **Bandeja:** fechar a janela esconde na bandeja (placar e painel continuam no ar). Menu: abrir painel, abrir placar, start/stop do servidor, checar updates, sair.
+- **Instalador NSIS** (`npm run dist`): instala por usuário (sem admin), atalhos na área de trabalho e no menu Iniciar. Testado: instalar em silêncio, abrir, API/doctor/placar ok, desinstalar limpo.
+- **Auto-update:** `electron-updater` lendo os Releases públicos do GitHub; checa ao abrir e a cada 4 h, baixa sozinho e pergunta se reinicia (reiniciar o app não derruba o servidor CS2).
+- **Release:** `.github/workflows/release-app.yml`. Suba a `version` em `app/package.json`, commit, `git tag app-vX.Y.Z && git push origin app-vX.Y.Z`. A Action roda os testes, gera o instalador e publica o Release.
+- Sem assinatura de código: o Windows SmartScreen mostra "app desconhecido" (Mais informações → Executar assim mesmo).
+
+### Depois da Fase 3 (2026-12-02, sem commit até o usuário aprovar)
+- **UI nova:** sidebar (Server, Controls, Friends, Matches | Health, Setup, Settings), topbar com chip de saúde, scroll só no conteúdo, scrollbar do tema.
+- **Matches** (`src/core/matches.ts`, `ui/matches.js`): a cada 20 s e antes de todo Start o app copia os `backup_roundNN.txt` para `<serverDir>/lan-host/matches/<id>/` com `match.json`. Round 0, outro mapa ou 60 min de intervalo abre partida nova; rounds rejogados após restore ficam na mesma. Demos pareadas por mapa e horário. **Restore** copia para `game/csgo/lanhost_restore.txt` e roda `mp_backup_restore_load_file` (servidor precisa estar no mesmo mapa). Filtros: jogador, mapa, período, só com demo, mostrar demos de teste.
+- **Demo de teste:** duração lida do bloco DEM_FileInfo (offset no header); < 3 min, ou < 5 MB sem duração, = teste (escondida). Sem DEM_FileInfo = "CUT" (gravação não fechou).
+- **Página dos amigos:** `http://<pc>.local/` (porta 80, fallback 3001) junta "Join" (`steam://connect/<ip>:27015`, IP pelo qual o amigo chegou, + `connect` copiável) e o placar ao vivo. `/live` redireciona para `/`. Doctor checa a regra de firewall da porta.
+- **Pegadinha:** rounds jogados em warmup não geram backup, então não viram partida.

@@ -64,12 +64,12 @@ if not errorlevel 1 goto :faceit_running
 pushd "%SERVER_DIR%"
 if defined STEAM_ACCOUNT_TOKEN (
   echo Starting public server mode with Steam game server login token.
-  start "CS2 LAN Server" "%GAME_BIN%" -dedicated -usercon -port %PORT% +ip 0.0.0.0 +tv_port %TV_PORT% +map %MAP% +hostname "%HOSTNAME%" +sv_setsteamaccount "%STEAM_ACCOUNT_TOKEN%" +game_type 1 +game_mode 2 +maxplayers %MAXPLAYERS% +bot_quota %BOT_QUOTA% +bot_quota_mode normal +bot_auto_vacate 1 +bot_join_team any +mp_humanteam any +mp_autoteambalance 1 +mp_limitteams 0 %EXTRA_CFG_ARGS% +rcon_password "%RCON_PASS%" +sv_lan 0
+  start "CS2 LAN Server" "%GAME_BIN%" -dedicated -usercon -allow_round_backup_files -port %PORT% +ip 0.0.0.0 +tv_port %TV_PORT% +map %MAP% +hostname "%HOSTNAME%" +sv_setsteamaccount "%STEAM_ACCOUNT_TOKEN%" +game_type 1 +game_mode 2 +maxplayers %MAXPLAYERS% +bot_quota %BOT_QUOTA% +bot_quota_mode normal +bot_auto_vacate 1 +bot_join_team any +mp_humanteam any +mp_autoteambalance 1 +mp_limitteams 0 %EXTRA_CFG_ARGS% +rcon_password "%RCON_PASS%" +sv_lan 0
 ) else (
   echo WARNING: STEAM_ACCOUNT_TOKEN was not found in .env and no legacy token file was loaded.
   echo The server will log in anonymously and remote internet players will be rejected.
   echo To allow non-LAN players, set STEAM_ACCOUNT_TOKEN in "%ENV_FILE%".
-  start "CS2 LAN Server" "%GAME_BIN%" -dedicated -usercon -port %PORT% +ip 0.0.0.0 +tv_port %TV_PORT% +map %MAP% +hostname "%HOSTNAME%" +game_type 1 +game_mode 2 +maxplayers %MAXPLAYERS% +bot_quota %BOT_QUOTA% +bot_quota_mode normal +bot_auto_vacate 1 +bot_join_team any +mp_humanteam any +mp_autoteambalance 1 +mp_limitteams 0 %EXTRA_CFG_ARGS% +rcon_password "%RCON_PASS%" +sv_lan 0
+  start "CS2 LAN Server" "%GAME_BIN%" -dedicated -usercon -allow_round_backup_files -port %PORT% +ip 0.0.0.0 +tv_port %TV_PORT% +map %MAP% +hostname "%HOSTNAME%" +game_type 1 +game_mode 2 +maxplayers %MAXPLAYERS% +bot_quota %BOT_QUOTA% +bot_quota_mode normal +bot_auto_vacate 1 +bot_join_team any +mp_humanteam any +mp_autoteambalance 1 +mp_limitteams 0 %EXTRA_CFG_ARGS% +rcon_password "%RCON_PASS%" +sv_lan 0
 )
 popd
 

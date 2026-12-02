@@ -11,7 +11,8 @@ npm install
 npm test          # unit tests (core)
 npm start         # build + open the desktop app (http://localhost:3000 inside the window)
 npm run serve     # same panel without Electron, in the browser
-npm run dist      # build the installer into app/release/
+npm run dist      # build the installer into app/release/ (no publish)
+npm run icon      # regenerate build/icon.ico and assets/icon.ico
 ```
 
 - Settings: `%APPDATA%\CS2 LAN Host\settings.json` (Steam token encrypted with Windows DPAPI).
@@ -24,7 +25,32 @@ gameinfo.gi, rcon_password in cfgs, skins/guidelines, legacy plugins, port 27015
 "Check & Fix" applies the safe fixes and runs Setup when needed; admin fixes (FACEIT, firewall) show the UAC prompt.
 Start runs the doctor first and updates CS2/plugins automatically before launching.
 
-Live scoreboard: the CS2 server POSTs its log to `http://127.0.0.1:3001/log/<token>`; the scoreboard is served
-read-only to the LAN at `http://<pc>.local:3001/live` (set `CS2_LAN_HOST_LIVE_PORT` / `LIVE_PORT` to change the port).
+Friends page (`src/server/live.ts`, `ui/live/`): one read-only page for the LAN at `http://<pc>.local/` (port 80;
+3001 when 80 is taken; force one with `CS2_LAN_HOST_LIVE_PORT` / `LIVE_PORT`). It shows the server (online, map,
+players) with a **Join** button (`steam://connect/<ip>:27015`, the IP the friend reached the page on) and a copyable
+`connect` command, plus the live scoreboard.
+In internet mode the Join uses the **public IP** (`src/core/publicIp.ts`: ipify, AWS checkip, icanhazip; cached 10 min);
+visitors on the host's network also see the LAN `connect`, since many routers have no NAT hairpin. The Friends tab
+shows the public `connect` command for the host to send to friends outside the house. The CS2 server POSTs its log to `http://127.0.0.1:<port>/log/<token>`.
+
+Matches (`src/core/matches.ts`): every 20 s (and before each start) the app copies new round backups
+(`game/csgo/backup_roundNN.txt`, overwritten by CS2 on the next match) into `<serverDir>/lan-host/matches/<id>/`.
+Round 0, another map or a 60 min gap starts a new match. CS2 writes these files only when launched with `-allow_round_backup_files` (the launcher passes it). Demos are paired by map and time. "Restore" copies the
+backup to `game/csgo/lanhost_restore.txt` and runs `mp_backup_restore_load_file` (server must be on the same map).
+Demo length comes from the demo's DEM_FileInfo block (written when the recording closes; missing = "CUT").
+Under 3 min, or under 5 MB without a length, counts as a test demo and is hidden by default. "Mark as match" turns
+such a demo into a match card (flags in `<serverDir>/lan-host/demo-flags.json`).
+The app also saves every match from the server log (`saveLogMatch`, at each round end and game over) as a `source: "log"`
+record: stats only, no restore points. It covers matches where CS2 writes no backups; a backup record of the same
+match replaces it. The match being played shows on top with a LIVE tag.
+Trash on each card: opens a confirm bar (delete match, or match + demo files). Deleted ids and their backup rounds go to
+`<serverDir>/lan-host/deleted.json`, so neither the archiver nor the log recorder brings them back.
+Panel in a browser: `http://localhost/config` or `http://<pc>/config`, on the friends-page port (opens Settings). Host PC only
+(loopback or one of its own addresses): from other machines
+`/config` is a 403 and the panel's `/api/*` a 404, because the panel holds the RCON password and the GSLT.
+
+Release (auto-update for everyone who installed): bump `version` in `package.json`, commit, then
+`git tag app-vX.Y.Z && git push origin app-vX.Y.Z`. `.github/workflows/release-app.yml` builds and publishes
+the installer to GitHub Releases; installed apps download it and ask to restart.
 
 Layout: `src/core` (pure logic, tested in `test/`), `src/server` (HTTP API), `src/electron` (window), `ui/` (front-end).

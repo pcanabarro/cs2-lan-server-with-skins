@@ -2,6 +2,14 @@
 
 Run a CS2 dedicated server with a local Web UI (`http://localhost:3000`) for start/stop, map control, CFG shortcuts, players, and demos.
 
+
+## App (beta): CS2 LAN Host
+
+There is now a desktop app in `app/` that replaces these scripts: a first-run wizard, a self-repairing **Doctor**,
+one-click start/stop, RCON, demos and a **live scoreboard** for phones/TVs on the LAN (`http://<pc>.local:3001/live`).
+Download the installer from the [Releases](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases) page
+(once published) or run it from source: see `app/README.md`. The scripts below keep working.
+
 ## 1. Requirements
 
 - Windows

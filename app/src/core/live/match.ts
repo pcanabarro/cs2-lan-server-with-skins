@@ -40,6 +40,8 @@ export interface LiveSnapshot {
   map: string | null;
   phase: MatchPhase;
   round: number;
+  /** When the current match went live (warmup ended / mp_restartgame). Null in warmup or idle. */
+  startedAt: number | null;
   score: { ct: number; t: number };
   players: LivePlayer[];
   killFeed: KillFeedEntry[];
@@ -63,6 +65,7 @@ const KILL_FEED_SIZE = 12;
 export class MatchState {
   private map: string | null = null;
   private phase: MatchPhase = 'idle';
+  private startedAt: number | null = null;
   private score = { ct: 0, t: 0 };
   private players = new Map<string, PlayerState>();
   private killFeed: KillFeedEntry[] = [];
@@ -80,6 +83,7 @@ export class MatchState {
   reset(map: string | null = null): void {
     this.map = map;
     this.phase = map ? 'warmup' : 'idle';
+    this.startedAt = null;
     this.score = { ct: 0, t: 0 };
     this.players.clear();
     this.clearStats();
@@ -119,6 +123,7 @@ export class MatchState {
       map: this.map,
       phase: this.phase,
       round: this.phase === 'live' ? roundsPlayed + 1 : roundsPlayed,
+      startedAt: this.startedAt,
       score: { ...this.score },
       players,
       killFeed: [...this.killFeed],
@@ -227,7 +232,11 @@ export class MatchState {
           p.health = 100;
         }
         this.bomb = { planted: false, site: null };
-        if (this.phase === 'idle') this.phase = 'live';
+        // The app started mid-match: count it from here.
+        if (this.phase === 'idle') {
+          this.phase = 'live';
+          this.startedAt = this.now();
+        }
         return true;
       case 'round_end':
         return false;
@@ -237,9 +246,11 @@ export class MatchState {
         this.score = { ct: 0, t: 0 };
         this.clearStats();
         this.phase = 'live';
+        this.startedAt = this.now();
         return true;
       case 'warmup_start':
         this.phase = 'warmup';
+        this.startedAt = null;
         return true;
       case 'warmup_end':
         return false;

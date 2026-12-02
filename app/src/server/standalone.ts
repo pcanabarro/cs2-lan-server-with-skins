@@ -6,7 +6,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importLegacyEnv, plainCodec, SettingsStore } from '../core/settings.js';
 import { createApp } from './app.js';
-import { createLiveApp, DEFAULT_LIVE_PORT } from './live.js';
+import { createLiveApp, listenOnFirstFreePort, livePortCandidates } from './live.js';
+import { createPublicIpProvider } from '../core/publicIp.js';
+import { createServerInfoProvider } from './serverInfo.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(here, '..', '..'); // app/
@@ -18,17 +20,22 @@ const settings = new SettingsStore(settingsFile, plainCodec);
 await settings.load();
 if (await importLegacyEnv(settings, path.join(repoRoot, '.env'))) console.log('Imported RCON password / token from .env');
 
-const livePort = Number(process.env.LIVE_PORT ?? DEFAULT_LIVE_PORT);
-const live = createLiveApp({ token: (await settings.load()).liveToken, liveUiDir: path.join(appRoot, 'ui', 'live') });
-// 0.0.0.0: the scoreboard is meant to be opened from phones / TVs on the LAN.
-live.app.listen(livePort, '0.0.0.0', () => console.log(`Live scoreboard at http://localhost:${livePort}/live`))
-  .once('error', (err) => console.error(`Live scoreboard disabled: ${err.message}`));
+const publicIp = createPublicIpProvider();
+const live = createLiveApp({ token: (await settings.load()).liveToken, liveUiDir: path.join(appRoot, 'ui', 'live'), publicIp });
+live.setServerInfo(createServerInfoProvider(settings, live.match));
+// 0.0.0.0: the friends' page is meant to be opened from other PCs, phones and TVs on the LAN.
+const listening = await listenOnFirstFreePort(live.app, livePortCandidates(process.env.LIVE_PORT));
+const livePort = listening?.port ?? 0;
+if (listening) console.log(`Friends page (join + scoreboard) at http://localhost${livePort === 80 ? '' : `:${livePort}`}/`);
 
 const app = createApp({
-  live: { port: livePort, match: live.match },
+  live: listening ? { port: livePort, match: live.match } : undefined,
+  publicIp,
   settings,
+  archiveIntervalMs: 20_000,
   bundledManifestPath: path.join(repoRoot, 'manifest.json'),
   cfgTemplatesDir: path.join(repoRoot, 'cfg'),
   uiDir: path.join(appRoot, 'ui'),
 });
+live.setPanel(app, path.join(appRoot, 'ui'));
 app.listen(port, '127.0.0.1', () => console.log(`CS2 LAN Host (dev) at http://localhost:${port}  settings: ${settingsFile}`));

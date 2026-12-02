@@ -57,3 +57,9 @@ export function parseStatusPlayers(status: string): StatusPlayer[] {
   }
   return players;
 }
+
+/** Current map from `status` (CS2: "loaded spawngroup( 1) : SV: [1: de_dust2 | main lump | mapload]"). */
+export function parseStatusMap(status: string): string | null {
+  const m = status.match(/\[\d+:\s*([a-z0-9_]+)\s*\|\s*main lump/i) ?? status.match(/^\s*map\s*:\s*(\S+)/im);
+  return m ? m[1] : null;
+}

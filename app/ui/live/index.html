@@ -4,11 +4,27 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#0d0f0d">
-    <title>LAN Live Scoreboard</title>
+    <title>CS2 LAN</title>
     <link rel="stylesheet" href="/live-assets/live.css">
 </head>
 <body>
-    <header class="top">
+    <section class="join" id="join">
+        <div class="join-info">
+            <div class="srv-state" id="srvState"><span class="dot"></span><span id="srvStateText">Checking server...</span></div>
+            <h1 id="srvName">CS2 LAN Server</h1>
+            <div class="srv-meta" id="srvMeta"></div>
+            <div class="srv-players" id="srvPlayers"></div>
+        </div>
+        <div class="join-actions">
+            <a class="join-btn disabled" id="joinBtn" href="#" aria-disabled="true">JOIN SERVER</a>
+            <button class="copy" id="copyBtn" type="button" hidden><code id="connectCmd"></code><span id="copyLabel">Copy</span></button>
+            <p class="join-hint" id="joinLan" hidden>Same network as the host? Use <code id="joinLanCmd"></code> instead.</p>
+            <p class="join-hint warn" id="joinPublicWarn" hidden>Could not find the host's public IP: this address only works on the host's network.</p>
+            <p class="join-hint" id="joinHint">Opens Steam and CS2 on this PC. No Steam here? Paste the command in the CS2 console (~).</p>
+        </div>
+    </section>
+
+    <header class="top" id="scoreTop" hidden>
         <div class="map" id="map">Waiting for the server...</div>
         <div class="scoreline">
             <div class="team ct"><span class="label">CT</span><span class="score" id="scoreCt">0</span></div>
@@ -22,7 +38,8 @@
         <div class="rounds" id="rounds"></div>
     </header>
 
-    <main class="grid">
+    <p class="idle-note" id="idleNote" hidden>The scoreboard shows up here when the match starts.</p>
+    <main class="grid" id="scoreGrid" hidden>
         <section class="board ct-board">
             <h2>Counter-Terrorists</h2>
             <table>
@@ -46,5 +63,6 @@
 
     <footer class="foot"><span id="conn" class="dot"></span> <span id="connText">Connecting...</span></footer>
     <script src="/live-assets/live.js"></script>
+    <script src="/live-assets/join.js"></script>
 </body>
 </html>

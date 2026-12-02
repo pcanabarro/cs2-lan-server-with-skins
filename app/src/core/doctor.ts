@@ -63,7 +63,7 @@ export interface DoctorProbes {
   isFaceitRunning(): Promise<boolean>;
   dedicatedServerPids(): Promise<number[]>;
   portOwners(port: number): Promise<PortOwner[]>;
-  firewallAllowsProgram(exe: string, protocol?: 'UDP' | 'TCP'): Promise<boolean | null>;
+  firewallAllowsProgram(exe: string, protocol?: 'UDP' | 'TCP', port?: number): Promise<boolean | null>;
   cfgFilesWithRcon(cfgDir: string): Promise<string[]>;
   followsGuidelines(coreJson: string): Promise<boolean | null>;
   activeLegacyPlugins(paths: ServerPaths): Promise<string[]>;
@@ -154,7 +154,7 @@ export async function runDoctor(input: DoctorInput, probes: DoctorProbes = realP
       safe(probes.firewallAllowsProgram(paths.gameBin), null),
       safe(probes.serverVersion(paths), null),
     ]);
-  const liveFirewall = input.live ? await safe(probes.firewallAllowsProgram(input.live.exe, 'TCP'), null) : null;
+  const liveFirewall = input.live ? await safe(probes.firewallAllowsProgram(input.live.exe, 'TCP', input.live.port), null) : null;
   const upToDate = cs2.installed && serverVersion ? await safe(probes.checkCs2UpToDate(serverVersion), null) : null;
 
   const results: CheckResult[] = [];
@@ -295,12 +295,12 @@ export async function runDoctor(input: DoctorInput, probes: DoctorProbes = realP
 
   if (input.live && liveFirewall === false) {
     add({
-      id: 'live-firewall', title: 'Live scoreboard', status: 'warn',
-      message: `Windows Firewall may block port ${input.live.port}: phones and TVs on the LAN could not open the scoreboard.`,
+      id: 'live-firewall', title: 'Friends page', status: 'warn',
+      message: `Windows Firewall may block port ${input.live.port}: friends could not open the join page / scoreboard.`,
       fix: { kind: 'elevated', label: 'Allow on LAN (admin)' },
     });
   } else if (input.live && liveFirewall) {
-    add({ id: 'live-firewall', title: 'Live scoreboard', status: 'ok', message: `Reachable from the LAN on port ${input.live.port}.` });
+    add({ id: 'live-firewall', title: 'Friends page', status: 'ok', message: `Reachable from the LAN on port ${input.live.port}.` });
   }
 
   if (settings.network === 'internet') {

@@ -2,12 +2,12 @@
 # The installed apps auto-update from these releases (electron-updater).
 #
 # To release:  bump "version" in app/package.json, commit, then
-#   git tag app-v0.2.0 && git push origin app-v0.2.0
+#   git tag v0.2.0 && git push origin v0.2.0
 name: Release app
 
 on:
   push:
-    tags: ['app-v*']
+    tags: ['v*'] # electron-builder publishes to v<version>, the tag electron-updater reads
   workflow_dispatch:
 
 permissions:
@@ -29,10 +29,10 @@ jobs:
           cache-dependency-path: app/package-lock.json
 
       - name: Check tag matches package.json version
-        if: startsWith(github.ref, 'refs/tags/app-v')
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
-          tag="${GITHUB_REF_NAME#app-v}"
+          tag="${GITHUB_REF_NAME#v}"
           pkg="$(node -p "require('./package.json').version")"
           if [ "$tag" != "$pkg" ]; then echo "Tag $tag does not match package.json version $pkg"; exit 1; fi
 

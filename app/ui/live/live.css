@@ -457,7 +457,7 @@ div.map-tile { cursor: default; }
 th.name .team-name { color: var(--text); font-size: 0.82rem; letter-spacing: 0.04em; }
 
 /* Kill feed always under the two teams; top bar content lines up with the page width. */
-.grid { grid-template-columns: 1fr 1fr; }
+@media (min-width: 761px) { .grid { grid-template-columns: 1fr 1fr; } }
 .feed { grid-column: 1 / -1; }
 .feed ul { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .topbar { padding-left: max(clamp(12px, 2.5vw, 24px), calc((100% - 1500px) / 2 + clamp(12px, 2.5vw, 24px)));

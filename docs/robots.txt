@@ -1,3 +1,3 @@
 User-agent: *
 Allow: /
-Sitemap: https://pcanabarro.github.io/cs2-lan-server-with-skins/sitemap.xml
+Sitemap: https://pcanabarro.com/sitemap.xml

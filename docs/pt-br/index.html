@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CS2 LAN Host: servidor de CS2 com skins grátis, em um clique, para LAN e amigos</title>
+    <meta name="description" content="Crie um servidor dedicado de Counter-Strike 2 no seu PC com Windows em um clique: skins com !ws (Inventory Simulator), veto de mapas MD1/MD3/MD5, round faca, placar ao vivo para a TV, estatísticas com ADR, HS% e rating HLTV. Grátis e de código aberto.">
+    <meta name="keywords" content="servidor CS2, servidor de CS2 com skins, como criar servidor de CS2, servidor CS2 LAN, jogar CS2 com amigos, veto de mapas CS2, round faca, placar CS2, estatísticas CS2, CS2 server, CS2 LAN server, Counter-Strike 2 dedicated server, CS2 server with skins, CS2 LAN party, host CS2 server for friends, CS2 map veto, CS2 knife round, CS2 scoreboard, CS2 stats, Inventory Simulator, CounterStrikeSharp, MetaMod, servidor CS2, servidor de CS2 com skins">
+    <link rel="canonical" href="https://pcanabarro.com/pt-br/">
+    <link rel="alternate" hreflang="en" href="https://pcanabarro.com/">
+    <link rel="alternate" hreflang="pt-BR" href="https://pcanabarro.com/pt-br/">
+    <link rel="alternate" hreflang="x-default" href="https://pcanabarro.com/">
+    <meta name="theme-color" content="#0b0d0b">
+    <link rel="icon" type="image/png" href="../images/logo.png">
+
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="pt_BR">
+    <meta property="og:locale:alternate" content="en_US">
+    <meta property="og:title" content="CS2 LAN Host: servidor de CS2 com skins em um clique">
+    <meta property="og:description" content="App grátis para Windows: servidor dedicado de CS2 com skins, veto de mapas, round faca, placar ao vivo para a TV e estatísticas.">
+    <meta property="og:url" content="https://pcanabarro.com/pt-br/">
+    <meta property="og:image" content="https://pcanabarro.com/images/social-preview.png">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="640">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="CS2 LAN Host: servidor de CS2 com skins em um clique">
+    <meta name="twitter:description" content="Servidor dedicado de CS2 para LAN e amigos: skins, veto de mapas, round faca, placar ao vivo e estatísticas. Grátis para Windows.">
+    <meta name="twitter:image" content="https://pcanabarro.com/images/social-preview.png">
+
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "CS2 LAN Host",
+        "operatingSystem": "Windows 10, Windows 11",
+        "applicationCategory": "GameApplication",
+        "description": "Servidor dedicado de Counter-Strike 2 em um clique para LAN e amigos, com skins, veto de mapas, round faca, placar ao vivo e estatísticas.",
+        "url": "https://pcanabarro.com/pt-br/",
+        "downloadUrl": "https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest",
+        "image": "https://pcanabarro.com/images/app-live-match.png",
+        "license": "https://opensource.org/licenses/MIT",
+        "inLanguage": "pt-BR",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+            { "@type": "Question", "name": "O CS2 LAN Host é grátis?", "acceptedAnswer": { "@type": "Answer", "text": "Sim. É código aberto sob a licença MIT, e o servidor dedicado do CS2 é gratuito na Steam." } },
+            { "@type": "Question", "name": "Meus amigos precisam instalar alguma coisa?", "acceptedAnswer": { "@type": "Answer", "text": "Não. Eles jogam com o CS2 normal e abrem a página dos amigos no navegador para entrar e acompanhar a partida." } },
+            { "@type": "Question", "name": "As skins mudam meu inventário da Steam?", "acceptedAnswer": { "@type": "Answer", "text": "Não. O Inventory Simulator mostra as skins só no seu servidor. Nada muda no inventário da Steam de ninguém." } },
+            { "@type": "Question", "name": "Dá para jogar pela internet?", "acceptedAnswer": { "@type": "Answer", "text": "Sim. Escolha o modo Internet, adicione um token de servidor da Steam (App ID 730) e redirecione a porta 27015 TCP e UDP no roteador." } },
+            { "@type": "Question", "name": "Tem em português?", "acceptedAnswer": { "@type": "Answer", "text": "Sim. O inglês é o padrão e o português do Brasil pode ser escolhido nas Configurações. A página dos amigos tem a troca EN/PT." } }
+        ]
+    }
+    </script>
+
+    <style>
+        :root {
+            --bg: #0b0d0b; --bg2: #111411; --panel: #151915; --panel2: #1b201b; --line: #252c24; --line2: #3a4636;
+            --text: #e0e5de; --muted: #9aa894; --accent: #98c27a; --accent-d: #6f8f5c; --ct: #5b9bd5; --t: #e0a84a;
+            --radius: 14px; --max: 1180px;
+            --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+            color-scheme: dark;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html { scroll-behavior: smooth; }
+        body { font-family: var(--font); background: var(--bg); color: var(--text); line-height: 1.6; font-size: 16px; }
+        a { color: var(--accent); }
+        img { max-width: 100%; height: auto; display: block; }
+        .wrap { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 20px; }
+
+        /* top bar */
+        .top { position: sticky; top: 0; z-index: 10; background: rgba(11, 13, 11, 0.85); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+        .top .wrap { display: flex; align-items: center; gap: 18px; height: 60px; }
+        .brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 700; }
+        .brand img { width: 30px; height: 30px; }
+        .top nav { margin-left: auto; display: flex; gap: 18px; align-items: center; }
+        .top nav a { color: var(--muted); text-decoration: none; font-size: 0.92rem; }
+        .top nav a:hover { color: var(--text); }
+        .top nav .cta-sm { color: #10140e; background: var(--accent); padding: 6px 14px; border-radius: 8px; font-weight: 700; }
+        .lang { display: inline-flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; }
+        .top nav .lang a { padding: 4px 9px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; color: var(--muted); }
+        .top nav .lang a[aria-current] { background: var(--panel2); color: var(--text); }
+        .top nav .cta-sm:hover { color: #10140e; filter: brightness(1.08); }
+
+        /* hero */
+        .hero { padding: 72px 0 40px; background: radial-gradient(900px 380px at 50% -80px, rgba(152, 194, 122, 0.18), transparent 70%); text-align: center; }
+        .eyebrow { display: inline-block; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); border: 1px solid rgba(152, 194, 122, 0.35); padding: 4px 12px; border-radius: 999px; margin-bottom: 18px; }
+        h1 { font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.12; letter-spacing: -0.02em; max-width: 900px; margin: 0 auto; }
+        h1 em { font-style: normal; color: var(--accent); }
+        .lead { color: var(--muted); font-size: clamp(1.02rem, 2vw, 1.2rem); max-width: 760px; margin: 18px auto 0; }
+        .ctas { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 30px; }
+        .btn { display: inline-flex; align-items: center; gap: 10px; padding: 13px 22px; border-radius: 10px; font-weight: 700; text-decoration: none; border: 1px solid var(--line2); color: var(--text); background: var(--panel); }
+        .btn:hover { border-color: var(--accent-d); }
+        .btn.primary { background: linear-gradient(180deg, #8fbb70, #6f8f5c); border-color: transparent; color: #0d120b; box-shadow: 0 10px 30px -12px rgba(152, 194, 122, 0.6); }
+        .btn.primary:hover { filter: brightness(1.06); }
+        .btn svg { width: 18px; height: 18px; fill: currentColor; }
+        .fine { color: var(--muted); font-size: 0.85rem; margin-top: 14px; }
+        .shot-hero { margin: 44px auto 0; border-radius: var(--radius); border: 1px solid var(--line2); overflow: hidden; box-shadow: 0 30px 80px -30px #000; max-width: 1080px; }
+
+        /* sections */
+        section { padding: 64px 0; }
+        section.alt { background: var(--bg2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+        h2 { font-size: clamp(1.5rem, 3.2vw, 2.2rem); letter-spacing: -0.01em; text-align: center; }
+        .sub { color: var(--muted); text-align: center; max-width: 720px; margin: 10px auto 0; }
+
+        .features { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin-top: 36px; }
+        .feature { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+        .feature h3 { font-size: 1.05rem; margin-bottom: 6px; display: flex; align-items: center; gap: 10px; }
+        .feature h3 .ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: rgba(152, 194, 122, 0.12); color: var(--accent); font-size: 1rem; flex: none; }
+        .feature p { color: var(--muted); font-size: 0.95rem; }
+        .feature code, .faq code { background: rgba(255, 255, 255, 0.07); padding: 1px 6px; border-radius: 4px; font-size: 0.9em; }
+
+        .gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 36px; }
+        .gallery figure { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+        .gallery figure.wide { grid-column: 1 / -1; }
+        .gallery figcaption { padding: 12px 16px; color: var(--muted); font-size: 0.92rem; border-top: 1px solid var(--line); }
+        .gallery figcaption strong { color: var(--text); }
+        .phone-row { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 18px; grid-column: 1 / -1; }
+
+        .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 36px; counter-reset: step; }
+        .step { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px 20px 20px 66px; }
+        .step::before { counter-increment: step; content: counter(step); position: absolute; left: 20px; top: 20px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #10140e; font-weight: 800; }
+        .step h3 { font-size: 1.02rem; margin-bottom: 4px; }
+        .step p { color: var(--muted); font-size: 0.94rem; }
+        .note { margin: 22px auto 0; max-width: 820px; color: var(--muted); font-size: 0.94rem; text-align: center; }
+
+        .faq { max-width: 820px; margin: 32px auto 0; display: grid; gap: 10px; }
+        .faq details { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; }
+        .faq summary { cursor: pointer; font-weight: 700; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+        .faq summary::-webkit-details-marker { display: none; }
+        .faq summary::after { content: '+'; color: var(--accent); font-weight: 800; }
+        .faq details[open] summary::after { content: '−'; }
+        .faq details p { color: var(--muted); margin-top: 10px; font-size: 0.95rem; }
+
+        .pt { max-width: 820px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px; }
+        .pt h2 { text-align: left; font-size: 1.4rem; }
+        .pt p, .pt li { color: var(--muted); font-size: 0.97rem; }
+        .pt ul { margin: 12px 0 0 20px; display: grid; gap: 6px; }
+        .pt strong { color: var(--text); }
+
+        .final { text-align: center; }
+        footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 0.86rem; }
+        footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 24px; justify-content: space-between; }
+        footer a { color: var(--muted); }
+
+        @media (max-width: 760px) {
+            .top nav > a:not(.cta-sm) { display: none; }
+            .gallery, .phone-row { grid-template-columns: 1fr; }
+            .hero { padding-top: 48px; }
+            section { padding: 48px 0; }
+        }
+    </style>
+</head>
+<body>
+    <header class="top">
+        <div class="wrap">
+            <a class="brand" href="#"><img src="../images/logo.png" alt="CS2 LAN Host logo" width="30" height="30">CS2 LAN Host</a>
+            <nav>
+                <a href="#features">Recursos</a>
+                <a href="#screenshots">Telas</a>
+                <a href="#how">Como hospedar</a>
+                <a href="#faq">FAQ</a>
+                <a href="https://github.com/pcanabarro/cs2-lan-server-with-skins">GitHub</a>
+                <span class="lang"><a href="../" lang="en" hreflang="en">EN</a><a href="./" aria-current="page" lang="pt-BR">PT</a></span>
+                <a class="cta-sm" href="https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest">Baixar</a>
+            </nav>
+        </div>
+    </header>
+
+    <main>
+        <div class="hero">
+            <div class="wrap">
+                <span class="eyebrow">Grátis · Código aberto · Windows 10 / 11</span>
+                <h1>Seu próprio <em>servidor de CS2</em> para LAN e amigos, em um clique</h1>
+                <p class="lead">O CS2 LAN Host instala, atualiza e roda um servidor dedicado de Counter-Strike 2 no seu PC, com skins
+                    (<code>!ws</code>), veto de mapas, round faca, placar ao vivo para a TV e estatísticas. Sem comandos no console, sem arquivos de configuração.</p>
+                <div class="ctas">
+                    <a class="btn primary" href="https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3zm0 13 7.5 1.1v-7H3zm8.4 1.2L21 21v-8.4h-9.6zm0-15.4v7.2H21V3z"/></svg>
+                        Baixar para Windows
+                    </a>
+                    <a class="btn" href="https://github.com/pcanabarro/cs2-lan-server-with-skins">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.9 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5"/></svg>
+                        Ver no GitHub
+                    </a>
+                </div>
+                <p class="fine">Em português e inglês · O instalador não é assinado: no aviso do SmartScreen clique em <em>Mais informações → Executar assim mesmo</em>.</p>
+                <div class="shot-hero">
+                    <img src="../images/friends-scoreboard.png" width="1440" height="1083" alt="Placar ao vivo do CS2 numa página web: nomes dos times por lado, placar, histórico de rounds, kill feed, ADR, HS% e rating HLTV">
+                </div>
+            </div>
+        </div>
+
+        <section id="features" class="alt">
+            <div class="wrap">
+                <h2>Tudo o que uma LAN de CS2 precisa</h2>
+                <p class="sub">Um servidor dedicado com plugins, um painel de controle para o host e uma página web para todo mundo.</p>
+                <div class="features">
+                    <article class="feature"><h3><span class="ic">▶</span>Servidor de CS2 em um clique</h3>
+                        <p>Assistente inicial, ligar/desligar, modo LAN ou internet. Competitivo 5v5, Wingman, Casual e Deathmatch com bots em Mirage, Inferno, Dust II, Nuke, Ancient, Anubis, Train, Overpass, Vertigo, Cobblestone e outros.</p></article>
+                    <article class="feature"><h3><span class="ic">✦</span>Skins no seu servidor</h3>
+                        <p>Inventory Simulator: escolha facas, luvas e skins em inventory.cstrike.app e digite <code>!ws</code> no jogo. Só no seu servidor; dá para desligar.</p></article>
+                    <article class="feature"><h3><span class="ic">⇄</span>Veto de mapas MD1 / MD3 / MD5</h3>
+                        <p>Ban e pick ou sorteio, feito pelo host. Todos acompanham ao vivo no celular, e a série carrega o próximo mapa sozinha a cada fim de mapa.</p></article>
+                    <article class="feature"><h3><span class="ic">🗡</span>Round faca</h3>
+                        <p>Um round só de faca decide os lados. O servidor pausa e o host registra <em>ficar</em> ou <em>trocar</em> no app.</p></article>
+                    <article class="feature"><h3><span class="ic">▣</span>Placar ao vivo para a TV</h3>
+                        <p>Qualquer celular, PC ou smart TV da sua rede: botão de entrar, placar, nomes dos times, histórico de rounds, kill feed, bomba. Vida e dinheiro ocultos por padrão.</p></article>
+                    <article class="feature"><h3><span class="ic">%</span>Estatísticas e ranking</h3>
+                        <p>K/D, ADR, HS%, rating HLTV 1.0, entry kills, clutches, aces, recordes, mapas e armas de todas as partidas jogadas no seu servidor.</p></article>
+                    <article class="feature"><h3><span class="ic">↺</span>Demos e restauração de rounds</h3>
+                        <p>Cada partida é salva round a round, com a demo. Restaure qualquer round depois de uma queda ou de um erro.</p></article>
+                    <article class="feature"><h3><span class="ic">✚</span>Correção automática após updates do CS2</h3>
+                        <p>Verifica as versões do CS2 e dos plugins, o <code>gameinfo.gi</code>, o FACEIT, o Firewall do Windows e as portas, e corrige com um clique. O app se atualiza sozinho.</p></article>
+                </div>
+            </div>
+        </section>
+
+        <section id="screenshots">
+            <div class="wrap">
+                <h2>Veja funcionando</h2>
+                <p class="sub">O painel de controle roda no PC do host; a página dos amigos abre em qualquer aparelho da sua rede.</p>
+                <div class="gallery">
+                    <figure class="wide"><img src="../images/app-live-match.png" width="1440" height="900" loading="lazy" alt="CS2 LAN Host, partida ao vivo: placar, histórico de rounds, nomes dos times por lado, pausar, retomar e reiniciar">
+                        <figcaption><strong>Partida ao vivo.</strong> Placar, histórico de rounds, nomes dos times em cada lado, pausa, reinício e console.</figcaption></figure>
+                    <figure><img src="../images/app-veto.png" width="1440" height="900" loading="lazy" alt="Veto de mapas MD3 do CS2 no app: ban e pick pelos dois times e escolha de lado">
+                        <figcaption><strong>Veto de mapas.</strong> Ban e pick pelos dois times; a série segue mapa após mapa.</figcaption></figure>
+                    <figure><img src="../images/app-knife-round.png" width="1440" height="560" loading="lazy" alt="Round faca do CS2: os vencedores escolhem ficar ou trocar no app">
+                        <figcaption><strong>Round faca.</strong> Os vencedores escolhem o lado; só o host confirma.</figcaption></figure>
+                    <figure><img src="../images/app-home.png" width="1440" height="900" loading="lazy" alt="Ligar um servidor de CS2: mapa, modo de jogo, LAN ou internet">
+                        <figcaption><strong>Começar uma partida.</strong> Mapa, modo, LAN ou internet; o próximo mapa da série já vem selecionado.</figcaption></figure>
+                    <figure><img src="../images/app-matches.png" width="1440" height="900" loading="lazy" alt="Histórico de partidas do CS2 com pontos de restauração e demos">
+                        <figcaption><strong>Partidas.</strong> Todas as partidas, com pontos de restauração e demos.</figcaption></figure>
+                    <div class="phone-row">
+                        <figure><img src="../images/friends-stats.png" width="1440" height="1225" loading="lazy" alt="Ranking de estatísticas do CS2 com ADR, HS%, rating HLTV, entry kills, clutches e recordes">
+                            <figcaption><strong>Estatísticas.</strong> Ranking, recordes, mapas e armas de todos que jogaram.</figcaption></figure>
+                        <figure><img src="../images/friends-phone.png" width="390" height="902" loading="lazy" alt="Placar do CS2 e botão de entrar no celular">
+                            <figcaption><strong>No celular.</strong> Entre e acompanhe a partida.</figcaption></figure>
+                    </div>
+                    <figure><img src="../images/app-health.png" width="1440" height="900" loading="lazy" alt="Verificações do servidor CS2: versão, plugins, FACEIT, firewall, porta 27015">
+                        <figcaption><strong>Saúde e atualizações.</strong> Dez verificações com correção em um clique.</figcaption></figure>
+                    <figure><img src="../images/friends-veto.png" width="1440" height="1000" loading="lazy" alt="Veto de mapas do CS2 acompanhado ao vivo na página dos amigos">
+                        <figcaption><strong>Veto na página dos amigos.</strong> Todos veem os bans e picks ao vivo.</figcaption></figure>
+                </div>
+            </div>
+        </section>
+
+        <section id="how" class="alt">
+            <div class="wrap">
+                <h2>Como criar um servidor de CS2 para os amigos</h2>
+                <p class="sub">Uns dez minutos, mais o download único do servidor dedicado do CS2 (cerca de 70 GB).</p>
+                <div class="steps">
+                    <div class="step"><h3>Baixe e instale</h3><p>Pegue o instalador (<code>CS2-LAN-Host-Setup-&lt;versão&gt;.exe</code>) na versão mais recente e rode.</p></div>
+                    <div class="step"><h3>Siga o assistente</h3><p>Ele baixa o servidor do CS2 em <code>C:\cs2server</code> e instala o MetaMod, o CounterStrikeSharp e o Inventory Simulator.</p></div>
+                    <div class="step"><h3>Ligue o servidor</h3><p>Escolha o mapa e o modo e clique em <strong>Ligar servidor</strong>.</p></div>
+                    <div class="step"><h3>Os amigos entram</h3><p>Eles abrem <code>http://seu-pc.local/</code> e clicam em <strong>Entrar</strong>, ou colam o <code>connect</code> no console do CS2.</p></div>
+                </div>
+                <p class="note">Jogando pela internet: escolha o modo Internet, adicione um token de servidor da Steam (GSLT, App ID 730) e redirecione a porta 27015 TCP e UDP no roteador.</p>
+            </div>
+        </section>
+
+        <section id="faq">
+            <div class="wrap">
+                <h2>Perguntas frequentes</h2>
+                <div class="faq">
+                    <details><summary>É grátis?</summary><p>Sim. O CS2 LAN Host é código aberto sob a licença MIT, e o servidor dedicado do CS2 é gratuito na Steam.</p></details>
+                    <details><summary>Meus amigos precisam instalar alguma coisa?</summary><p>Não. Eles jogam com o CS2 normal e abrem a página dos amigos no navegador para entrar e acompanhar a partida.</p></details>
+                    <details><summary>As skins mudam meu inventário da Steam?</summary><p>Não. O Inventory Simulator mostra as skins só no seu servidor. As regras de servidor da Valve não permitem skins em servidores públicos: este projeto é para LANs e jogos privados, e as skins podem ser desligadas.</p></details>
+                    <details><summary>O servidor parou de funcionar depois de um update do CS2</summary><p>Abra <strong>Saúde e atualizações</strong> e clique em <strong>Corrigir tudo</strong>. Se os plugins ainda não foram atualizados, desligue-os para jogar vanilla até eles saírem.</p></details>
+                    <details><summary>"Access denied" ao ligar o servidor</summary><p>O FACEIT Anti-Cheat bloqueia o <code>cs2.exe</code> dedicado. Feche o FACEIT; o app oferece parar o serviço dele.</p></details>
+                    <details><summary>Dá para jogar pela internet?</summary><p>Sim. Escolha o modo Internet, adicione um token de servidor da Steam (App ID 730) e redirecione a porta 27015 TCP e UDP no roteador.</p></details>
+                    <details><summary>O app tem português?</summary><p>Sim. O inglês é o padrão; escolha Português (Brasil) nas Configurações ou no assistente inicial. A página dos amigos tem a troca EN/PT no rodapé.</p></details>
+                </div>
+            </div>
+        </section>
+
+        <section class="final">
+            <div class="wrap">
+                <h2>Pronto para a próxima LAN?</h2>
+                <p class="sub">Grátis, de código aberto, e continua funcionando depois de cada update do CS2.</p>
+                <div class="ctas">
+                    <a class="btn primary" href="https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest">Baixar para Windows</a>
+                    <a class="btn" href="https://github.com/pcanabarro/cs2-lan-server-with-skins">Dar uma estrela no GitHub</a>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <div class="wrap">
+            <span>CS2 LAN Host · Licença MIT · Feito por <a href="https://github.com/pcanabarro">pcanabarro</a></span>
+            <span>Feito com MetaMod:Source, CounterStrikeSharp e CS2 Inventory Simulator. Sem vínculo com a Valve. Counter-Strike é marca registrada da Valve Corporation.</span>
+        </div>
+    </footer>
+</body>
+</html>

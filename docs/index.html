@@ -6,21 +6,26 @@
     <title>CS2 LAN Host: free one-click CS2 server with skins for LAN parties and friends</title>
     <meta name="description" content="Host a Counter-Strike 2 dedicated server on your Windows PC in one click: skins with !ws (Inventory Simulator), map veto BO1/BO3/BO5, knife round, live scoreboard for the TV, stats with ADR, HS% and HLTV rating. Free and open source.">
     <meta name="keywords" content="CS2 server, CS2 LAN server, Counter-Strike 2 dedicated server, CS2 server with skins, CS2 LAN party, host CS2 server for friends, CS2 map veto, CS2 knife round, CS2 scoreboard, CS2 stats, Inventory Simulator, CounterStrikeSharp, MetaMod, servidor CS2, servidor de CS2 com skins">
-    <link rel="canonical" href="https://pcanabarro.github.io/cs2-lan-server-with-skins/">
+    <link rel="canonical" href="https://pcanabarro.com/">
+    <link rel="alternate" hreflang="en" href="https://pcanabarro.com/">
+    <link rel="alternate" hreflang="pt-BR" href="https://pcanabarro.com/pt-br/">
+    <link rel="alternate" hreflang="x-default" href="https://pcanabarro.com/">
     <meta name="theme-color" content="#0b0d0b">
     <link rel="icon" type="image/png" href="images/logo.png">
 
     <meta property="og:type" content="website">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:locale:alternate" content="pt_BR">
     <meta property="og:title" content="CS2 LAN Host: one-click CS2 server with skins for LAN parties">
     <meta property="og:description" content="Free Windows app: CS2 dedicated server with skins, map veto, knife round, live scoreboard for the TV and stats.">
-    <meta property="og:url" content="https://pcanabarro.github.io/cs2-lan-server-with-skins/">
-    <meta property="og:image" content="https://pcanabarro.github.io/cs2-lan-server-with-skins/images/social-preview.png">
+    <meta property="og:url" content="https://pcanabarro.com/">
+    <meta property="og:image" content="https://pcanabarro.com/images/social-preview.png">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="640">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="CS2 LAN Host: one-click CS2 server with skins">
     <meta name="twitter:description" content="CS2 dedicated server for LAN parties and friends: skins, map veto, knife round, live scoreboard and stats. Free for Windows.">
-    <meta name="twitter:image" content="https://pcanabarro.github.io/cs2-lan-server-with-skins/images/social-preview.png">
+    <meta name="twitter:image" content="https://pcanabarro.com/images/social-preview.png">
 
     <script type="application/ld+json">
     {
@@ -30,9 +35,9 @@
         "operatingSystem": "Windows 10, Windows 11",
         "applicationCategory": "GameApplication",
         "description": "One-click Counter-Strike 2 dedicated server for LAN parties and friends, with skins, map veto, knife round, live scoreboard and stats.",
-        "url": "https://pcanabarro.github.io/cs2-lan-server-with-skins/",
+        "url": "https://pcanabarro.com/",
         "downloadUrl": "https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest",
-        "image": "https://pcanabarro.github.io/cs2-lan-server-with-skins/images/app-live-match.png",
+        "image": "https://pcanabarro.com/images/app-live-match.png",
         "license": "https://opensource.org/licenses/MIT",
         "inLanguage": ["en", "pt-BR"],
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
@@ -76,6 +81,9 @@
         .top nav a { color: var(--muted); text-decoration: none; font-size: 0.92rem; }
         .top nav a:hover { color: var(--text); }
         .top nav .cta-sm { color: #10140e; background: var(--accent); padding: 6px 14px; border-radius: 8px; font-weight: 700; }
+        .lang { display: inline-flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; }
+        .top nav .lang a { padding: 4px 9px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; color: var(--muted); }
+        .top nav .lang a[aria-current] { background: var(--panel2); color: var(--text); }
         .top nav .cta-sm:hover { color: #10140e; filter: brightness(1.08); }
 
         /* hero */
@@ -140,7 +148,7 @@
         footer a { color: var(--muted); }
 
         @media (max-width: 760px) {
-            .top nav a:not(.cta-sm) { display: none; }
+            .top nav > a:not(.cta-sm) { display: none; }
             .gallery, .phone-row { grid-template-columns: 1fr; }
             .hero { padding-top: 48px; }
             section { padding: 48px 0; }
@@ -157,6 +165,7 @@
                 <a href="#how">How to host</a>
                 <a href="#faq">FAQ</a>
                 <a href="https://github.com/pcanabarro/cs2-lan-server-with-skins">GitHub</a>
+                <span class="lang"><a href="./" aria-current="page" lang="en">EN</a><a href="pt-br/" lang="pt-BR" hreflang="pt-BR">PT</a></span>
                 <a class="cta-sm" href="https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest">Download</a>
             </nav>
         </div>
@@ -245,7 +254,7 @@
                 <h2>How to host a CS2 server for your friends</h2>
                 <p class="sub">About ten minutes plus the one-time download of the CS2 dedicated server (around 70 GB).</p>
                 <div class="steps">
-                    <div class="step"><h3>Download and install</h3><p>Get the installer (<code>CS2-LAN-Host-Setup-<p>Get <code>CS2-LAN-Host-Setup.exe</code> from the latest release and run it.</p>lt;version<p>Get <code>CS2-LAN-Host-Setup.exe</code> from the latest release and run it.</p>gt;.exe</code>) from the latest release and run it.</p></div>
+                    <div class="step"><h3>Download and install</h3><p>Get the installer (<code>CS2-LAN-Host-Setup-&lt;version&gt;.exe</code>) from the latest release and run it.</p></div>
                     <div class="step"><h3>Follow the wizard</h3><p>It downloads the CS2 server to <code>C:\cs2server</code> and installs MetaMod, CounterStrikeSharp and Inventory Simulator.</p></div>
                     <div class="step"><h3>Start the server</h3><p>Pick the map and mode and click <strong>Start server</strong>.</p></div>
                     <div class="step"><h3>Friends join</h3><p>They open <code>http://your-pc.local/</code> and press <strong>Join</strong>, or paste <code>connect</code> in the CS2 console.</p></div>
@@ -281,6 +290,7 @@
                         <li><strong>Veto de mapas (MD1, MD3, MD5)</strong>, <strong>round faca</strong>, <strong>placar ao vivo para a TV</strong> e <strong>estatísticas</strong> (ADR, HS%, rating HLTV).</li>
                         <li><strong>Interface em português:</strong> escolha em Configurações → App → Idioma.</li>
                     </ul>
+                    <p style="margin-top:14px"><a href="pt-br/" hreflang="pt-BR"><strong>Ver o site completo em português →</strong></a></p>
                 </div>
             </div>
         </section>

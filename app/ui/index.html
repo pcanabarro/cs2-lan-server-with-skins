@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CS2 LAN Host</title>
     <link rel="stylesheet" href="style.css">
+    <script src="live/i18n.js"></script>
 </head>
 <body>
 <div class="app">
@@ -454,6 +455,14 @@
                         </div>
                         <button class="btn btn-secondary" id="btnClearGslt">Remove token</button>
                         <h2 class="mt">App</h2>
+                        <div class="form-group">
+                            <label for="languageSelect">Language</label>
+                            <select id="languageSelect">
+                                <option value="en">English</option>
+                                <option value="pt-BR">Português (Brasil)</option>
+                            </select>
+                            <p class="hint">Also the default of the public page (each visitor can switch it in its footer).</p>
+                        </div>
                         <div class="button-stack">
                             <button class="btn btn-secondary" id="btnWizard">Run the setup wizard again</button>
                             <button class="btn btn-secondary" id="btnUpdates" hidden>Check for app updates</button>
@@ -473,6 +482,12 @@
             <div class="wizard-steps" id="wizardSteps"></div>
 
             <section class="wizard-page" data-step="0">
+                <div class="wizard-lang">
+                    <select id="wzLanguage" aria-label="Language">
+                        <option value="en">English</option>
+                        <option value="pt-BR">Português (Brasil)</option>
+                    </select>
+                </div>
                 <h2>Welcome to CS2 LAN Host</h2>
                 <p>This app runs a Counter-Strike 2 server on <strong>this PC</strong> for you and your friends: LAN or internet, with skins (optional),
                     and it updates and repairs itself.</p>

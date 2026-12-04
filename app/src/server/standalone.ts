@@ -23,7 +23,7 @@ if (await importLegacyEnv(settings, path.join(repoRoot, '.env'))) console.log('I
 const publicIp = createPublicIpProvider();
 const currentSettings = await settings.load();
 const live = createLiveApp({ token: currentSettings.liveToken, liveUiDir: path.join(appRoot, 'ui', 'live'), publicIp,
-  publicPolicy: () => ({ eventMode: currentSettings.eventMode, spectatorDelaySeconds: currentSettings.spectatorDelaySeconds, showHealthMoney: currentSettings.publicShowHealthMoney }) });
+  publicPolicy: () => ({ eventMode: currentSettings.eventMode, spectatorDelaySeconds: currentSettings.spectatorDelaySeconds, showHealthMoney: currentSettings.publicShowHealthMoney, language: currentSettings.language }) });
 live.match.reset(null, currentSettings.mode);
 const serverInfo = createServerInfoProvider(settings, live.match);
 live.setServerInfo(serverInfo);

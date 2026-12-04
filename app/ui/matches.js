@@ -13,11 +13,11 @@ function mapName(map) {
 }
 
 function fmtDate(ms) {
-    return new Date(ms).toLocaleString(undefined, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return new Date(ms).toLocaleString(I18N.locale(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 function fmtTime(ms) {
-    return new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    return new Date(ms).toLocaleTimeString(I18N.locale(), { hour: '2-digit', minute: '2-digit' });
 }
 
 function fmtSize(bytes) {

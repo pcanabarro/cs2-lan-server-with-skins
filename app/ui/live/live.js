@@ -7,6 +7,9 @@ const REASON_ICONS = { 'bomb exploded': '✹', 'bomb defused': '✂', eliminatio
 let lastVersion = -1;
 let lastSnapshot = null;
 
+let shownKills = new Set();
+const killKey = (k) => `${k.at}|${k.attacker}|${k.victim}|${k.weapon}`;
+
 function render(s) {
     const key = `${s.version}:${s.spectatorDelaySeconds ?? 0}:${s.showHealthMoney}:${JSON.stringify(s.teamNames ?? null)}:${JSON.stringify(s.knife ?? null)}`;
     if (key === lastVersion) return;
@@ -38,8 +41,11 @@ function render(s) {
     renderTeam($('ctBody'), s.players.filter((p) => p.team === 'CT'), s.phase === 'live');
     renderTeam($('tBody'), s.players.filter((p) => p.team === 'T'), s.phase === 'live');
 
+    // Only kills not shown before slide in (the whole list is rebuilt on every update).
+    const seen = shownKills;
+    shownKills = new Set(s.killFeed.map(killKey));
     $('feed').replaceChildren(...(s.killFeed.length ? s.killFeed.map((k) => {
-        const li = el('li');
+        const li = el('li', undefined, seen.has(killKey(k)) || !seen.size ? '' : 'new');
         li.append(el('span', k.attacker, 'who ' + teamClass(k.attackerTeam)), el('span', weaponName(k.weapon), 'weapon'));
         if (k.headshot) li.append(el('span', 'HS', 'tag hs'));
         if (k.flags.includes('penetrated')) li.append(el('span', 'WALL', 'tag'));

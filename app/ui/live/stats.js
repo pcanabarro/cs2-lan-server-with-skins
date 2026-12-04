@@ -45,7 +45,7 @@ function renderStats() {
     $('statsEmpty').hidden = true;
     $('statsBody').hidden = false;
     const t = stats.totals;
-    $('statsSub').textContent = `${t.matches} match${t.matches === 1 ? '' : 'es'} on this server. Updated ${new Date(stats.generatedAt).toLocaleTimeString()}.`;
+    $('statsSub').textContent = `${t.matches} match${t.matches === 1 ? '' : 'es'} on this server. Updated ${new Date(stats.generatedAt).toLocaleTimeString(I18N.locale())}.`;
 
     const tiles = [
         ['Matches', t.matches], ['Rounds', t.rounds], ['Kills', t.kills], ['Headshots', t.headshotPercent === null ? '-' : `${t.headshotPercent}%`],

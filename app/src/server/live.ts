@@ -23,7 +23,7 @@ export const DEFAULT_LIVE_PORT = 80;
 export const FALLBACK_LIVE_PORT = 3001;
 
 export interface LiveServerOptions {
-  publicPolicy?: () => { eventMode: boolean; spectatorDelaySeconds: number; showHealthMoney?: boolean };
+  publicPolicy?: () => { eventMode: boolean; spectatorDelaySeconds: number; showHealthMoney?: boolean; language?: string };
   /** Secret path segment for the log endpoint, so nobody on the LAN can inject fake kills. */
   token: string;
   /** Folder with the scoreboard page only (ui/live), never the control panel. */
@@ -84,6 +84,18 @@ export function createLiveApp(opts: LiveServerOptions) {
     return { ...snap, players, showHealthMoney, teamNames: teamNamesFor(snap), knife: knifeView, spectatorDelaySeconds: delay() };
   };
   const clients = new Set<Response>();
+  /**
+   * The SSE frame for the current public snapshot, built once and shared by every viewer (it used to be built and
+   * serialized per viewer, on every change and every second). Rebuilt at most every 100 ms.
+   */
+  let frameCache: { at: number; key: string; data: string } | null = null;
+  const streamFrame = () => {
+    if (frameCache && Date.now() - frameCache.at < 100) return frameCache;
+    const snapshot = publicSnapshot();
+    const key = `${snapshot.version}:${snapshot.spectatorDelaySeconds}:${snapshot.showHealthMoney}:${JSON.stringify(snapshot.teamNames)}:${JSON.stringify(snapshot.knife)}`;
+    frameCache = frameCache && frameCache.key === key ? { ...frameCache, at: Date.now() } : { at: Date.now(), key, data: `data: ${JSON.stringify(snapshot)}\n\n` };
+    return frameCache;
+  };
 
   app.post('/log/:token', (req, res, next) => {
     if (req.params.token !== opts.token || !isLoopback(req.socket.remoteAddress)) {
@@ -108,11 +120,10 @@ export function createLiveApp(opts: LiveServerOptions) {
     let lastVersion = '';
     const send = () => {
       if (res.writableLength > 256 * 1024) return res.end();
-      const snapshot = publicSnapshot();
-      const key = `${snapshot.version}:${snapshot.spectatorDelaySeconds}:${snapshot.showHealthMoney}:${JSON.stringify(snapshot.teamNames)}:${JSON.stringify(snapshot.knife)}`;
-      if (key === lastVersion) return;
-      lastVersion = key;
-      res.write(`data: ${JSON.stringify(snapshot)}\n\n`);
+      const frame = streamFrame();
+      if (frame.key === lastVersion) return;
+      lastVersion = frame.key;
+      res.write(frame.data);
     };
     send();
     let timer: NodeJS.Timeout | null = null;
@@ -198,6 +209,9 @@ export function createLiveApp(opts: LiveServerOptions) {
     }) } : null;
     return { eventMode: policy().eventMode, veto: state ? fullView(state) : null };
   };
+
+  /** The host's interface language: the friends' page default (each browser can still pick its own). */
+  app.get('/api/lang', (_req, res) => res.set('Cache-Control', 'no-store').json({ language: policy().language === 'pt-BR' ? 'pt-BR' : 'en' }));
 
   app.get('/api/veto', (_req, res) => res.set('Cache-Control', 'no-store').json(publicVetoView()));
 

@@ -35,6 +35,19 @@ let window: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
 let trayHintShown = false;
+/** Interface language (settings.language): the tray, notifications and dialogs follow it. */
+let uiLanguage: 'en' | 'pt-BR' = 'en';
+const PT_BR: Record<string, string> = {
+  'CS2 LAN Host is still running': 'O CS2 LAN Host continua rodando',
+  'It lives in the tray (next to the clock). Right-click it to quit.': 'Ele fica na bandeja (perto do relógio). Clique com o botão direito para sair.',
+  'Open panel': 'Abrir painel', 'Open friends page (join + scoreboard)': 'Abrir página pública (entrar + placar)',
+  'Start server (last settings)': 'Ligar servidor (últimas configurações)', 'Stop server': 'Desligar servidor',
+  'Check for updates': 'Procurar atualizações', 'Quit (the CS2 server keeps running)': 'Sair (o servidor CS2 continua rodando)', 'Done': 'Pronto',
+  'Choose where to install the CS2 server (~80 GB)': 'Escolha onde instalar o servidor CS2 (~80 GB)', 'Update ready': 'Atualização pronta',
+  'Restarting the app does not stop a running CS2 server.': 'Reiniciar o app não desliga um servidor CS2 ligado.', 'Restart now': 'Reiniciar agora', 'Later': 'Depois',
+  'Updates only work in the installed app.': 'Atualizações só funcionam no app instalado.',
+};
+const tr = (text: string) => (uiLanguage === 'pt-BR' ? PT_BR[text] ?? text : text);
 
 app.setAppUserModelId('com.pcanabarro.cs2lanhost');
 
@@ -53,7 +66,7 @@ if (!app.requestSingleInstanceLock()) {
     const publicIp = createPublicIpProvider();
     const currentSettings = await settings.load();
     const live = createLiveApp({ token: currentSettings.liveToken, liveUiDir: path.join(uiDir, 'live'), publicIp,
-      publicPolicy: () => ({ eventMode: currentSettings.eventMode, spectatorDelaySeconds: currentSettings.spectatorDelaySeconds, showHealthMoney: currentSettings.publicShowHealthMoney }) });
+      publicPolicy: () => ({ eventMode: currentSettings.eventMode, spectatorDelaySeconds: currentSettings.spectatorDelaySeconds, showHealthMoney: currentSettings.publicShowHealthMoney, language: currentSettings.language }) });
     live.match.reset(null, currentSettings.mode);
     const serverInfo = createServerInfoProvider(settings, live.match);
     live.setServerInfo(serverInfo);
@@ -81,7 +94,15 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     registerIpc();
+    uiLanguage = currentSettings.language;
     createTray();
+    // The settings object is updated in place on save: follow a language change (tray menu).
+    setInterval(() => {
+      if (currentSettings.language !== uiLanguage) {
+        uiLanguage = currentSettings.language;
+        buildTrayMenu();
+      }
+    }, 2000).unref();
     createWindow();
     setupAutoUpdate();
   }).catch((err: Error) => {
@@ -140,7 +161,7 @@ function createWindow() {
     window?.hide();
     if (!trayHintShown && Notification.isSupported()) {
       trayHintShown = true;
-      new Notification({ title: 'CS2 LAN Host is still running', body: 'It lives in the tray (next to the clock). Right-click it to quit.', icon: iconPath }).show();
+      new Notification({ title: tr('CS2 LAN Host is still running'), body: tr('It lives in the tray (next to the clock). Right-click it to quit.'), icon: iconPath }).show();
     }
   });
   void window.loadURL(PANEL_URL);
@@ -172,30 +193,36 @@ function notify(body: string) {
 function createTray() {
   tray = new Tray(iconPath);
   tray.setToolTip('CS2 LAN Host');
+  buildTrayMenu();
+  tray.on('click', showWindow);
+}
+
+/** Built again when the language changes. */
+function buildTrayMenu() {
+  if (!tray) return;
   const menu = Menu.buildFromTemplate([
-    { label: 'Open panel', click: showWindow },
-    { label: 'Open friends page (join + scoreboard)', enabled: liveEnabled, click: () => void shell.openExternal(`http://127.0.0.1:${livePort}/`) },
+    { label: tr('Open panel'), click: showWindow },
+    { label: tr('Open friends page (join + scoreboard)'), enabled: liveEnabled, click: () => void shell.openExternal(`http://127.0.0.1:${livePort}/`) },
     { type: 'separator' },
     {
-      label: 'Start server (last settings)',
+      label: tr('Start server (last settings)'),
       click: async () => {
         const r = await api('POST', '/api/start', {}).catch((e: Error): ApiResult => ({ success: false, message: e.message }));
-        notify(r.message ?? r.error ?? 'Done');
+        notify(r.message ?? r.error ?? tr('Done'));
       },
     },
     {
-      label: 'Stop server',
+      label: tr('Stop server'),
       click: async () => {
         const r = await api('POST', '/api/stop').catch((e: Error): ApiResult => ({ success: false, message: e.message }));
-        notify(r.message ?? r.error ?? 'Done');
+        notify(r.message ?? r.error ?? tr('Done'));
       },
     },
     { type: 'separator' },
-    { label: 'Check for updates', enabled: app.isPackaged, click: () => void checkForUpdates(true) },
-    { label: 'Quit (the CS2 server keeps running)', click: () => app.quit() },
+    { label: tr('Check for updates'), enabled: app.isPackaged, click: () => void checkForUpdates(true) },
+    { label: tr('Quit (the CS2 server keeps running)'), click: () => app.quit() },
   ]);
   tray.setContextMenu(menu);
-  tray.on('click', showWindow);
 }
 
 function registerIpc() {
@@ -205,7 +232,7 @@ function registerIpc() {
   ipcMain.handle('pick-folder', async (event) => {
     authorize(event);
     const result = await dialog.showOpenDialog(window!, {
-      title: 'Choose where to install the CS2 server (~80 GB)',
+      title: tr('Choose where to install the CS2 server (~80 GB)'),
       properties: ['openDirectory', 'createDirectory'],
     });
     return result.canceled ? null : result.filePaths[0] ?? null;
@@ -224,10 +251,10 @@ function setupAutoUpdate() {
   autoUpdater.on('update-downloaded', async (info) => {
     const { response } = await dialog.showMessageBox({
       type: 'info',
-      title: 'Update ready',
-      message: `CS2 LAN Host ${info.version} is ready to install.`,
-      detail: 'Restarting the app does not stop a running CS2 server.',
-      buttons: ['Restart now', 'Later'],
+      title: tr('Update ready'),
+      message: uiLanguage === 'pt-BR' ? `O CS2 LAN Host ${info.version} está pronto para instalar.` : `CS2 LAN Host ${info.version} is ready to install.`,
+      detail: tr('Restarting the app does not stop a running CS2 server.'),
+      buttons: [tr('Restart now'), tr('Later')],
       defaultId: 0,
       cancelId: 1,
     });
@@ -241,15 +268,18 @@ function setupAutoUpdate() {
 }
 
 async function checkForUpdates(userAsked: boolean): Promise<string> {
-  if (!app.isPackaged) return 'Updates only work in the installed app.';
+  if (!app.isPackaged) return tr('Updates only work in the installed app.');
   try {
     const result = await autoUpdater.checkForUpdates();
     const latest = result?.updateInfo.version;
-    const message = latest && latest !== app.getVersion() ? `Downloading version ${latest}...` : `You have the latest version (${app.getVersion()}).`;
+    const pt = uiLanguage === 'pt-BR';
+    const message = latest && latest !== app.getVersion()
+      ? (pt ? `Baixando a versão ${latest}...` : `Downloading version ${latest}...`)
+      : (pt ? `Você já tem a versão mais recente (${app.getVersion()}).` : `You have the latest version (${app.getVersion()}).`);
     if (userAsked) notify(message);
     return message;
   } catch (err) {
-    const message = `Could not check for updates: ${(err as Error).message}`;
+    const message = `${uiLanguage === 'pt-BR' ? 'Não foi possível procurar atualizações' : 'Could not check for updates'}: ${(err as Error).message}`;
     if (userAsked) notify(message);
     return message;
   }

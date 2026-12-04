@@ -41,8 +41,15 @@ const roundGap = (n, total, max = 24, ot = 6) => {
     return n < total && (n === half || (n >= half * 2 && (n - half * 2) % otHalf === 0));
 };
 
-const fmtDate = (ms) => new Date(ms).toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
-const fmtDateTime = (ms) => new Date(ms).toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+const fmtDate = (ms) => new Date(ms).toLocaleDateString(I18N.locale(), { day: '2-digit', month: 'short' });
+const fmtDateTime = (ms) => new Date(ms).toLocaleString(I18N.locale(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+// Language: the host's default unless this browser picked one in the footer (EN / PT).
+fetch('/api/lang', { cache: 'no-store' }).then((r) => r.json()).then((d) => I18N.setHostDefault(d.language)).catch(() => undefined);
+document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('.lang-switch button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.lang === I18N.lang());
+    b.addEventListener('click', () => I18N.setLang(b.dataset.lang));
+}));
 
 // http://<pc>.local is not a "secure context", so navigator.clipboard may be missing: fall back to execCommand.
 function copyText(text) {

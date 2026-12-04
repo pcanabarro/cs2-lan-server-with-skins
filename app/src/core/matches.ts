@@ -373,12 +373,26 @@ export async function saveLogMatch(
 /** Legacy migration only: round 0 normally precedes Match_Start by a few seconds. Ambiguity is kept. */
 export function linkMatchStats(records: MatchRecord[]): MatchRecord[] {
   const backups = records.filter((m) => m.rounds.length > 0);
-  const logs = records.filter((m) => m.source === 'log' && m.rounds.length === 0);
-  const candidates = (backup: MatchRecord) => logs.filter((log) => log.map === backup.map && Math.abs(log.startedAt - backup.startedAt) <= 15_000 && log.startedAt <= backup.lastAt + 15_000);
+  // Log records per map, so each backup only looks at its own map (this ran once per match per backup before).
+  const logsByMap = new Map<string, MatchRecord[]>();
+  for (const m of records) {
+    if (m.source !== 'log' || m.rounds.length) continue;
+    const list = logsByMap.get(m.map) ?? [];
+    list.push(m);
+    logsByMap.set(m.map, list);
+  }
+  const candidates = new Map<MatchRecord, MatchRecord[]>();
+  const claims = new Map<string, number>(); // log id -> how many backups could be it
+  for (const b of backups) {
+    const list = (logsByMap.get(b.map) ?? []).filter((log) => Math.abs(log.startedAt - b.startedAt) <= 15_000 && log.startedAt <= b.lastAt + 15_000);
+    candidates.set(b, list);
+    for (const log of list) claims.set(log.id, (claims.get(log.id) ?? 0) + 1);
+  }
+  // Linked only when it is unambiguous both ways: one log for the backup, one backup for the log.
   return records.map((m) => {
     if (!m.rounds.length || m.statsId) return m;
-    const choices = candidates(m);
-    if (choices.length !== 1 || backups.filter((b) => candidates(b).some((l) => l.id === choices[0].id)).length !== 1) return m;
+    const choices = candidates.get(m) ?? [];
+    if (choices.length !== 1 || claims.get(choices[0].id) !== 1) return m;
     return { ...m, statsId: choices[0].id };
   });
 }

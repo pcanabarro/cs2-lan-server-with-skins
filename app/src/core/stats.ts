@@ -283,8 +283,16 @@ export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now 
   let detailedKills = 0;
   let ms = 0;
 
+  // Valid stats files by map + id (first one wins), validated once: a lookup per match instead of a scan.
+  const fileIndex = new Map<string, MatchStatsFile>();
+  for (const f of files) {
+    if (!validStatsFile(f) || f.complete === false) continue;
+    const key = `${f.map}|${f.id}`;
+    if (!fileIndex.has(key)) fileIndex.set(key, f);
+  }
+
   for (const m of matches) {
-    const file = files.find((f) => validStatsFile(f) && f.complete !== false && f.map === m.map && f.id === (m.statsId ?? m.id));
+    const file = fileIndex.get(`${m.map}|${m.statsId ?? m.id}`);
     const map = mapAcc.get(m.map) ?? { map: m.map, matches: 0, rounds: 0, ctRounds: 0, tRounds: 0, avgRounds: 0, reasons: {} };
     mapAcc.set(m.map, map);
     map.matches++;

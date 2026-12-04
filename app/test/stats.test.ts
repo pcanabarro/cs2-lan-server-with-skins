@@ -6,7 +6,9 @@ import { hltvRating, MatchState } from '../src/core/live/match.js';
 import type { MatchRecord } from '../src/core/matches.js';
 import { serverPaths, type ServerPaths } from '../src/core/paths.js';
 import { buildStats, deleteStatsFor, readStatsFiles, saveMatchStats, type MatchStatsFile } from '../src/core/stats.js';
-import { applyVetoAction, createVeto, currentStep, parseSetup, planSteps, remainingMaps, type VetoSetup } from '../src/core/veto.js';
+import {
+  applyVetoAction, createVeto, currentStep, parseSetup, planSteps, recordMapResult, remainingMaps, seriesProgress, setMapResult, sideAtRound, type VetoSetup,
+} from '../src/core/veto.js';
 
 const ts = (msg: string) => `11/30/2026 - 20:15:01.123 - ${msg}`;
 const lines = (...msgs: string[]) => msgs.map(ts).join('\n');
@@ -113,6 +115,19 @@ describe('stats report', () => {
     expect(JSON.stringify(r)).not.toContain('U:1:');
   });
 
+  it('keeps the stats when the other record of the same match stays', async () => {
+    const m = new MatchState(() => t0);
+    m.reset('de_mirage');
+    m.ingest(lines('World triggered "Match_Start" on "de_mirage"', 'World triggered "Round_Start"', kill(CT1, T1), 'Team "CT" triggered "SFUI_Notice_CTs_Win" (CT "1") (T "0")'));
+    await saveMatchStats(paths, m.statsSnapshot(), t0 + 60000);
+    // Same match, two records: the log one is deleted, the backup one (10 s later) stays.
+    const backupTwin = { ...logRecord, id: '20261202-200010_de_mirage', statsId: logRecord.id, startedAt: t0 + 10000 };
+    await deleteStatsFor(paths, logRecord, [logRecord, backupTwin]);
+    expect(await readStatsFiles(paths)).toHaveLength(1);
+    await deleteStatsFor(paths, backupTwin, [backupTwin]);
+    expect(await readStatsFiles(paths)).toHaveLength(0);
+  });
+
   it('saves, reads and deletes stats files', async () => {
     const m = new MatchState(() => t0);
     m.reset('de_mirage');
@@ -169,6 +184,53 @@ describe('map veto', () => {
   it('with exactly the maps of the series, only orders them', () => {
     const v = createVeto(setup('bo1', ['de_mirage']));
     expect(currentStep(v)).toMatchObject({ team: 1, action: 'side', map: 'de_mirage' });
+  });
+
+  it('knows each side per round (MR12, overtime in MR3 halves)', () => {
+    expect([1, 12, 13, 24, 25, 27, 28, 30, 31].map((r) => sideAtRound(0, 0, r))).toEqual(['CT', 'CT', 'T', 'T', 'CT', 'CT', 'T', 'T', 'CT']);
+    expect(sideAtRound(0, 1, 5)).toBe('T');
+  });
+
+  it('follows a custom match length (mp_maxrounds 4, OT of 6)', () => {
+    const mr2 = { maxRounds: 4, otMaxRounds: 6 };
+    expect([1, 2, 3, 4, 5, 7, 8, 10, 11].map((r) => sideAtRound(0, 0, r, mr2))).toEqual(['CT', 'CT', 'T', 'T', 'CT', 'CT', 'T', 'T', 'CT']);
+    const v = createVeto(setup('bo1', ['de_mirage']));
+    applyVetoAction(v, 1, { action: 'side', side: 'CT' }); // Bravo starts CT
+    // 3:1 after 4 rounds of MR2: the half was after round 2, so Alpha is CT at the end and won.
+    expect(recordMapResult(v, 'de_mirage', { ct: 3, t: 1 }, 1, mr2)).toBe(true);
+    expect(v.series[0].result).toMatchObject({ winner: 0, score: [3, 1] });
+  });
+
+  it('records map results, follows the series and ends it', () => {
+    const v = createVeto({ ...setup('bo3', ['de_dust2', 'de_nuke', 'de_mirage']) });
+    // No bans: picks set the order; sides: Bravo starts CT on Dust2, Alpha on Nuke, knife on the decider.
+    applyVetoAction(v, 0, { action: 'pick', map: 'de_dust2' });
+    applyVetoAction(v, 1, { action: 'side', side: 'CT' });
+    applyVetoAction(v, 1, { action: 'pick', map: 'de_nuke' });
+    applyVetoAction(v, 0, { action: 'side', side: 'CT' });
+    applyVetoAction(v, 0, { action: 'side', side: 'knife' });
+    expect(v.status).toBe('done');
+    expect(seriesProgress(v)).toEqual({ wins: [0, 0], needed: 2, winner: null, next: 0 });
+
+    // Dust2 ends 13:7 after 20 rounds; Alpha started T, so after the half it is CT: Alpha won 13-7.
+    expect(recordMapResult(v, 'de_dust2', { ct: 13, t: 7 }, 1)).toBe(true);
+    expect(v.series[0].result).toEqual({ winner: 0, score: [13, 7], source: 'auto', at: 1 });
+    expect(recordMapResult(v, 'de_dust2', { ct: 1, t: 13 }, 2)).toBe(false); // already played
+    expect(seriesProgress(v).next).toBe(1);
+
+    // The host fixes Nuke by hand: Bravo won.
+    expect(setMapResult(v, 1, 1)).toBeNull();
+    expect(seriesProgress(v)).toMatchObject({ wins: [1, 1], next: 2 });
+
+    // Knife decider: the app cannot tell who is who, the host confirms.
+    recordMapResult(v, 'de_mirage', { ct: 10, t: 13 }, 3);
+    expect(v.series[2].result).toMatchObject({ winner: null, score: [10, 13] });
+    setMapResult(v, 2, 0);
+    expect(v.series[2].result).toMatchObject({ winner: 0, score: [13, 10], source: 'manual' });
+    expect(seriesProgress(v)).toEqual({ wins: [2, 1], needed: 2, winner: 0, next: null });
+    expect(recordMapResult(v, 'de_inferno', { ct: 13, t: 2 })).toBe(false); // not in the series
+    setMapResult(v, 2, undefined);
+    expect(v.series[2].result).toBeUndefined();
   });
 
   it('draws maps, order and sides in random mode', () => {

@@ -3,10 +3,19 @@ import type { Server } from 'node:http';
 import express, { type Express, type Request, type Response } from 'express';
 import { MatchState } from '../core/live/match.js';
 import { isPrivateIpv4 } from '../core/publicIp.js';
-import { randomBytes } from 'node:crypto';
 import {
-  applyVetoAction, createVeto, currentStep, parseSetup, remainingMaps, type TeamIndex, type VetoAction, type VetoState,
+  applyVetoAction, createVeto, currentStep, parseSetup, recordMapResult, remainingMaps, seriesProgress, setKnifeSide, setMapResult, sideAtRound,
+  type Side, type TeamIndex, type VetoAction, type VetoState,
 } from '../core/veto.js';
+import { PublicMatchView } from '../core/live/publicView.js';
+import { isTrustedHostRequest } from './security.js';
+import { validSavedVeto } from './vetoStorage.js';
+
+/** What is kept on disk so a veto (and its series results) survives an app restart. Older files carry
+ *  captain tokens too (vetoes used to run on the friends' page): ignored. */
+export interface SavedVeto {
+  state: VetoState;
+}
 import type { PublicServerInfo } from './serverInfo.js';
 
 /** Port 80 so friends just type http://<pc>.local; FALLBACK_LIVE_PORT when 80 is taken (IIS, Skype, ...). */
@@ -14,6 +23,7 @@ export const DEFAULT_LIVE_PORT = 80;
 export const FALLBACK_LIVE_PORT = 3001;
 
 export interface LiveServerOptions {
+  publicPolicy?: () => { eventMode: boolean; spectatorDelaySeconds: number; showHealthMoney?: boolean };
   /** Secret path segment for the log endpoint, so nobody on the LAN can inject fake kills. */
   token: string;
   /** Folder with the scoreboard page only (ui/live), never the control panel. */
@@ -28,9 +38,11 @@ export interface LiveServerOptions {
 /** What the control panel lends the public page (it owns the paths and the RCON password). */
 export interface PublicHooks {
   /** Stats report for the Stats tab (names only, no SteamIDs). */
-  stats?: () => Promise<unknown>;
-  /** Host only: change the server to a map of the veto, with the team names on their starting sides. */
-  loadMap?: (map: string, teamNames: { ct: string; t: string } | null) => Promise<string>;
+  stats?: (before?: number) => Promise<unknown>;
+  /** Persist the veto (null = none). */
+  saveVeto?: (veto: SavedVeto | null) => Promise<void>;
+  /** The veto saved before the app restarted. */
+  loadVeto?: () => Promise<SavedVeto | null>;
 }
 
 const isLoopback = (addr: string | undefined) => addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
@@ -59,24 +71,49 @@ export function createLiveApp(opts: LiveServerOptions) {
   const match = opts.match ?? new MatchState();
   const app = express();
   app.disable('x-powered-by');
+  const policy = () => opts.publicPolicy?.() ?? { eventMode: false, spectatorDelaySeconds: 30 };
+  const delay = () => policy().eventMode ? Math.max(15, Math.min(300, policy().spectatorDelaySeconds || 30)) : 0;
+  const view = new PublicMatchView();
+  view.capture(match.snapshot());
+  match.onChange(() => view.capture(match.snapshot()));
+  /** Health and money are hidden unless the host turns them on (the page is often on a TV in the room). */
+  const publicSnapshot = () => {
+    const snap = view.read(match.snapshot(), delay());
+    const showHealthMoney = policy().showHealthMoney === true;
+    const players = showHealthMoney ? snap.players : snap.players.map((p) => ({ ...p, health: null, money: null }));
+    return { ...snap, players, showHealthMoney, teamNames: teamNamesFor(snap), knife: knifeView, spectatorDelaySeconds: delay() };
+  };
+  const clients = new Set<Response>();
 
-  app.post('/log/:token', express.text({ type: () => true, limit: '2mb' }), (req: Request, res: Response) => {
+  app.post('/log/:token', (req, res, next) => {
     if (req.params.token !== opts.token || !isLoopback(req.socket.remoteAddress)) {
       res.status(403).end();
       return;
     }
+    next();
+  }, express.text({ type: () => true, limit: '2mb' }), (req: Request, res: Response) => {
     match.ingest(typeof req.body === 'string' ? req.body : '');
     res.status(200).end();
   });
 
   app.get('/api/live', (_req, res) => {
-    res.set('Cache-Control', 'no-store').json(match.snapshot());
+    res.set('Cache-Control', 'no-store').json(publicSnapshot());
   });
 
   // Server-Sent Events: pushes a snapshot on every change (throttled).
   app.get('/api/live/stream', (req, res) => {
+    if (clients.size >= 64) return res.status(503).end();
+    clients.add(res);
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
-    const send = () => res.write(`data: ${JSON.stringify(match.snapshot())}\n\n`);
+    let lastVersion = '';
+    const send = () => {
+      if (res.writableLength > 256 * 1024) return res.end();
+      const snapshot = publicSnapshot();
+      const key = `${snapshot.version}:${snapshot.spectatorDelaySeconds}:${snapshot.showHealthMoney}:${JSON.stringify(snapshot.teamNames)}:${JSON.stringify(snapshot.knife)}`;
+      if (key === lastVersion) return;
+      lastVersion = key;
+      res.write(`data: ${JSON.stringify(snapshot)}\n\n`);
+    };
     send();
     let timer: NodeJS.Timeout | null = null;
     const off = match.onChange(() => {
@@ -86,11 +123,19 @@ export function createLiveApp(opts: LiveServerOptions) {
       }, 250);
     });
     const ping = setInterval(() => res.write(': ping\n\n'), 20_000);
-    req.on('close', () => {
+    const matured = setInterval(send, 1000);
+    let closed = false;
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      clients.delete(res);
       off();
       clearInterval(ping);
+      clearInterval(matured);
       if (timer) clearTimeout(timer);
-    });
+    };
+    req.on('close', cleanup);
+    res.on('close', cleanup);
   });
 
   /**
@@ -121,11 +166,12 @@ export function createLiveApp(opts: LiveServerOptions) {
 
   // ---------- stats ----------
   const hooks: PublicHooks = {};
-  let statsCache: { at: number; value: Promise<unknown> } | null = null;
+  let statsCache: { at: number; delay: number; value: Promise<unknown> } | null = null;
   app.get('/api/stats', async (_req, res) => {
     res.set('Cache-Control', 'no-store');
     if (!hooks.stats) return res.json({ available: false });
-    if (!statsCache || Date.now() - statsCache.at > 15_000) statsCache = { at: Date.now(), value: hooks.stats() };
+    const seconds = delay();
+    if (!statsCache || statsCache.delay !== seconds || Date.now() - statsCache.at > 15_000) statsCache = { at: Date.now(), delay: seconds, value: hooks.stats(seconds ? Date.now() - seconds * 1000 : undefined) };
     try {
       res.json({ available: true, ...((await statsCache.value) as object) });
     } catch (err) {
@@ -134,87 +180,53 @@ export function createLiveApp(opts: LiveServerOptions) {
     }
   });
 
-  // ---------- map veto (shared by every visitor; captains claim a team on their phone) ----------
-  let veto: { state: VetoState; admin: string; captains: [string | null, string | null] } | null = null;
-  /** A browser can hold the creator token and a captain token: "X-Veto-Token: a,b". */
-  const tokensOf = (req: Request) => String(req.get('x-veto-token') ?? '').split(',').map((t) => t.trim()).filter(Boolean).slice(0, 4);
-  const isHost = (req: Request) => isFromThisPc(req.socket.remoteAddress, req.socket.localAddress);
-  const roleOf = (req: Request) => {
-    const tokens = tokensOf(req);
-    const admin = isHost(req) || (veto !== null && tokens.includes(veto.admin));
-    const team = veto ? veto.captains.findIndex((c) => c !== null && tokens.includes(c)) : -1;
-    return { admin, team: team === 0 || team === 1 ? (team as TeamIndex) : null, host: isHost(req) };
+  // ---------- map veto: run by the host in the app; the friends' page only watches ----------
+  let veto: SavedVeto | null = null;
+  let generation = 0;
+  let saving: Promise<unknown> = Promise.resolve();
+  const persist = () => {
+    generation++;
+    const saved = veto ? { state: structuredClone(veto.state) } : null;
+    saving = saving.then(() => hooks.saveVeto?.(saved)).catch((err: Error) => console.error(`Veto save: ${err.message}`));
   };
-  const vetoView = (req: Request) => ({
-    veto: veto ? { ...veto.state, remaining: remainingMaps(veto.state), current: currentStep(veto.state) } : null,
-    captains: veto ? veto.captains.map((c) => c !== null) : [false, false],
-    you: roleOf(req),
-  });
-  const json = express.json({ limit: '16kb' });
+  const fullView = (state: VetoState) => ({ ...state, remaining: remainingMaps(state), current: currentStep(state), progress: seriesProgress(state) });
+  /** Public view: in event mode a fresh result shows only after the spectator delay. */
+  const publicVetoView = () => {
+    const state = veto ? { ...veto.state, series: veto.state.series.map((m) => {
+      if (m.result && m.result.at > Date.now() - delay() * 1000) { const { result: _result, ...rest } = m; return rest; }
+      return m;
+    }) } : null;
+    return { eventMode: policy().eventMode, veto: state ? fullView(state) : null };
+  };
 
-  app.get('/api/veto', (req, res) => res.set('Cache-Control', 'no-store').json(vetoView(req)));
+  app.get('/api/veto', (_req, res) => res.set('Cache-Control', 'no-store').json(publicVetoView()));
 
-  /** Starts a new veto. Replacing one that is still running takes its creator or the host PC. */
-  app.post('/api/veto', json, (req, res) => {
-    if (veto && veto.state.status === 'running' && !roleOf(req).admin) {
-      return res.status(409).json({ error: 'A veto is in progress. Only who started it (or the host PC) can start another.' });
-    }
-    const setup = parseSetup(req.body);
-    if (typeof setup === 'string') return res.status(400).json({ error: setup });
-    const admin = randomBytes(16).toString('hex');
-    veto = { state: createVeto(setup), admin, captains: [null, null] };
-    res.json({ ...vetoView(req), token: admin, you: { admin: true, team: null, host: isHost(req) } });
-  });
-
-  /** Claims a team: this browser becomes its captain. */
-  app.post('/api/veto/claim', json, (req, res) => {
-    const team = req.body?.team;
-    if (!veto || veto.state.status === 'done') return res.status(409).json({ error: 'No veto in progress.' });
-    if (team !== 0 && team !== 1) return res.status(400).json({ error: 'Invalid team.' });
-    if (veto.captains[team] && !roleOf(req).admin) return res.status(409).json({ error: `${veto.state.teams[team]} already has a captain.` });
-    const token = randomBytes(16).toString('hex');
-    veto.captains[team] = token;
-    veto.state.version++;
-    res.json({ ...vetoView(req), token, you: { ...roleOf(req), team } });
-  });
-
-  app.post('/api/veto/action', json, (req, res) => {
-    if (!veto) return res.status(409).json({ error: 'No veto in progress.' });
-    const step = currentStep(veto.state);
-    const role = roleOf(req);
-    if (!step) return res.status(409).json({ error: 'The veto is over.' });
-    // The captain of the team on turn acts; whoever started the veto and the host PC can act for either team.
-    if (role.team !== step.team && !role.admin) return res.status(403).json({ error: `Waiting for ${veto.state.teams[step.team]}'s captain.` });
-    const b = req.body ?? {};
-    const act: VetoAction = b.action === 'side' ? { action: 'side', side: b.side } : { action: b.action, map: String(b.map ?? '') };
-    const error = applyVetoAction(veto.state, step.team, act);
-    if (error) return res.status(400).json({ error });
-    res.json(vetoView(req));
-  });
-
-  app.delete('/api/veto', (req, res) => {
-    // A finished veto can be cleared by anyone (it only hides the series); a running one by its creator or the host PC.
-    if (veto && veto.state.status === 'running' && !roleOf(req).admin) {
-      return res.status(403).json({ error: 'Only who started the veto (or the host PC) can cancel it.' });
-    }
-    veto = null;
-    res.json(vetoView(req));
-  });
-
-  /** Host PC only: load a map of the finished series on the server. */
-  app.post('/api/veto/load', json, async (req, res) => {
-    if (!isHost(req)) return res.status(403).json({ error: 'Only the host PC can change the map.' });
-    const entry = veto?.state.series[Number(req.body?.index)];
-    if (!veto || !entry) return res.status(404).json({ error: 'Map not found in the series.' });
-    if (!hooks.loadMap) return res.status(503).json({ error: 'The control panel is not ready.' });
-    const names = entry.startsCt === null ? null
-      : { ct: veto.state.teams[entry.startsCt], t: veto.state.teams[(1 - entry.startsCt) as TeamIndex] };
-    try {
-      res.json({ message: await hooks.loadMap(entry.map, names) });
-    } catch (err) {
-      res.status(502).json({ error: (err as Error).message });
-    }
-  });
+  /** Host side (control panel only): create, act for either team, clear. */
+  const vetoHost = {
+    view: () => (veto ? fullView(veto.state) : null),
+    /** Starts a new veto (replaces any current one). Returns an error message or null. */
+    create: (body: unknown): string | null => {
+      const setup = parseSetup(body);
+      if (typeof setup === 'string') return setup;
+      veto = { state: createVeto(setup) };
+      persist();
+      return null;
+    },
+    act: (body: unknown): string | null => {
+      if (!veto) return 'No veto in progress.';
+      const step = currentStep(veto.state);
+      if (!step || veto.state.status === 'done') return 'The veto is over.';
+      const b = (body ?? {}) as Record<string, unknown>;
+      const act: VetoAction = b.action === 'side' ? { action: 'side', side: b.side as Side } : { action: b.action as 'ban' | 'pick', map: String(b.map ?? '') };
+      const error = applyVetoAction(veto.state, step.team, act);
+      if (!error) persist();
+      return error;
+    },
+    clear: () => {
+      veto = null;
+      persist();
+    },
+  };
 
   // One page for friends: join card + live scoreboard. /live kept for old links and QR codes.
   app.get('/', (_req, res) => res.sendFile('index.html', { root: opts.liveUiDir }));
@@ -228,7 +240,7 @@ export function createLiveApp(opts: LiveServerOptions) {
    */
   let panel: Express | null = null;
   const hostOnly = (req: Request, res: Response, next: () => void) => {
-    if (!panel || !isFromThisPc(req.socket.remoteAddress, req.socket.localAddress)) {
+    if (!panel || !isTrustedHostRequest(req)) {
       res.status(req.path === '/config' ? 403 : 404).type('text/plain')
         .send(req.path === '/config' ? 'Settings open only on the host PC.' : 'Not found');
       return;
@@ -248,12 +260,62 @@ export function createLiveApp(opts: LiveServerOptions) {
     panel = panelApp;
     panelUiDir = uiDir;
   };
-  /** Set by the control panel: stats report and host actions. */
+  /** Set by the control panel: stats report, host actions and veto storage. */
   const setHooks = (h: PublicHooks) => {
     Object.assign(hooks, h);
     statsCache = null;
+    if (h.loadVeto && !veto) {
+      const before = generation;
+      h.loadVeto().then((saved) => {
+        if (!saved || veto || generation !== before || !validSavedVeto(saved)) return;
+        veto = { state: saved.state };
+      }, () => undefined);
+    }
   };
-  return { app, match, setServerInfo, setPanel, setHooks };
+  /** Game over on `map`: record the result on the series (if a finished veto has that map pending). */
+  const recordResult = (map: string, score: { ct: number; t: number }): boolean => {
+    const { maxRounds, otMaxRounds } = match.snapshot();
+    if (!veto || !recordMapResult(veto.state, map, score, Date.now(), { maxRounds, otMaxRounds })) return false;
+    persist();
+    return true;
+  };
+  /** Host: set or clear (winner undefined) a series map's result. */
+  const setResult = (index: number, winner: TeamIndex | null | undefined): string | null => {
+    if (!veto) return 'No veto.';
+    const error = setMapResult(veto.state, index, winner);
+    if (!error) persist();
+    return error;
+  };
+  /**
+   * Which series team is on CT / T right now, for the scoreboards: the map being played is a map of the finished
+   * veto with a known starting side; sides swap at half time (and in overtime) per the server's round limits.
+   * Null when there is no series, the map is not in it, or a knife round decided the sides.
+   */
+  function teamNamesFor(snap: { map: string | null; phase: string; round: number; score: { ct: number; t: number }; maxRounds: number; otMaxRounds: number }): { ct: string; t: string } | null {
+    if (!veto || veto.state.status !== 'done' || !snap.map || snap.phase === 'idle') return null;
+    const s = veto.state;
+    const entry = s.series.find((m) => m.map === snap.map && !m.result) ?? (snap.phase === 'over' ? s.series.find((m) => m.map === snap.map) : undefined);
+    if (!entry || entry.startsCt === null) return null;
+    const round = Math.max(1, snap.phase === 'over' ? snap.score.ct + snap.score.t : snap.round);
+    const side0 = sideAtRound(entry.startsCt, 0, round, { maxRounds: snap.maxRounds, otMaxRounds: snap.otMaxRounds });
+    return side0 === 'CT' ? { ct: s.teams[0], t: s.teams[1] } : { ct: s.teams[1], t: s.teams[0] };
+  }
+  const teamNames = () => teamNamesFor(match.snapshot());
+
+  /** The current veto (read-only), for the control panel's live match page. */
+  const getVeto = (): VetoState | null => veto?.state ?? null;
+  /** Knife round status for the public page (read-only: the choice is made in the control panel). */
+  let knifeView: { phase: string; winner: 'CT' | 'T' | null } | null = null;
+  const setKnife = (k: { phase: string; winner: 'CT' | 'T' | null } | null) => {
+    knifeView = k ? { phase: k.phase, winner: k.winner } : null;
+  };
+  /** A knife round decided the starting side of a series map. */
+  const setKnifeStart = (map: string, startsCt: TeamIndex): boolean => {
+    if (!veto || !setKnifeSide(veto.state, map, startsCt)) return false;
+    persist();
+    return true;
+  };
+  return { app, match, setServerInfo, setPanel, setHooks, getVeto, recordResult, setResult, vetoHost, teamNames, setKnife, setKnifeStart };
 }
 
 /** Non-virtual LAN IPv4 addresses of this PC. */

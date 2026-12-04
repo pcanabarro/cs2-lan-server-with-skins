@@ -11,7 +11,7 @@ import { buildLaunchArgs, toCommandLine, type LaunchOptions } from '../src/core/
 import { loadManifest, pluginDownloads, validateManifest } from '../src/core/manifest.js';
 import { serverPaths } from '../src/core/paths.js';
 import { setSkinsEnabled } from '../src/core/plugins.js';
-import { isDedicatedCommandLine, parseProcessJson } from '../src/core/processes.js';
+import { isDedicatedCommandLine, parseProbeJson, parseProcessJson } from '../src/core/processes.js';
 import { parseStatusPlayers } from '../src/core/rcon.js';
 import { importLegacyEnv, plainCodec, SettingsStore } from '../src/core/settings.js';
 import { isSteamcmdSuccess, parseAppManifestBuildId, parseSteamcmdProgress, parseSteamInf } from '../src/core/steamcmd.js';
@@ -176,6 +176,10 @@ describe('processes', () => {
 
   it('parses ConvertTo-Json output for one, many or no processes', () => {
     expect(parseProcessJson('')).toEqual([]);
+    // One probe answers both: dedicated servers (not the player's own cs2.exe) and FACEIT.
+    expect(parseProbeJson('{"cs2":[{"ProcessId":5,"CommandLine":"cs2.exe -dedicated +map de_nuke"},{"ProcessId":6,"CommandLine":"cs2.exe -steam"}],"faceit":true}'))
+      .toEqual({ servers: [{ pid: 5, commandLine: 'cs2.exe -dedicated +map de_nuke' }], faceit: true });
+    expect(parseProbeJson('{"cs2":[],"faceit":false}')).toEqual({ servers: [], faceit: false });
     expect(parseProcessJson('{"ProcessId":1,"CommandLine":null}')).toEqual([{ pid: 1, commandLine: '' }]);
     expect(parseProcessJson('[{"ProcessId":1,"CommandLine":"a"},{"ProcessId":2,"CommandLine":"b"}]')).toHaveLength(2);
   });
@@ -192,6 +196,8 @@ describe('rcon status parsing', () => {
       '  id     time ping loss      state   rate adr name',
       '    0      BOT    0    0     active      0 \'Baroud\'',
       '    2    05:12   15    0     active 786432 192.168.0.10:27005 \'pedro\'',
+      '   1      BOT    0    0     active      0 \'SourceTV\'',
+      '65535 [NoChan]    0    0 challenging      0unknown \'\'',
       '#end',
     ].join('\n');
     expect(parseStatusPlayers(status)).toEqual([

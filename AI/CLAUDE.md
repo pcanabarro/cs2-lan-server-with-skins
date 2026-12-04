@@ -1,0 +1,36 @@
+# CLAUDE.md
+
+Servidor CS2 de LAN com skins (MetaMod + CounterStrikeSharp + Inventory Simulator) e o app **CS2 LAN Host**
+(`app/`, Electron) que substitui os `.bat` (alternativa manual em `scripts/`: `setup-server.bat`, `start-competitive.bat`,
+`start-deathmatch-bots.bat`; `web-ui/`, `start_ui.bat` e `legacy/` foram removidos). Plano, decisões e o que já foi feito em cada fase:
+`AI/PLAN-lan-host-app.md`. Detalhes do app (comandos, módulos): `app/README.md`.
+Contexto e instruções para IA ficam em `AI/` (este arquivo, plano, checklist de QA); o `CLAUDE.md` da raiz só importa
+este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code procura skills).
+
+## Estado (2026-12-04)
+- App 1.1.0 (Release `v1.1.0`, merge de `fix/live-after-stop` em `master`). Tags de release: `v<version>` (o electron-builder publica nelas).
+- 1.1.0 trouxe: painel reorganizado (Home, Live match só com servidor ligado, Public page com Share, Veto, Matches,
+  Health & updates, Settings); veto só no app (a página pública só assiste); séries com resultado automático, próximo
+  mapa automático e Home pré-selecionando o próximo mapa; round faca com escolha só no app; nomes dos times no placar;
+  `mp_maxrounds` lido do servidor; vida/dinheiro ocultos por padrão na página pública (`mp_logmoney 1`).
+- Próximo (1.2): suporte a pt-BR na interface (inglês continua o padrão). Fase 4 (descoberta A2S) segue pendente.
+- Próximas versões: subir `version` em `app/package.json` (e o lock), merge em `master`, tag `vX.Y.Z`.
+- Prints do README: dados de exemplo (servidor de prévia + Edge headless via CDP), nunca dados reais.
+
+## Regras de trabalho
+- Fale com o usuário em português.
+- **Não commitar/pushar/mergear/taguear sem o usuário pedir.** Ele testa primeiro.
+- **npm/node só pelo Windows:** `cmd.exe /c "cd /d C:\Users\pedro\repos\lan-cs-plugin\app && npm run build && npx vitest run"`.
+  Rodar npm pelo WSL quebra os binários win32 (electron, esbuild).
+- **Nunca matar todos os `node.exe`/`cs2.exe`.** Pare só o processo certo (ex.: pela porta com `Get-NetTCPConnection`).
+- **Nunca imprimir segredos** (`.env`: `RCON_PASSWORD`, `STEAM_ACCOUNT_TOKEN`; `settings.json`). Leia o valor dentro do script, sem ecoar.
+- Pergunte antes de rodar o Setup completo (para o servidor e baixa GBs).
+
+## Fatos do ambiente
+- Servidor em `C:\cs2server` (WSL: `/mnt/c/cs2server`). Demos novas vão para `game/csgo/replays/` (antigas na raiz de `game/csgo`).
+- Backups de round: `game/csgo/backup_roundNN.txt`, sobrescritos a cada partida; o app arquiva em `C:\cs2server\lan-host\matches\<id>\`.
+  **O CS2 só grava backups com `-allow_round_backup_files` na linha de comando** (o launcher passa) e
+  **não grava durante o warmup** (`server.cfg` faz `mp_warmup_start`): sem `mp_warmup_end`, nada vira partida.
+- Settings do app: `%APPDATA%\CS2 LAN Host\settings.json`. Painel em `127.0.0.1:3000`, página dos amigos na 80 (fallback 3001).
+- Estado do placar ao vivo: `curl.exe -s http://127.0.0.1/api/live` (tem `phase`: idle/warmup/live/over).
+- Testar páginas com SSE em Edge headless: use `--remote-debugging-port` + script CDP; `--dump-dom`/`--virtual-time-budget` travam.

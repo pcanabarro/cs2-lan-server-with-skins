@@ -32,7 +32,8 @@ export type LogEvent =
   | { type: 'team_win'; team: Team; reason: string; ct: number; t: number }
   | { type: 'team_score'; team: Team; score: number }
   | { type: 'map'; map: string }
-  | { type: 'game_over'; map: string; ct: number | null; t: number | null };
+  | { type: 'game_over'; map: string; ct: number | null; t: number | null }
+  | { type: 'round_limit'; cvar: 'mp_maxrounds' | 'mp_overtime_maxrounds'; value: number };
 
 const PREFIX = /^(?:L\s+)?\d{2}\/\d{2}\/\d{4}\s+-\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?(?::\s*|\s+-\s+)/;
 // The team part is missing on some lines (e.g. "Bot<6><BOT>" switched from team ...).
@@ -54,6 +55,7 @@ const RE = {
   teamScore: /^Team "(CT|TERRORIST)" scored "(\d+)"/,
   map: /^(?:Loading|Started) map "([^"]+)"/,
   gameOver: /^Game Over: \S+ \S+ (\S+) score (\d+):(\d+)/,
+  roundLimit: /^server_cvar: "(mp_maxrounds|mp_overtime_maxrounds)" "(\d+)"/,
 };
 
 export function toTeam(raw: string | undefined): Team {
@@ -108,6 +110,7 @@ export function parseLogLine(line: string): LogEvent | null {
   if ((m = msg.match(RE.teamScore))) return { type: 'team_score', team: toTeam(m[1]), score: Number(m[2]) };
   if ((m = msg.match(RE.map))) return { type: 'map', map: m[1] };
   if ((m = msg.match(RE.gameOver))) return { type: 'game_over', map: m[1], ct: Number(m[2]), t: Number(m[3]) };
+  if ((m = msg.match(RE.roundLimit))) return { type: 'round_limit', cvar: m[1] as 'mp_maxrounds' | 'mp_overtime_maxrounds', value: Number(m[2]) };
   return null;
 }
 

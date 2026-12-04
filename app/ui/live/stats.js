@@ -242,7 +242,8 @@ function matchDetail(m) {
             const s = el('span', REASON_ICONS[x.reason] ?? '•', 'slot ' + teamClass(x.winner));
             s.title = `Round ${i + 1}: ${x.winner ?? '?'} (${x.reason})`;
             r.append(s);
-            if (i + 1 === 12) r.append(el('span', undefined, 'half'));
+            const max = m.maxRounds || 24;
+            if (roundGap(i + 1, m.rounds.length, max, m.otMaxRounds || 6)) r.append(el('span', undefined, i + 1 >= Math.max(1, Math.floor(max / 2)) * 2 ? 'half ot' : 'half'));
         });
         box.append(r);
     }

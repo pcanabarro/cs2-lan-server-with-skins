@@ -426,3 +426,41 @@ table.mini tr.sep td.t { color: var(--t); }
 .srv-players span.nobody { background: none; border-style: dashed; color: var(--muted); }
 .ss-close { border: 1px solid var(--line2); background: none; color: var(--muted); width: 26px; height: 26px; border-radius: 50%; cursor: pointer; font-size: 1rem; line-height: 1; margin-left: 4px; }
 .ss-close:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.3); }
+.rounds .half.ot, .small-rounds .half.ot { width: 12px; position: relative; }
+.rounds .half.ot::after, .small-rounds .half.ot::after { content: ''; position: absolute; left: 5px; top: 2px; bottom: 2px; width: 2px; border-radius: 1px; background: var(--t); opacity: 0.6; }
+.series-score { font-weight: 800; font-variant-numeric: tabular-nums; }
+.series-won { color: var(--accent); font-weight: 800; }
+.si-result { font-weight: 700; color: var(--accent); text-align: right; }
+.si-result.pending { color: var(--t); }
+.si-next { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
+.series-item.next { box-shadow: 0 0 0 1px rgba(152, 194, 122, 0.55); }
+.series-item.skip { opacity: 0.45; }
+.ss-map.played { opacity: 0.75; }
+.ss-map.skip { opacity: 0.35; }
+.ss-won { color: var(--accent); font-weight: 800; font-size: 0.85rem; }
+.si-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+.si-playing { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #ff9b8a; padding: 2px 8px; border-radius: 4px; background: rgba(224, 96, 78, 0.15); }
+.series-item.playing { box-shadow: 0 0 0 1px rgba(224, 96, 78, 0.5); }
+div.map-tile { cursor: default; }
+
+/* Embedded in the host app: scoreboard, stats and veto only. */
+.embed .mini-join, .embed #join { display: none !important; }
+
+/* Host option off (default): no health bars or money column. */
+.hide-econ .money, .hide-econ .hp { display: none !important; }
+
+/* Series team names on the scoreboard: "PEDRO  CT". */
+.side-name .team-name { font-size: clamp(1rem, 2vw, 1.35rem); letter-spacing: 0.06em; opacity: 1; color: var(--text); }
+.side-name .side-tag, th.name .side-tag { margin-left: 8px; font-size: 0.62rem; padding: 2px 6px; border-radius: 4px; letter-spacing: 0.1em; vertical-align: middle; }
+.side.ct .side-tag, .ct-board .side-tag { background: rgba(91, 155, 213, 0.18); color: var(--ct); }
+.side.t .side-tag, .t-board .side-tag { background: rgba(224, 168, 74, 0.18); color: var(--t); }
+th.name .team-name { color: var(--text); font-size: 0.82rem; letter-spacing: 0.04em; }
+
+/* Kill feed always under the two teams; top bar content lines up with the page width. */
+.grid { grid-template-columns: 1fr 1fr; }
+.feed { grid-column: 1 / -1; }
+.feed ul { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.topbar { padding-left: max(clamp(12px, 2.5vw, 24px), calc((100% - 1500px) / 2 + clamp(12px, 2.5vw, 24px)));
+    padding-right: max(clamp(12px, 2.5vw, 24px), calc((100% - 1500px) / 2 + clamp(12px, 2.5vw, 24px))); }
+
+.phase.knife { color: var(--t); border-color: rgba(224, 168, 74, 0.45); }

@@ -13,6 +13,7 @@ export interface InstallMarker extends PluginManifest {
 }
 
 export async function installPlugins(paths: ServerPaths, manifest: PluginManifest, log: (msg: string) => void): Promise<void> {
+  if (!manifest.sha256) throw new Error('Plugin manifest has no integrity hashes. Update the app/manifest before installing.');
   const urls = pluginDownloads(manifest);
   const packages: Array<[string, string, string]> = [
     ['MetaMod:Source', manifest.metamod, urls.metamod],
@@ -21,17 +22,31 @@ export async function installPlugins(paths: ServerPaths, manifest: PluginManifes
   ];
   // Download everything first so a broken URL never leaves a half-updated server.
   const zips: string[] = [];
-  for (const [name, version, url] of packages) {
+  for (const [i, [name, version, url]] of packages.entries()) {
     log(`Downloading ${name} ${version}...`);
     const zip = path.join(paths.tempDir, `${name.replace(/[^a-z]/gi, '').toLowerCase()}-${version}.zip`);
-    await downloadFile(url, zip);
+    const key = (['metamod', 'counterstrikesharp', 'inventorySimulator'] as const)[i];
+    await downloadFile(url, zip, fetch, { sha256: manifest.sha256[key] });
     zips.push(zip);
   }
-  // If skins were disabled, the fresh copy must replace the disabled one.
-  await fs.rm(path.join(paths.cssDisabledPluginsDir, SKINS_PLUGIN), { recursive: true, force: true });
-  for (let i = 0; i < packages.length; i++) {
-    log(`Installing ${packages[i][0]}...`);
-    extractZip(zips[i], paths.csgoDir);
+  const staging = await fs.mkdtemp(path.join(paths.tempDir, 'plugins-stage-'));
+  try {
+    for (let i = 0; i < packages.length; i++) {
+      log(`Validating and staging ${packages[i][0]}...`);
+      extractZip(zips[i], staging);
+    }
+    for (const name of await fs.readdir(staging)) if (name !== 'addons' && name !== 'cfg') throw new Error('Package contains files outside the recoverable plugin/config scope.');
+    for (const required of ['addons/metamod', 'addons/counterstrikesharp', 'addons/counterstrikesharp/plugins/InventorySimulator/InventorySimulator.dll']) await fs.access(path.join(staging, required));
+    // Preserve configs already customized by the host; binary files are replaced.
+    await fs.cp(staging, paths.csgoDir, { recursive: true, force: true, filter: async (src, dest) => {
+      const rel = path.relative(staging, src).replace(/\\/g, '/');
+      if (!/^(cfg\/|.*\/configs\/)/.test(rel)) return true;
+      const existing = await fs.stat(dest).catch(() => null);
+      return !existing?.isFile();
+    } });
+    await fs.rm(path.join(paths.cssDisabledPluginsDir, SKINS_PLUGIN), { recursive: true, force: true });
+  } finally {
+    await fs.rm(staging, { recursive: true, force: true });
   }
 }
 

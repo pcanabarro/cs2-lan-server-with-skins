@@ -6,6 +6,8 @@ import type { ServerPaths } from './paths.js';
 import { disableLegacyPlugins, installPlugins, setSkinsEnabled, writeInstallMarker } from './plugins.js';
 import { stopDedicatedServers } from './processes.js';
 import { ensureSteamcmd, readInstalledCs2, updateCs2, type SteamcmdProgress } from './steamcmd.js';
+import { restoreHostCfgs, withSetupTransaction } from './setupTransaction.js';
+import type { BackupPolicy } from './setupTransaction.js';
 
 export interface SetupContext {
   paths: ServerPaths;
@@ -14,6 +16,7 @@ export interface SetupContext {
 }
 
 export interface SetupOptions {
+  backupPolicy?: BackupPolicy;
   /** Run steamcmd. Forced when the server is not installed yet. */
   updateCs2: boolean;
   skinsEnabled: boolean;
@@ -30,47 +33,51 @@ export interface SetupReporter {
 /** Same steps as repair_skins_plugin.bat, as testable code. */
 export async function runSetup(ctx: SetupContext, opts: SetupOptions, report: SetupReporter): Promise<void> {
   const { paths, manifest } = ctx;
+  if (!manifest.sha256) throw new Error('Setup refused: plugin integrity hashes are missing.');
   const total = 8;
   const log = (m: string) => report.log(m);
 
   report.step(1, total, 'Stopping running dedicated server');
   await fs.mkdir(paths.tempDir, { recursive: true });
-  const stopped = await stopDedicatedServers();
+  const stopped = await stopDedicatedServers(paths);
   if (stopped) log(`Stopped ${stopped} dedicated server process(es).`);
 
-  const installed = await readInstalledCs2(paths);
-  if (opts.updateCs2 || !installed.installed) {
-    report.step(2, total, installed.installed ? 'Updating CS2 server (steamcmd)' : 'Installing CS2 server (steamcmd, ~70 GB)');
-    await ensureSteamcmd(paths, log);
-    await updateCs2(paths, { log, onProgress: report.progress });
-    const after = await readInstalledCs2(paths);
-    log(`CS2 server ${after.patchVersion ?? 'unknown version'} (${after.versionDate ?? '?'}).`);
-  } else {
-    report.step(2, total, 'Skipping CS2 update');
-  }
+  await withSetupTransaction(paths, async (backupDir) => {
+    const installed = await readInstalledCs2(paths);
+    if (opts.updateCs2 || !installed.installed) {
+      report.step(2, total, installed.installed ? 'Updating CS2 server (steamcmd)' : 'Installing CS2 server (steamcmd, ~70 GB)');
+      await ensureSteamcmd(paths, log);
+      await updateCs2(paths, { log, onProgress: report.progress });
+      const after = await readInstalledCs2(paths);
+      log(`CS2 server ${after.patchVersion ?? 'unknown version'} (${after.versionDate ?? '?'}).`);
+    } else {
+      report.step(2, total, 'Skipping CS2 update');
+    }
 
-  report.step(3, total, 'Installing MetaMod, CounterStrikeSharp and Inventory Simulator');
-  await installPlugins(paths, manifest, log);
+    report.step(3, total, 'Installing MetaMod, CounterStrikeSharp and Inventory Simulator');
+    await installPlugins(paths, manifest, log);
 
-  const pluginsOn = opts.pluginsEnabled !== false;
-  report.step(4, total, pluginsOn ? 'Enabling MetaMod in gameinfo.gi' : 'Plugins OFF: keeping gameinfo.gi vanilla');
-  const changed = await setMetamodEnabledFile(paths.gameinfo, pluginsOn);
-  if (pluginsOn) log(changed ? 'gameinfo.gi patched.' : 'gameinfo.gi already contains MetaMod.');
+    const pluginsOn = opts.pluginsEnabled !== false;
+    report.step(4, total, pluginsOn ? 'Enabling MetaMod in gameinfo.gi' : 'Plugins OFF: keeping gameinfo.gi vanilla');
+    const changed = await setMetamodEnabledFile(paths.gameinfo, pluginsOn);
+    if (pluginsOn) log(changed ? 'gameinfo.gi patched.' : 'gameinfo.gi already contains MetaMod.');
 
-  report.step(5, total, 'Disabling legacy plugins');
-  await disableLegacyPlugins(paths, log);
+    report.step(5, total, 'Disabling legacy plugins');
+    await disableLegacyPlugins(paths, log);
 
-  report.step(6, total, 'Copying server cfg templates');
-  await syncCfgTemplates(ctx.cfgTemplatesDir, paths.cfgDir);
+    report.step(6, total, 'Copying server cfg templates');
+    await restoreHostCfgs(paths, backupDir);
+    await syncCfgTemplates(ctx.cfgTemplatesDir, paths.cfgDir);
 
-  report.step(7, total, `Skins ${opts.skinsEnabled ? 'ON' : 'OFF'}`);
-  await setSkinsEnabled(paths, opts.skinsEnabled);
-  // Skins need CounterStrikeSharp to ignore Valve's server guidelines.
-  if (!(await setFollowServerGuidelines(paths.cssCoreJson, !opts.skinsEnabled))) {
-    log('core.json not found yet: it is created on the first server start. Run Setup again after that if skins do not load.');
-  }
+    report.step(7, total, `Skins ${opts.skinsEnabled ? 'ON' : 'OFF'}`);
+    await setSkinsEnabled(paths, opts.skinsEnabled);
+    // Skins need CounterStrikeSharp to ignore Valve's server guidelines.
+    if (!(await setFollowServerGuidelines(paths.cssCoreJson, !opts.skinsEnabled))) {
+      log('core.json not found yet: it is created on the first server start. Run Setup again after that if skins do not load.');
+    }
 
-  report.step(8, total, 'Done');
-  await writeInstallMarker(paths, manifest);
-  log(`Installed MetaMod ${manifest.metamod}, CounterStrikeSharp ${manifest.counterstrikesharp}, Inventory Simulator ${manifest.inventorySimulator}.`);
+    report.step(8, total, 'Done');
+    await writeInstallMarker(paths, manifest);
+    log(`Installed MetaMod ${manifest.metamod}, CounterStrikeSharp ${manifest.counterstrikesharp}, Inventory Simulator ${manifest.inventorySimulator}.`);
+  }, opts.backupPolicy);
 }

@@ -1,7 +1,7 @@
 {
   "name": "cs2-lan-host",
   "productName": "CS2 LAN Host",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "pcanabarro",
   "license": "MIT",
   "private": true,

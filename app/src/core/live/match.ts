@@ -1,4 +1,5 @@
 import { parseLogLine, roundReasonLabel, stripPrefix, type LogEvent, type LogPlayer, type Team } from './parser.js';
+import type { GameMode } from '../launcher.js';
 
 export interface LivePlayer {
   id: number;
@@ -25,7 +26,7 @@ export interface LivePlayer {
 
 /** Everything the stats page needs about one player in one match (not sent on the public stream). */
 export interface PlayerMatchStats {
-  /** SteamID ("[U:1:123]") or "bot:<name>": stays on the host PC, the public API sends names only. */
+  /** SteamID ("[U:1:123]") or "bot:<connection ID>": never sent by the public API. */
   key: string;
   name: string;
   bot: boolean;
@@ -54,6 +55,11 @@ export interface PlayerMatchStats {
 }
 
 export interface MatchStatsSnapshot {
+  complete?: boolean;
+  /** Match length from the server (mp_maxrounds / mp_overtime_maxrounds). */
+  maxRounds?: number;
+  otMaxRounds?: number;
+  mode?: GameMode;
   map: string | null;
   phase: MatchPhase;
   startedAt: number | null;
@@ -82,6 +88,7 @@ export interface RoundResult {
 export type MatchPhase = 'idle' | 'warmup' | 'live' | 'over';
 
 export interface LiveSnapshot {
+  mode?: GameMode;
   map: string | null;
   phase: MatchPhase;
   round: number;
@@ -96,10 +103,16 @@ export interface LiveSnapshot {
   updatedAt: number;
   /** Increases on every change: lets clients skip identical frames. */
   version: number;
+  /** Increases on every map load and warmup start seen in the log (the app sets its warmup then). */
+  mapLoads: number;
+  /** mp_maxrounds (24 = MR12) and mp_overtime_maxrounds (6 = MR3), as read from the server. */
+  maxRounds: number;
+  otMaxRounds: number;
 }
 
 interface PlayerState extends Omit<LivePlayer, 'adr' | 'hsPercent' | 'rating'>, Omit<PlayerMatchStats, keyof LivePlayer | 'key'> {
   key: string;
+  userId: number;
   /** Kills this round (for multi-kills). */
   roundKills: number;
 }
@@ -120,6 +133,9 @@ const KILL_FEED_SIZE = 12;
 
 /** Turns log events into a live scoreboard. Feed it raw log text with ingest(). */
 export class MatchState {
+  private mode: GameMode = 'competitive';
+  private statsComplete = true;
+  private checkpoints = new Map<number, { players: Map<string, PlayerState>; score: { ct: number; t: number } }>();
   private map: string | null = null;
   private phase: MatchPhase = 'idle';
   private startedAt: number | null = null;
@@ -129,6 +145,9 @@ export class MatchState {
   private rounds: RoundResult[] = [];
   private bomb = { planted: false, site: null as string | null };
   private nextId = 1;
+  private mapLoads = 0;
+  private maxRounds = 24;
+  private otMaxRounds = 6;
   /** Opening kill already happened this round. */
   private roundHadKill = false;
   /** First 1vN of the round, per side: decided at team_win. */
@@ -141,7 +160,9 @@ export class MatchState {
   constructor(private readonly now: () => number = Date.now) {}
 
   /** A new server launch: forget everything. */
-  reset(map: string | null = null): void {
+  reset(map: string | null = null, mode?: GameMode): void {
+    if (mode) this.mode = mode;
+    this.jsonBuffer = null;
     this.map = map;
     this.phase = map ? 'warmup' : 'idle';
     this.startedAt = null;
@@ -187,6 +208,7 @@ export class MatchState {
       .sort((a, b) => b.kills - a.kills || b.damage - a.damage || a.deaths - b.deaths);
     const top = players.find((p) => p.kills > 0);
     return {
+      mode: this.mode,
       map: this.map,
       phase: this.phase,
       round: this.phase === 'live' ? roundsPlayed + 1 : roundsPlayed,
@@ -199,7 +221,20 @@ export class MatchState {
       topFragger: top?.name ?? null,
       updatedAt: this.updatedAt,
       version: this.version,
+      mapLoads: this.mapLoads,
+      maxRounds: this.maxRounds,
+      otMaxRounds: this.otMaxRounds,
     };
+  }
+
+  /** Round limits read from the server (RCON or the log). Returns true when something changed. */
+  setRoundLimits(limits: { maxRounds?: number; otMaxRounds?: number }): boolean {
+    const ok = (n: number | undefined) => Number.isInteger(n) && n! >= 1 && n! <= 99;
+    let changed = false;
+    if (ok(limits.maxRounds) && limits.maxRounds !== this.maxRounds) { this.maxRounds = limits.maxRounds!; changed = true; }
+    if (ok(limits.otMaxRounds) && limits.otMaxRounds !== this.otMaxRounds) { this.otMaxRounds = limits.otMaxRounds!; changed = true; }
+    if (changed) this.touch();
+    return changed;
   }
 
   /**
@@ -213,6 +248,51 @@ export class MatchState {
     return hltvRating(p.rounds + 1, p.kills, p.deaths, multi);
   }
 
+  /**
+   * Reconciles with the server's real player list (RCON `status`). CS2 does not always log a bot
+   * leaving (bot_quota, bot_kick, a human taking its slot), so those would stay on the scoreboard.
+   * Connection IDs distinguish duplicate/renamed players. Names-only legacy callers fail closed on
+   * ambiguous names instead of choosing a player arbitrarily.
+   */
+  syncPresent(roster: readonly (string | { userId: number; name: string })[]): void {
+    const ids = new Map(roster.filter((p): p is { userId: number; name: string } => typeof p !== 'string').map((p) => [p.userId, p.name]));
+    const names = new Set(roster.filter((p): p is string => typeof p === 'string'));
+    const counts = new Map<string, number>();
+    for (const p of this.players.values()) if (p.connected) counts.set(p.name, (counts.get(p.name) ?? 0) + 1);
+    let changed = false;
+    for (const p of this.players.values()) {
+      const present = ids.has(p.userId) || (names.has(p.name) && counts.get(p.name) === 1);
+      if (p.connected && !present) {
+        p.connected = false;
+        changed = true;
+      }
+      if (p.connected && ids.has(p.userId)) {
+        const name = ids.get(p.userId)!;
+        if (p.name !== name) { p.name = name; changed = true; }
+      }
+    }
+    if (changed) this.touch();
+  }
+
+  /** Explicit restore, never a delayed event. Unknown old telemetry is marked incomplete, not invented. */
+  restoreTo(roundsPlayed: number): void {
+    if (!Number.isInteger(roundsPlayed) || roundsPlayed < 0) throw new Error('Invalid restore score.');
+    const checkpoint = this.checkpoints.get(roundsPlayed);
+    if (checkpoint) {
+      this.players = structuredClone(checkpoint.players);
+      this.score = { ...checkpoint.score };
+      this.rounds = this.rounds.filter((r) => r.round <= roundsPlayed);
+    } else {
+      this.clearStats();
+      this.statsComplete = roundsPlayed === 0;
+      this.score = { ct: 0, t: 0 }; // authoritative round_stats will restore the actual sides/score
+    }
+    for (const key of this.checkpoints.keys()) if (key > roundsPlayed) this.checkpoints.delete(key);
+    this.jsonBuffer = null; this.killFeed = []; this.clutch = {}; this.roundHadKill = false;
+    this.bomb = { planted: false, site: null }; this.phase = 'live'; this.startedAt ??= this.now();
+    this.touch();
+  }
+
   /** Detailed per-player stats for the match archive (stays on the host PC). */
   statsSnapshot(): MatchStatsSnapshot {
     const players = [...this.players.values()]
@@ -224,7 +304,7 @@ export class MatchState {
         clutchesWon: p.clutchesWon, clutchesLost: p.clutchesLost, bestClutch: p.bestClutch, plants: p.plants,
         defuses: p.defuses, weapons: structuredClone(p.weapons), special: { ...p.special },
       }));
-    return { map: this.map, phase: this.phase, startedAt: this.startedAt, score: { ...this.score }, rounds: [...this.rounds], players };
+    return { complete: this.statsComplete, maxRounds: this.maxRounds, otMaxRounds: this.otMaxRounds, mode: this.mode, map: this.map, phase: this.phase, startedAt: this.startedAt, score: { ...this.score }, rounds: [...this.rounds], players };
   }
 
   private touch(): void {
@@ -234,6 +314,8 @@ export class MatchState {
   }
 
   private clearStats(): void {
+    this.jsonBuffer = null;
+    this.checkpoints.clear(); this.statsComplete = true;
     for (const p of this.players.values()) {
       Object.assign(p, {
         kills: 0, deaths: 0, assists: 0, headshots: 0, damage: 0, alive: true, health: 100, rounds: 0, roundKills: 0,
@@ -250,12 +332,11 @@ export class MatchState {
 
   private player(lp: LogPlayer): PlayerState {
     const bot = lp.steamId === 'BOT';
-    // Bots have no SteamID; their name is stable while they stay in the server.
-    const key = bot ? `bot:${lp.name}` : lp.steamId || `uid:${lp.userId}`;
+    const key = bot ? `bot:${lp.userId}` : lp.steamId || `uid:${lp.userId}`;
     let p = this.players.get(key);
     if (!p) {
       p = {
-        key, id: this.nextId++, name: lp.name, team: lp.team, bot, kills: 0, deaths: 0, assists: 0, headshots: 0,
+        key, userId: lp.userId, id: this.nextId++, name: lp.name, team: lp.team, bot, kills: 0, deaths: 0, assists: 0, headshots: 0,
         damage: 0, money: null, alive: true, connected: true, health: 100, rounds: 0, roundKills: 0,
         flashAssists: 0, utilityDamage: 0, firstKills: 0, firstDeaths: 0, multiKills: [0, 0, 0, 0, 0], clutchesWon: 0,
         clutchesLost: 0, bestClutch: 0, plants: 0, defuses: 0, weapons: {}, special: {},
@@ -263,6 +344,8 @@ export class MatchState {
       this.players.set(key, p);
     }
     p.name = lp.name;
+    p.userId = lp.userId;
+    for (const other of this.players.values()) if (other.key !== key && other.userId === lp.userId) other.connected = false;
     p.connected = true;
     if (lp.team !== 'NONE') p.team = lp.team;
     return p;
@@ -377,25 +460,41 @@ export class MatchState {
         this.startedAt = this.now();
         return true;
       case 'warmup_start':
+        this.mapLoads++;
         this.phase = 'warmup';
         this.startedAt = null;
         return true;
       case 'warmup_end':
         return false;
       case 'team_win':
+        // Repeated HTTP batches must not close a round twice. Older results are ignored until a
+        // restore explicitly rewinds the score; never infer a restore from a delayed event.
+        if (this.phase !== 'live' || !Number.isInteger(e.ct) || !Number.isInteger(e.t) || e.ct < 0 || e.t < 0) return false;
+        if (e.ct + e.t <= (this.rounds.at(-1)?.round ?? 0)) return false;
         this.score = { ct: e.ct, t: e.t };
         this.rounds.push({ round: e.ct + e.t, winner: e.team, reason: roundReasonLabel(e.reason) });
         this.bomb = { planted: false, site: null };
         if (this.phase === 'live') this.closeRound(e.team);
+        this.checkpoints.set(e.ct + e.t, { players: structuredClone(this.players), score: { ...this.score } });
+        if (this.checkpoints.size > 120) this.checkpoints.delete(this.checkpoints.keys().next().value!);
         return true;
       case 'team_score':
         if (e.team === 'CT') this.score.ct = e.score;
         if (e.team === 'T') this.score.t = e.score;
         return true;
       case 'map':
+        this.mapLoads++;
         if (e.map !== this.map) this.reset(e.map);
         return true;
+      case 'round_limit': {
+        const ok = Number.isInteger(e.value) && e.value >= 1 && e.value <= 99;
+        if (!ok) return false;
+        if (e.cvar === 'mp_maxrounds') { if (this.maxRounds === e.value) return false; this.maxRounds = e.value; }
+        else { if (this.otMaxRounds === e.value) return false; this.otMaxRounds = e.value; }
+        return true;
+      }
       case 'game_over':
+        if (this.phase === 'over') return false;
         this.phase = 'over';
         if (e.ct !== null && e.t !== null) this.score = { ct: e.ct, t: e.t };
         return true;

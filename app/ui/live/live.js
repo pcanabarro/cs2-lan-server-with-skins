@@ -3,15 +3,17 @@
 
 const PHASES = { idle: 'Waiting', warmup: 'Warmup', live: 'Live', over: 'Match over' };
 const REASON_ICONS = { 'bomb exploded': '✹', 'bomb defused': '✂', elimination: '☠', 'time ran out': '⏱' };
-const MR = 12; // rounds per half (MR12)
 
 let lastVersion = -1;
 let lastSnapshot = null;
 
 function render(s) {
-    if (s.version === lastVersion) return;
-    lastVersion = s.version;
+    const key = `${s.version}:${s.spectatorDelaySeconds ?? 0}:${s.showHealthMoney}:${JSON.stringify(s.teamNames ?? null)}:${JSON.stringify(s.knife ?? null)}`;
+    if (key === lastVersion) return;
+    lastVersion = key;
     lastSnapshot = s;
+    document.body.classList.toggle('hide-econ', !s.showHealthMoney);
+    $('connText').textContent = s.spectatorDelaySeconds ? `Connected · ${s.spectatorDelaySeconds}s spectator delay` : 'Connected';
 
     $('map').textContent = s.map ? mapName(s.map) : 'Waiting for the server...';
     if (s.map) paintMap($('scoreTop'), s.map);
@@ -20,9 +22,16 @@ function render(s) {
     $('round').textContent = s.phase === 'idle' ? '-' : s.phase === 'over' ? 'Final' : `Round ${s.round}`;
     $('phase').textContent = PHASES[s.phase] ?? s.phase;
     $('phase').className = 'phase ' + s.phase;
+    if (s.knife) {
+        // Knife round: the host enters the winners' choice in the app; this page only shows it.
+        $('round').textContent = s.knife.phase === 'choose' ? `${s.knife.winner} won the knife` : 'Knife round';
+        $('phase').textContent = s.knife.phase === 'choose' ? 'Choosing side' : 'Knives only';
+        $('phase').className = 'phase knife';
+    }
     $('bomb').hidden = !s.bomb.planted;
     $('bomb').textContent = s.bomb.site ? `Bomb planted · ${s.bomb.site}` : 'Bomb planted';
 
+    renderSideNames(s.teamNames);
     renderRounds(s);
     renderAlive($('aliveCt'), s.players.filter((p) => p.team === 'CT' && p.connected));
     renderAlive($('aliveT'), s.players.filter((p) => p.team === 'T' && p.connected));
@@ -48,17 +57,35 @@ function render(s) {
     if (typeof joinInfo !== 'undefined' && joinInfo) renderJoin(joinInfo);
 }
 
-/** One slot per round of regulation (24), more in overtime; a gap marks the half. */
+/** Series team names on each side ("Pedro" over CT), or the plain side names without a series. */
+function renderSideNames(names) {
+    for (const [side, full] of [['ct', 'Counter-Terrorists'], ['t', 'Terrorists']]) {
+        const key = side === 'ct' ? 'Ct' : 'T';
+        const head = $(`sideName${key}`);
+        const board = $(`boardName${key}`);
+        if (names && names[side]) {
+            head.replaceChildren(el('span', names[side], 'team-name'), el('span', side.toUpperCase(), 'side-tag'));
+            board.replaceChildren(el('span', names[side], 'team-name'), el('span', side.toUpperCase(), 'side-tag'));
+        } else {
+            head.textContent = full;
+            board.textContent = full;
+        }
+    }
+}
+
+/** One slot per round of regulation (mp_maxrounds, 24 by default), more in overtime; a gap marks the half. */
 function renderRounds(s) {
     const played = new Map(s.rounds.map((r) => [r.round, r]));
-    const total = Math.max(MR * 2, s.rounds.length + (s.phase === 'live' ? 1 : 0));
+    const max = s.maxRounds || 24;
+    const regulation = Math.max(1, Math.floor(max / 2)) * 2;
+    const total = Math.max(regulation, s.rounds.length + (s.phase === 'live' ? 1 : 0));
     const slots = [];
     for (let i = 1; i <= total; i++) {
         const r = played.get(i);
         const slot = el('span', r ? REASON_ICONS[r.reason] ?? '•' : '', 'slot' + (r ? ' ' + teamClass(r.winner) : '') + (i === s.round && s.phase === 'live' ? ' now' : ''));
         slot.title = r ? `Round ${i}: ${r.winner} (${r.reason})` : `Round ${i}`;
         slots.push(slot);
-        if (i === MR || (i > MR * 2 && (i - MR * 2) % 3 === 0 && i < total)) slots.push(el('span', undefined, 'half'));
+        if (roundGap(i, total, max, s.otMaxRounds || 6)) slots.push(el('span', undefined, i >= regulation ? 'half ot' : 'half'));
     }
     $('rounds').replaceChildren(...slots);
 }
@@ -87,7 +114,7 @@ function renderTeam(tbody, players, live) {
         line.append(el('span', p.name, 'n'));
         if (p.bot) line.append(el('span', 'BOT', 'bot'));
         name.append(line);
-        if (live) {
+        if (live && p.health !== null && p.health !== undefined) {
             const hp = el('div', undefined, 'hp');
             const bar = el('i');
             bar.style.width = `${Math.max(0, Math.min(100, p.health ?? 100))}%`;
@@ -105,7 +132,7 @@ function renderTeam(tbody, players, live) {
             el('td', p.adr, 'opt'),
             el('td', `${p.hsPercent}%`, 'opt'),
             el('td', p.rating === null || p.rating === undefined ? '-' : p.rating.toFixed(2), 'opt2 ' + (p.rounds >= 2 ? ratingClass(p.rating) : '')),
-            el('td', p.money === null ? '-' : `$${p.money}`, 'money'),
+            el('td', p.money === null || p.money === undefined ? '-' : `$${p.money}`, 'money'),
         );
         return tr;
     }));
@@ -115,7 +142,7 @@ const ratingClass = (r) => (r === null || r === undefined ? '' : r >= 1.15 ? 'po
 
 function setConnected(on) {
     $('conn').className = 'dot' + (on ? ' on' : '');
-    $('connText').textContent = on ? 'Live' : 'Reconnecting...';
+    $('connText').textContent = on ? 'Connected' : 'Reconnecting...';
 }
 
 // Server-Sent Events, with polling as a fallback (some TV browsers lack EventSource).

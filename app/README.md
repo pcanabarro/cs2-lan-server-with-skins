@@ -1,7 +1,7 @@
 # CS2 LAN Host (app)
 
 Electron app that replaces the `.bat` scripts (`../scripts/`): installs/updates the CS2 server, installs plugins,
-starts/stops the server and controls it via RCON. Plan: `../docs/PLAN-lan-host-app.md`.
+starts/stops the server and controls it via RCON. Plan: `../AI/PLAN-lan-host-app.md`.
 
 Run these from a **Windows** terminal (PowerShell/cmd), not WSL: Electron and the paths are Windows-only.
 
@@ -25,12 +25,12 @@ gameinfo.gi, rcon_password in cfgs, skins/guidelines, legacy plugins, port 27015
 "Check & Fix" applies the safe fixes and runs Setup when needed; admin fixes (FACEIT, firewall) show the UAC prompt.
 Start runs the doctor first and updates CS2/plugins automatically before launching.
 
-Friends page (`src/server/live.ts`, `ui/live/`): one read-only page for the LAN at `http://<pc>.local/` (port 80;
+Friends page (`src/server/live.ts`, `ui/live/`): one read-only page for the LAN at `http://<pc>.local/` (port 80; embedded in the app's Public page tab with `?embed=1`, which hides the Join card;
 3001 when 80 is taken; force one with `CS2_LAN_HOST_LIVE_PORT` / `LIVE_PORT`). It shows the server (online, map,
 players) with a **Join** button (`steam://connect/<ip>:27015`, the IP the friend reached the page on) and a copyable
 `connect` command, plus the live scoreboard.
 In internet mode the Join uses the **public IP** (`src/core/publicIp.ts`: ipify, AWS checkip, icanhazip; cached 10 min);
-visitors on the host's network also see the LAN `connect`, since many routers have no NAT hairpin. The Friends tab
+visitors on the host's network also see the LAN `connect`, since many routers have no NAT hairpin. The Public page tab (Share drawer)
 shows the public `connect` command for the host to send to friends outside the house. The CS2 server POSTs its log to `http://127.0.0.1:<port>/log/<token>`.
 
 The page has three public tabs (`#score`, `#stats`, `#veto`; scripts `common.js`, `live.js`, `join.js`, `stats.js`, `veto.js`):
@@ -41,10 +41,15 @@ The page has three public tabs (`#score`, `#stats`, `#veto`; scripts `common.js`
   clutches, plants/defuses, kills per weapon, wallbangs/no-scopes/through smoke). The report merges these with the match
   archive (backup-only matches count K/D/A and MVPs): totals, sortable leaderboard with player details, records, maps
   (CT/T round split), weapons, match history. Names only: SteamIDs stay on disk. Deleting a match deletes its stats file.
-- **Veto** (`src/core/veto.ts`, `/api/veto*`): one shared session in memory. Pool + BO1/BO3/BO5, ban & pick (two bans,
-  picks, remaining bans, decider; the other team picks the side, or knife) or random draw. Whoever starts it gets a
-  creator token; captains claim a team on their phone (token in localStorage). The creator and the host PC can act for
-  either team. Host PC only: **Load on server** sets `mp_teamname_1/2` and runs `changelevel`.
+- **Veto** (`src/core/veto.ts`): read-only here (`GET /api/veto`); the host runs it in the panel's **Veto** tab
+  (`ui/veto.js`, `/api/host/veto*`) and bans/picks for both teams. One session persisted in `lan-host/veto.json`.
+  Pool + BO1/BO3/BO5, ban & pick (two bans, picks, remaining bans, decider; the other team picks the side, or knife)
+  or random draw. **Load on server** (panel) sets `mp_teamname_1/2` and runs `changelevel`.
+- **Knife round** (`src/core/knife.ts`, panel Live match / Controls, `/api/live/knife/*`): saves the cvars it
+  changes, runs one knives-only round, reads the winner from the log and pauses the server. The host enters the
+  winners' choice in the panel only (in a series also which team won, so the app knows who starts CT; the series map
+  gets that side). Then cvars are restored, `mp_swapteams` if they switch, team names set and `mp_restartgame 3`.
+  The knife round's own match records are dropped from Matches/Stats. The public page only shows its status.
 
 Matches (`src/core/matches.ts`): every 20 s (and before each start) the app copies new round backups
 (`game/csgo/backup_roundNN.txt`, overwritten by CS2 on the next match) into `<serverDir>/lan-host/matches/<id>/`.
@@ -67,3 +72,8 @@ Release (auto-update for everyone who installed): bump `version` in `package.jso
 the installer to GitHub Releases; installed apps download it and ask to restart.
 
 Layout: `src/core` (pure logic, tested in `test/`), `src/server` (HTTP API), `src/electron` (window), `ui/` (front-end).
+
+Current branch reliability/event changes and the required Windows verification checklist:
+[`AI/QA-reliability-fixes.md`](../AI/QA-reliability-fixes.md). Event mode is configured in Settings;
+public spectator data (scoreboard, stats, series results) is delayed.
+Setup now verifies plugin hashes and keeps recoverable backups of plugins/configs, not Steam's game content.

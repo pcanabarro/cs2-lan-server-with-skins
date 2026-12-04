@@ -41,9 +41,11 @@ export interface StatusPlayer {
   bot: boolean;
 }
 
+export interface StatusRosterPlayer extends StatusPlayer { userId: number }
+
 /** Parse the players block of the CS2 `status` command. */
-export function parseStatusPlayers(status: string): StatusPlayer[] {
-  const players: StatusPlayer[] = [];
+export function parseStatusRoster(status: string): StatusRosterPlayer[] {
+  const players: StatusRosterPlayer[] = [];
   let inPlayers = false;
   for (const line of status.split(/\r?\n/)) {
     if (line.includes('---------players--------')) {
@@ -52,10 +54,16 @@ export function parseStatusPlayers(status: string): StatusPlayer[] {
     }
     if (!inPlayers) continue;
     if (line.includes('#end') || line.includes('---------')) break;
-    const m = line.match(/^\s*\d+\s+(\S+)\s+(\S+)\s+\S+\s+\S+\s+\S+\s+(?:\S+\s+)?'(.+)'\s*$/);
-    if (m) players.push({ time: m[1], ping: m[2], name: m[3], bot: m[1] === 'BOT' });
+    const m = line.match(/^\s*(\d+)\s+(\S+)\s+(\S+)\s+\S+\s+\S+\s+\S+\s+(?:\S+\s+)?'(.+)'\s*$/);
+    // SourceTV / GOTV is the demo recorder, listed as a bot: not a player.
+    if (m && !(m[2] === 'BOT' && /^(SourceTV|GOTV)$/i.test(m[4]))) players.push({ userId: Number(m[1]), time: m[2], ping: m[3], name: m[4], bot: m[2] === 'BOT' });
   }
   return players;
+}
+
+/** Public/legacy shape; connection IDs are used internally, not exposed as identity. */
+export function parseStatusPlayers(status: string): StatusPlayer[] {
+  return parseStatusRoster(status).map(({ userId: _id, ...player }) => player);
 }
 
 /** Current map from `status` (CS2: "loaded spawngroup( 1) : SV: [1: de_dust2 | main lump | mapload]"). */

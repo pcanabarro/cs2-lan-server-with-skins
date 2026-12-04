@@ -7,6 +7,7 @@ export interface PluginManifest {
   counterstrikesharp: string;
   inventorySimulator: string;
   verifiedAt: string;
+  sha256?: Record<'metamod' | 'counterstrikesharp' | 'inventorySimulator', string>;
 }
 
 export const REMOTE_MANIFEST_URL = 'https://raw.githubusercontent.com/pcanabarro/cs2-lan-server-with-skins/master/manifest.json';
@@ -26,12 +27,19 @@ export function validateManifest(value: unknown): PluginManifest {
     }
   }
   if (typeof m.verifiedAt !== 'string') throw new Error('manifest: missing "verifiedAt"');
+  let sha256: PluginManifest['sha256'];
+  if (m.sha256 !== undefined) {
+    const hashes = m.sha256 as Record<string, unknown>;
+    if (!hashes || Object.keys(VERSION_RULES).some((k) => typeof hashes[k] !== 'string' || !/^[a-f0-9]{64}$/i.test(hashes[k] as string))) throw new Error('manifest: invalid SHA-256 hashes');
+    sha256 = hashes as PluginManifest['sha256'];
+  }
   return {
     cs2PatchVersion: typeof m.cs2PatchVersion === 'string' ? m.cs2PatchVersion : undefined,
     metamod: m.metamod as string,
     counterstrikesharp: m.counterstrikesharp as string,
     inventorySimulator: m.inventorySimulator as string,
     verifiedAt: m.verifiedAt,
+    ...(sha256 ? { sha256 } : {}),
   };
 }
 
@@ -66,16 +74,21 @@ export async function loadManifest(opts: {
   timeoutMs?: number;
 }): Promise<LoadedManifest> {
   const { bundledPath, remoteUrl = REMOTE_MANIFEST_URL, fetchImpl = fetch, timeoutMs = 5000 } = opts;
+  const bundled = validateManifest(JSON.parse(await fs.readFile(bundledPath, 'utf8')));
   let remoteError: string | undefined;
   if (remoteUrl) {
     try {
       const res = await fetchImpl(remoteUrl, { signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return { manifest: validateManifest(await res.json()), source: 'remote' };
+      const remote = validateManifest(await res.json());
+      if (!remote.sha256 && bundled.sha256) {
+        if (Object.keys(VERSION_RULES).some((k) => remote[k as keyof typeof VERSION_RULES] !== bundled[k as keyof typeof VERSION_RULES])) throw new Error('Remote plugin versions have no integrity hashes; using bundled versions.');
+        remote.sha256 = bundled.sha256;
+      }
+      return { manifest: remote, source: 'remote' };
     } catch (err) {
       remoteError = (err as Error).message;
     }
   }
-  const bundled = validateManifest(JSON.parse(await fs.readFile(bundledPath, 'utf8')));
   return { manifest: bundled, source: 'bundled', remoteError };
 }

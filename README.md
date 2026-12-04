@@ -15,7 +15,7 @@ scoreboard on a TV and see the stats.
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-5b9bd5?style=for-the-badge&logo=windows)
 [![License: MIT](https://img.shields.io/badge/license-MIT-e0a84a?style=for-the-badge)](LICENSE)
 
-[**Download for Windows**](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest) · [Features](#features) · [How to host](#how-to-host-a-cs2-server-for-your-friends) · [FAQ](#faq) · [Em português](#em-português)
+[**Download for Windows**](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest) · [Website](https://pcanabarro.github.io/cs2-lan-server-with-skins/) · [Features](#features) · [How to host](#how-to-host-a-cs2-server-for-your-friends) · [FAQ](#faq) · [Em português](#em-português)
 
 <img src="docs/images/friends-scoreboard.png" alt="CS2 live scoreboard on a web page: team names, score, round history, kill feed, ADR, HS% and HLTV rating" width="900">
 
@@ -166,7 +166,7 @@ Inventory Simulator (**skins com `!ws`**), atualiza tudo depois de cada patch do
 ├── cfg/                 server configs copied into the CS2 server (server.cfg, Inventory Simulator)
 ├── scripts/             manual alternative to the app (Windows .bat)
 ├── AI/                  project context and plan (for contributors and AI assistants)
-├── docs/images/         screenshots
+├── docs/                project website (GitHub Pages) and screenshots in docs/images/
 ├── manifest.json        pinned plugin versions the app installs
 └── .env.example         RCON password / Steam token for the scripts and dev mode
 ```

@@ -9,9 +9,11 @@ let lastVersion = -1;
 let lastSnapshot = null;
 
 function render(s) {
-    if (s.version === lastVersion) return;
-    lastVersion = s.version;
+    const key = `${s.version}:${s.spectatorDelaySeconds ?? 0}`;
+    if (key === lastVersion) return;
+    lastVersion = key;
     lastSnapshot = s;
+    $('connText').textContent = s.spectatorDelaySeconds ? `Connected · ${s.spectatorDelaySeconds}s spectator delay` : 'Connected';
 
     $('map').textContent = s.map ? mapName(s.map) : 'Waiting for the server...';
     if (s.map) paintMap($('scoreTop'), s.map);

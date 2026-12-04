@@ -40,7 +40,8 @@ async function refreshStatus() {
         state.setupRunning = s.setupRunning;
         state.installed = s.cs2.installed;
 
-        $('statusBadge').textContent = s.setupRunning ? 'UPDATING' : s.running ? 'ONLINE' : 'OFFLINE';
+        const statusLabel = s.readiness?.state ? s.readiness.state.toUpperCase() : s.running ? 'STARTING' : 'OFFLINE';
+        $('statusBadge').textContent = s.setupRunning ? 'UPDATING' : statusLabel;
         $('statusBadge').className = 'status-badge' + (s.running ? ' online' : '');
         $('btnStart').disabled = s.running || s.setupRunning;
         $('btnStop').disabled = !s.running;
@@ -63,7 +64,7 @@ async function refreshStatus() {
 /** Home hero: start form when offline; current map + "Open live match" when the server runs. */
 function renderHomeState(s) {
     $('homeState').className = 'state-pill' + (s.setupRunning ? ' busy' : s.running ? ' on' : '');
-    $('homeStateText').textContent = s.setupRunning ? 'Updating' : s.running ? 'Server online' : 'Server offline';
+    $('homeStateText').textContent = s.setupRunning ? 'Updating' : (({ offline: 'Server offline', starting: 'Starting process…', loading: 'Loading map…', ready: 'Ready to join', warmup: 'Ready · warmup', live: 'Match live', over: 'Match over' })[s.readiness?.state] ?? (s.running ? 'Starting…' : 'Server offline'));
     $('homeStart').hidden = s.running;
     $('homeHero').classList.toggle('running', s.running);
     $('homeServer').hidden = !s.running;
@@ -220,6 +221,10 @@ async function loadSettings() {
     $('hostnameInput').value = settings.hostname;
     $('skinsToggle').checked = settings.skinsEnabled;
     $('pluginsToggle').checked = settings.pluginsEnabled;
+    $('eventModeToggle').checked = settings.eventMode;
+    $('spectatorDelayInput').value = settings.spectatorDelaySeconds;
+    $('backupKeepInput').value = settings.setupBackupKeepCount;
+    $('backupBudgetInput').value = settings.setupBackupMaxMB;
     $('serverDirInput').value = settings.serverDir;
     $('mapSelect').value = settings.map;
     $('modeSelect').value = settings.mode;
@@ -234,6 +239,10 @@ async function saveSettings(extra = {}) {
         skinsEnabled: $('skinsToggle').checked,
         pluginsEnabled: $('pluginsToggle').checked,
         serverDir: $('serverDirInput').value,
+        eventMode: $('eventModeToggle').checked,
+        spectatorDelaySeconds: Number($('spectatorDelayInput').value),
+        setupBackupKeepCount: Number($('backupKeepInput').value),
+        setupBackupMaxMB: Number($('backupBudgetInput').value),
         ...extra,
     };
     const token = $('gsltInput').value.trim();
@@ -242,6 +251,7 @@ async function saveSettings(extra = {}) {
     if (data.success) {
         log('Settings saved.', 'success');
         await loadSettings();
+        loadLiveInfo();
         refreshDoctor();
     } else {
         log(data.error ?? 'Could not save settings', 'error');
@@ -447,6 +457,11 @@ $('btnStart').addEventListener('click', startServer);
 $('btnOpenMatch').addEventListener('click', () => openTab('tab-match'));
 $('homeOpenFriends').addEventListener('click', () => openTab('tab-live'));
 $('homeCopyLink').addEventListener('click', () => copyTo($('homeCopyLink'), $('homeLiveUrl').textContent));
+$('btnConnectivity').addEventListener('click', async () => {
+    const help = $('connectivityHelp'); help.hidden = false; help.textContent = 'Checking local readiness and network configuration…';
+    const result = await api('GET', '/api/connectivity').catch(() => null);
+    help.textContent = result ? [result.guidance, ...(result.checks ?? []).filter((c) => c.status !== 'ok').map((c) => `${c.title}: ${c.message}`)].join(' ') : 'Could not run diagnostics.';
+});
 $('btnStop').addEventListener('click', stopServer);
 $('btnSetup').addEventListener('click', startSetup);
 $('btnDoctorFix').addEventListener('click', fixAll);

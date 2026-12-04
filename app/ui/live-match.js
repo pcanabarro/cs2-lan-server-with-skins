@@ -43,6 +43,7 @@ function renderLiveMatch(data) {
     $('mhCt').textContent = snap.score.ct;
     $('mhT').textContent = snap.score.t;
     $('mhEndWarmup').hidden = snap.phase !== 'warmup';
+    for (const id of ['mhEndWarmup', 'mhPause', 'mhResume', 'mhRestart']) $(id).disabled = data.readiness?.rconAvailable === false;
     $('pageTitle').textContent = snap.map ? `Live match · ${mapName(snap.map)}` : 'Live match';
 
     renderRoundStrip(snap);

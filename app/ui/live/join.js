@@ -5,9 +5,9 @@ let joinInfo = null;
 
 function renderJoin(info) {
     joinInfo = info;
-    const online = Boolean(info && info.available && info.online);
+    const online = Boolean(info && info.available && info.online && info.ready !== false);
     $('srvState').className = 'srv-state' + (online ? ' on' : '');
-    $('srvStateText').textContent = !info || !info.available ? 'Unavailable' : online ? 'Online' : 'Offline';
+    $('srvStateText').textContent = !info || !info.available ? 'Unavailable' : online ? 'Ready' : info.online ? 'Loading' : 'Offline';
     if (info && info.available) {
         $('srvName').textContent = info.hostname;
         $('cardName').textContent = info.hostname;
@@ -22,7 +22,7 @@ function renderJoin(info) {
         meta.push(info.mode);
         meta.push(`${info.players} player${info.players === 1 ? '' : 's'}${bots ? ` + ${bots} bot${bots === 1 ? '' : 's'}` : ''}`);
     } else if (info && info.available) {
-        meta.push('The host has not started the server yet. This page updates by itself.');
+        meta.push(info.online ? 'The process is running; waiting for the map to answer. This page updates by itself.' : 'The host has not started the server yet. This page updates by itself.');
     }
     $('srvMeta').textContent = meta.join(' · ');
     const chips = online ? info.names.map((n) => el('span', n)) : [];

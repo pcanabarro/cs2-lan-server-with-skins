@@ -113,7 +113,9 @@
                         <div class="share-actions">
                             <button class="btn btn-secondary btn-sm" id="homeCopyLink" type="button">Copy link</button>
                             <button class="btn btn-secondary btn-sm" id="homeOpenFriends" type="button">Share &amp; preview</button>
+                            <button class="btn btn-secondary btn-sm" id="btnConnectivity" type="button">Friends can't join?</button>
                         </div>
+                        <p class="hint" id="connectivityHelp" hidden></p>
                     </div>
                     <div class="card span-2">
                         <h2>Activity</h2>
@@ -365,6 +367,19 @@
                         <div class="form-group">
                             <label class="toggle"><input type="checkbox" id="pluginsToggle"> Plugins (MetaMod + CounterStrikeSharp)</label>
                             <p class="hint">Turn off on CS2 patch day if the server crashes or plugins fail to load: the server runs vanilla (no skins) until the plugins catch up.</p>
+                        </div>
+                        <div class="form-group">
+                            <label class="toggle"><input type="checkbox" id="eventModeToggle"> Event mode</label>
+                            <p class="hint">Only the organizer creates/clears vetoes and approves captains. Public scoreboard and stats are delayed; use Live match for real-time host controls.</p>
+                            <label for="spectatorDelayInput">Spectator delay (seconds, 15–300)</label>
+                            <input type="number" id="spectatorDelayInput" min="15" max="300" value="30">
+                        </div>
+                        <div class="form-group">
+                            <label for="backupKeepInput">Recoverable setup backups (0 disables cleanup)</label>
+                            <input type="number" id="backupKeepInput" min="0" max="50" value="5">
+                            <label for="backupBudgetInput">Backup budget (MB)</label>
+                            <input type="number" id="backupBudgetInput" min="128" max="32768" value="2048">
+                            <p class="hint">Keeps the newest snapshot. In-progress, legacy/unmarked backups and folders with extra user files are never automatically deleted.</p>
                         </div>
                     </div>
                     <div class="card">

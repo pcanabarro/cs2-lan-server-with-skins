@@ -83,7 +83,7 @@ function schedulePoll() {
 }
 
 function applyVeto(data, force) {
-    const key = data.veto ? `${data.veto.id}:${data.veto.version}:${data.captains}:${data.you.admin}:${data.you.team}` : `none:${data.you.host}`;
+    const key = data.veto ? `${data.veto.id}:${data.veto.version}:${data.captains}:${data.you.admin}:${data.you.team}:${data.you.pendingTeam}:${data.eventMode}` : `none:${data.you.host}:${data.eventMode}`;
     vetoData = data;
     $('vetoDot').hidden = !(data.veto && data.veto.status === 'running');
     if (typeof renderSeriesStrip === 'function') renderSeriesStrip();
@@ -122,12 +122,12 @@ function renderHeadActions() {
         box.append(back);
         return;
     }
-    if (v.status === 'done' || you.admin) {
+    if (you.admin || (!vetoData.eventMode && v.status === 'done')) {
         const again = el('button', 'New veto', 'btn ghost');
         again.onclick = () => { wantSetup = true; renderVeto(); };
         box.append(again);
     }
-    if (you.admin || v.status === 'done') {
+    if (you.admin || (!vetoData.eventMode && v.status === 'done')) {
         const cancel = el('button', v.status === 'done' ? 'Clear' : 'Cancel veto', 'btn ghost danger');
         cancel.onclick = () => {
             if (!cancel.dataset.sure) {
@@ -166,7 +166,7 @@ function renderSetup() {
     else if (n === need) plan = `${n} map${n > 1 ? 's' : ''}, no bans: ${need > 1 ? 'the picks set the order, ' : ''}then each team gets a side choice.`;
     else plan = `${n - need} ban${n - need > 1 ? 's' : ''}, ${need - 1} pick${need - 1 === 1 ? '' : 's'}${need > 1 ? ', 1 decider' : ', the map left is played'}. The team that does not pick a map chooses its side.`;
     $('planInfo').textContent = plan;
-    $('vetoStart').disabled = n < need;
+    $('vetoStart').disabled = n < need || (vetoData?.eventMode && !vetoData?.you.host);
     $('vetoStart').textContent = setup.mode === 'random' ? 'Draw maps' : 'Start veto';
 }
 
@@ -188,13 +188,32 @@ function renderVersus(v) {
         card.append(el('strong', name));
         const seat = el('div', undefined, 'seat');
         if (you.team === i) seat.append(el('span', 'You are the captain', 'you'));
+        else if (vetoData.pending?.[i]) {
+            seat.append(el('span', you.pendingTeam === i ? 'Your request awaits host approval' : 'Captain awaiting approval', 'muted'));
+            if (you.host) {
+                seat.append(el('span', vetoData.pendingNames[i], 'muted'));
+                for (const [approve, label] of [[true, 'Approve'], [false, 'Reject']]) {
+                    const b = el('button', label, 'btn small');
+                    b.onclick = () => act(() => api('POST', '/api/veto/captain', { team: i, approve }));
+                    seat.append(b);
+                }
+            }
+        }
         else if (vetoData.captains[i]) seat.append(el('span', 'Captain ready', 'muted'));
         else if (v.status === 'running') {
             if (you.team === null) {
                 const claim = el('button', 'I am the captain', 'btn small');
-                claim.onclick = () => act(() => api('POST', '/api/veto/claim', { team: i }));
+                claim.onclick = () => {
+                    const name = vetoData.eventMode ? prompt('Captain name (host approval required)') : '';
+                    if (name !== null) act(() => api('POST', '/api/veto/claim', { team: i, name }));
+                };
                 seat.append(claim);
             } else seat.append(el('span', 'No captain', 'muted'));
+        }
+        if (you.host && vetoData.captains[i]) {
+            const revoke = el('button', 'Revoke captain', 'btn small');
+            revoke.onclick = () => act(() => api('POST', '/api/veto/captain', { team: i, approve: false }));
+            seat.append(revoke);
         }
         card.append(seat);
         box.append(card);
@@ -352,7 +371,7 @@ function renderSeriesStrip() {
     close.type = 'button';
     close.title = 'Clear the series (removes the finished veto)';
     close.onclick = () => act(() => api('DELETE', '/api/veto'));
-    strip.append(close);
+    if (!vetoData.eventMode || vetoData.you.admin) strip.append(close);
 }
 
 // ---------- setup events ----------

@@ -8,10 +8,15 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { hltvRating, type MatchStatsSnapshot, type PlayerMatchStats, type RoundResult } from './live/match.js';
-import { dropDuplicateLogMatches, makeMatchId, readMatches, type MatchRecord } from './matches.js';
+import { dropDuplicateLogMatches, linkMatchStats, isMatchId, makeMatchId, readMatches, type MatchRecord } from './matches.js';
 import type { ServerPaths } from './paths.js';
+import type { GameMode } from './launcher.js';
+import { isGameMode } from './launcher.js';
+import { object, text, integer, timestamp, mapName, optionalBoolean } from './schema.js';
 
 export interface MatchStatsFile {
+  complete?: boolean;
+  mode?: GameMode;
   id: string;
   map: string;
   startedAt: number;
@@ -22,9 +27,15 @@ export interface MatchStatsFile {
   players: PlayerMatchStats[];
 }
 
-const OVERLAP_SLACK_MS = 5 * 60 * 1000;
-/** MR12: a side that reached 13 rounds won the match (overtime ends higher, still ≥ 13). */
-const WIN_ROUNDS = 13;
+/** Explicit lifecycle wins over score heuristics. Legacy backups only: MR12/MR8, MR3 overtime. */
+export function matchFinished(score: readonly number[], explicit?: boolean, mode: GameMode = 'competitive'): boolean {
+  if (explicit !== undefined) return explicit;
+  if (mode !== 'competitive' && mode !== 'wingman') return false;
+  const regulation = mode === 'wingman' ? 16 : 24;
+  const total = score[0] + score[1];
+  const target = total <= regulation ? regulation / 2 + 1 : regulation / 2 + 4 + Math.floor((total - regulation - 1) / 6) * 3;
+  return Number.isInteger(total) && Math.max(...score) >= target && Math.abs(score[0] - score[1]) >= 2;
+}
 
 export function statsDir(paths: ServerPaths): string {
   return path.join(paths.serverDir, 'lan-host', 'stats');
@@ -35,12 +46,24 @@ export async function saveMatchStats(paths: ServerPaths, snap: MatchStatsSnapsho
   if (!snap.map || !snap.startedAt || snap.rounds.length === 0) return null;
   const id = makeMatchId(snap.startedAt, snap.map);
   const file: MatchStatsFile = {
-    id, map: snap.map, startedAt: snap.startedAt, lastAt: now, finished: snap.phase === 'over',
+    id, map: snap.map, mode: snap.mode, complete: snap.complete, startedAt: snap.startedAt, lastAt: now, finished: snap.phase === 'over',
     score: snap.score, rounds: snap.rounds, players: snap.players,
   };
   await fs.mkdir(statsDir(paths), { recursive: true });
-  await fs.writeFile(path.join(statsDir(paths), `${id}.json`), JSON.stringify(file));
+  const dest = path.join(statsDir(paths), `${id}.json`);
+  await fs.writeFile(`${dest}.tmp`, JSON.stringify(file));
+  await fs.rename(`${dest}.tmp`, dest);
   return id;
+}
+
+export function validStatsFile(v: unknown): v is MatchStatsFile {
+  if (!object(v) || !isMatchId(v.id as string) || !mapName(v.map) || !timestamp(v.startedAt) || !timestamp(v.lastAt) || v.lastAt < v.startedAt || typeof v.finished !== 'boolean' || !optionalBoolean(v.complete)) return false;
+  if (v.mode !== undefined && !isGameMode(v.mode)) return false;
+  if (!object(v.score) || !integer(v.score.ct) || !integer(v.score.t) || !Array.isArray(v.rounds) || v.rounds.length > 1000 || !v.rounds.every((r) => object(r) && integer(r.round, 1, 1000) && ['CT', 'T', 'SPEC', 'NONE'].includes(r.winner as string) && text(r.reason))) return false;
+  const counters = ['deaths', 'assists', 'flashAssists', 'headshots', 'damage', 'utilityDamage', 'rounds', 'firstKills', 'firstDeaths', 'clutchesWon', 'clutchesLost', 'bestClutch', 'plants', 'defuses'];
+  return Array.isArray(v.players) && v.players.length <= 128 && v.players.every((p) => object(p) && text(p.key, 128) && text(p.name) && typeof p.bot === 'boolean' && ['CT', 'T', 'SPEC', 'NONE'].includes(p.team as string) && integer(p.kills, -1_000_000) && counters.every((k) => integer(p[k])) &&
+    Array.isArray(p.multiKills) && p.multiKills.length === 5 && p.multiKills.every((n) => integer(n)) && object(p.weapons) && Object.entries(p.weapons).length <= 128 && Object.entries(p.weapons).every(([k, w]) => /^[a-z0-9_]{1,64}$/i.test(k) && !['__proto__', 'constructor', 'prototype'].includes(k) && object(w) && integer(w.kills) && integer(w.headshots)) &&
+    object(p.special) && Object.entries(p.special).length <= 64 && Object.entries(p.special).every(([k, n]) => /^[a-z0-9_]{1,64}$/i.test(k) && !['__proto__', 'constructor', 'prototype'].includes(k) && integer(n)));
 }
 
 export async function readStatsFiles(paths: ServerPaths): Promise<MatchStatsFile[]> {
@@ -50,17 +73,17 @@ export async function readStatsFiles(paths: ServerPaths): Promise<MatchStatsFile
   for (const name of names) {
     if (!name.endsWith('.json')) continue;
     try {
-      const f = JSON.parse(await fs.readFile(path.join(dir, name), 'utf8')) as MatchStatsFile;
-      if (f && typeof f.map === 'string' && Array.isArray(f.players)) out.push(f);
+      const file = path.join(dir, name);
+      const stat = await fs.stat(file);
+      if (!stat.isFile() || stat.size > 4 * 1024 ** 2) continue;
+      const f = JSON.parse(await fs.readFile(file, 'utf8')) as MatchStatsFile;
+      if (validStatsFile(f) && `${f.id}.json` === name) out.push(f);
     } catch {
       // Half-written or foreign file: skip.
     }
   }
   return out;
 }
-
-const overlaps = (m: Pick<MatchRecord, 'map' | 'startedAt' | 'lastAt'>, f: MatchStatsFile) =>
-  m.map === f.map && m.startedAt <= f.lastAt + OVERLAP_SLACK_MS && f.startedAt <= m.lastAt + OVERLAP_SLACK_MS;
 
 /**
  * Removes the stats files of a deleted match (called with the record before it is removed).
@@ -69,12 +92,16 @@ const overlaps = (m: Pick<MatchRecord, 'map' | 'startedAt' | 'lastAt'>, f: Match
  */
 export async function deleteStatsFor(
   paths: ServerPaths,
-  match: Pick<MatchRecord, 'id' | 'map' | 'startedAt' | 'lastAt'>,
-  remaining: Pick<MatchRecord, 'id' | 'map' | 'startedAt' | 'lastAt'>[] = [],
+  match: MatchRecord,
+  remaining: MatchRecord[] = [],
 ): Promise<void> {
-  const others = remaining.filter((m) => m.id !== match.id);
+  const linked = linkMatchStats([...remaining.filter((m) => m.id !== match.id), match]);
+  const target = linked.find((m) => m.id === match.id)!;
+  const id = target.statsId ?? target.id;
+  const referenced = linked.some((m) => m.id !== target.id && (m.statsId ?? m.id) === id);
+  if (referenced) return;
   for (const f of await readStatsFiles(paths)) {
-    if (overlaps(match, f) && !others.some((m) => overlaps(m, f))) await fs.rm(path.join(statsDir(paths), `${f.id}.json`), { force: true });
+    if (f.map === target.map && f.id === id) await fs.rm(path.join(statsDir(paths), `${f.id}.json`), { force: true });
   }
 }
 
@@ -251,11 +278,11 @@ export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now 
   let ms = 0;
 
   for (const m of matches) {
-    const file = files.filter((f) => overlaps(m, f)).sort((a, b) => b.lastAt - a.lastAt)[0];
+    const file = files.find((f) => validStatsFile(f) && f.complete !== false && f.map === m.map && f.id === (m.statsId ?? m.id));
     const map = mapAcc.get(m.map) ?? { map: m.map, matches: 0, rounds: 0, ctRounds: 0, tRounds: 0, avgRounds: 0, reasons: {} };
     mapAcc.set(m.map, map);
     map.matches++;
-    const roundsPlayed = m.score.team1 + m.score.team2;
+    const roundsPlayed = file ? file.score.ct + file.score.t : m.score.team1 + m.score.team2;
     map.rounds += roundsPlayed;
     totalRounds += roundsPlayed;
     ms += Math.max(0, m.lastAt - m.startedAt);
@@ -263,7 +290,7 @@ export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now 
     let entry: StatsMatch;
     if (file) {
       const score: [number, number] = [file.score.ct, file.score.t];
-      const finished = file.finished || Math.max(...score) >= WIN_ROUNDS;
+      const finished = matchFinished(score, file.finished, file.mode ?? m.mode);
       entry = {
         id: m.id, map: m.map, startedAt: m.startedAt, durationMin: Math.round((m.lastAt - m.startedAt) / 60000),
         labels: ['CT', 'T'], score, finished, detailed: true,
@@ -328,16 +355,17 @@ export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now 
       }
     } else {
       const score: [number, number] = [m.score.team1, m.score.team2];
-      const finished = m.finished === true || Math.max(...score) >= WIN_ROUNDS;
+      const finished = matchFinished(score, m.finished, m.mode);
       entry = {
         id: m.id, map: m.map, startedAt: m.startedAt, durationMin: Math.round((m.lastAt - m.startedAt) / 60000),
         labels: m.teamLabels ?? ['Team A', 'Team B'], score, finished, detailed: false, rounds: [], players: [],
       };
-      for (const p of m.players) {
+      for (const [index, p] of m.players.entries()) {
         const side = p.team === 1 ? 'A' : 'B';
         // Backups have names only: join a player already known by SteamID under the same name.
-        const known = [...accs.values()].find((x) => x.name === p.name && !x.key.startsWith('name:'));
-        const a = known ?? acc(`name:${p.name}`, p.name, false, m.startedAt);
+        const known = [...accs.values()].filter((x) => x.name === p.name && !x.key.startsWith('name:'));
+        const ambiguous = m.players.filter((x) => x.name === p.name).length > 1 || known.length > 1;
+        const a = !ambiguous && known.length === 1 ? known[0] : acc(ambiguous ? `name:${m.id}:${index}:${p.name}` : `name:${p.name}`, p.name, false, m.startedAt);
         a.matches++;
         a.rounds += roundsPlayed;
         a.kills += p.kills;
@@ -414,7 +442,7 @@ export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now 
 }
 
 /** Reads the archive and builds the report. */
-export async function loadStats(paths: ServerPaths): Promise<StatsReport> {
+export async function loadStats(paths: ServerPaths, before = Infinity): Promise<StatsReport> {
   const [records, files] = await Promise.all([readMatches(paths), readStatsFiles(paths)]);
-  return buildStats(records, files);
+  return buildStats(records.filter((m) => m.lastAt <= before), files.filter((f) => f.lastAt <= before));
 }

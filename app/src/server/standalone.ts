@@ -21,8 +21,12 @@ await settings.load();
 if (await importLegacyEnv(settings, path.join(repoRoot, '.env'))) console.log('Imported RCON password / token from .env');
 
 const publicIp = createPublicIpProvider();
-const live = createLiveApp({ token: (await settings.load()).liveToken, liveUiDir: path.join(appRoot, 'ui', 'live'), publicIp });
-live.setServerInfo(createServerInfoProvider(settings, live.match));
+const currentSettings = await settings.load();
+const live = createLiveApp({ token: currentSettings.liveToken, liveUiDir: path.join(appRoot, 'ui', 'live'), publicIp,
+  publicPolicy: () => ({ eventMode: currentSettings.eventMode, spectatorDelaySeconds: currentSettings.spectatorDelaySeconds }) });
+live.match.reset(null, currentSettings.mode);
+const serverInfo = createServerInfoProvider(settings, live.match);
+live.setServerInfo(serverInfo);
 // 0.0.0.0: the friends' page is meant to be opened from other PCs, phones and TVs on the LAN.
 const listening = await listenOnFirstFreePort(live.app, livePortCandidates(process.env.LIVE_PORT));
 const livePort = listening?.port ?? 0;
@@ -31,6 +35,7 @@ if (listening) console.log(`Friends page (join + scoreboard) at http://localhost
 const app = createApp({
   live: listening ? { port: livePort, match: live.match, setHooks: live.setHooks, getVeto: live.getVeto, recordResult: live.recordResult, setResult: live.setResult } : undefined,
   publicIp,
+  serverInfo,
   settings,
   archiveIntervalMs: 20_000,
   bundledManifestPath: path.join(repoRoot, 'manifest.json'),

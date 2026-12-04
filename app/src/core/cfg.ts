@@ -12,10 +12,10 @@ export function stripRconPassword(content: string): { content: string; changed: 
   return { content: stripped, changed: stripped !== content };
 }
 
-/** Copy the repo cfg templates into the server and make sure none of them sets rcon_password. */
+/** Install missing templates only; updates never overwrite the host's custom server/plugin cfg. */
 export async function syncCfgTemplates(templatesDir: string, serverCfgDir: string): Promise<void> {
   await fs.mkdir(serverCfgDir, { recursive: true });
-  await fs.cp(templatesDir, serverCfgDir, { recursive: true, force: true });
+  await fs.cp(templatesDir, serverCfgDir, { recursive: true, force: false, errorOnExist: false });
   await stripRconPasswordInFile(path.join(serverCfgDir, 'server.cfg'));
 }
 

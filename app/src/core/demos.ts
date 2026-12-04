@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ServerPaths } from './paths.js';
+import { BoundedCache } from './boundedCache.js';
 
 export interface DemoFile {
   name: string;
@@ -81,12 +82,11 @@ export function parseDemoFileInfo(header: Buffer, tail: Buffer | null): number |
   }
 }
 
-const infoCache = new Map<string, DemoInfo>();
+const infoCache = new BoundedCache<string, { size: number; mtime: number; info: DemoInfo }>();
 
 export async function readDemoInfo(demo: DemoFile): Promise<DemoInfo> {
-  const key = `${demo.path}|${demo.size}|${demo.mtime}`;
-  const cached = infoCache.get(key);
-  if (cached) return cached;
+  const cached = infoCache.get(demo.path);
+  if (cached?.size === demo.size && cached.mtime === demo.mtime && cached.info.complete) return cached.info;
   let durationSec: number | null = null;
   const fh = await fs.open(demo.path, 'r').catch(() => null);
   if (fh) {
@@ -109,6 +109,6 @@ export async function readDemoInfo(demo: DemoFile): Promise<DemoInfo> {
     complete: durationSec !== null,
     test: durationSec !== null ? durationSec < TEST_DEMO_SECONDS : demo.size < TEST_DEMO_BYTES,
   };
-  infoCache.set(key, info);
+  infoCache.set(demo.path, { size: demo.size, mtime: demo.mtime, info });
   return info;
 }

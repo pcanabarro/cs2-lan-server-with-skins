@@ -79,8 +79,9 @@ if errorlevel 1 (
 
 echo [2/9] Stopping running CS2 dedicated server (if any)...
 set "FAILED_STEP=2/9 stop dedicated server"
+set "CS2_TARGET_EXE=%SERVER_DIR%\game\bin\win64\cs2.exe"
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "Get-CimInstance Win32_Process -Filter 'Name=''cs2.exe''' | Where-Object { $_.CommandLine -like '*-dedicated*' } | ForEach-Object { Write-Host ('Stopping PID ' + $_.ProcessId); Stop-Process -Id $_.ProcessId -Force }" || goto :error
+  "$ErrorActionPreference='Stop'; $target=[IO.Path]::GetFullPath($env:CS2_TARGET_EXE); $rows=@(Get-CimInstance Win32_Process -Filter 'Name=''cs2.exe'''); foreach($p in $rows){ if(-not $p.CommandLine){ throw 'Cannot inspect CS2 identity; refusing setup.' }; if($p.CommandLine -notmatch '(^|\s)-dedicated(\s|$)'){ continue }; if(-not $p.ExecutablePath){ throw 'Cannot inspect dedicated executable; refusing setup.' }; if([IO.Path]::GetFullPath($p.ExecutablePath) -ne $target){ continue }; $port=27015; if($p.CommandLine -match '(?i)(?:^|\s)-port\s+(\d+)(?:\s|$)'){ $port=[int]$matches[1] }; if($port -ne 27015){ continue }; Write-Host ('Stopping this instance PID ' + $p.ProcessId); Stop-Process -Id $p.ProcessId -Force }" || goto :error
 
 if "%SKIP_CS2_UPDATE%"=="1" (
   echo [3/9] Skipping CS2 server update ^(--skip-cs2-update^).

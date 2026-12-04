@@ -41,7 +41,7 @@ The page has three public tabs (`#score`, `#stats`, `#veto`; scripts `common.js`
   clutches, plants/defuses, kills per weapon, wallbangs/no-scopes/through smoke). The report merges these with the match
   archive (backup-only matches count K/D/A and MVPs): totals, sortable leaderboard with player details, records, maps
   (CT/T round split), weapons, match history. Names only: SteamIDs stay on disk. Deleting a match deletes its stats file.
-- **Veto** (`src/core/veto.ts`, `/api/veto*`): one shared session in memory. Pool + BO1/BO3/BO5, ban & pick (two bans,
+- **Veto** (`src/core/veto.ts`, `/api/veto*`): one shared session persisted in `lan-host/veto.json`. Pool + BO1/BO3/BO5, ban & pick (two bans,
   picks, remaining bans, decider; the other team picks the side, or knife) or random draw. Whoever starts it gets a
   creator token; captains claim a team on their phone (token in localStorage). The creator and the host PC can act for
   either team. Host PC only: **Load on server** sets `mp_teamname_1/2` and runs `changelevel`.
@@ -67,3 +67,8 @@ Release (auto-update for everyone who installed): bump `version` in `package.jso
 the installer to GitHub Releases; installed apps download it and ask to restart.
 
 Layout: `src/core` (pure logic, tested in `test/`), `src/server` (HTTP API), `src/electron` (window), `ui/` (front-end).
+
+Current branch reliability/event changes and the required Windows verification checklist:
+[`docs/QA-reliability-fixes.md`](../docs/QA-reliability-fixes.md). Event mode is configured in Settings;
+public spectator data is delayed, and captains require host approval in the Friends preview.
+Setup now verifies plugin hashes and keeps recoverable backups of plugins/configs, not Steam's game content.

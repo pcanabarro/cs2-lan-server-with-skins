@@ -8,6 +8,7 @@ import { createApp } from '../server/app.js';
 import { createLiveApp, listenOnFirstFreePort, livePortCandidates } from '../server/live.js';
 import { createPublicIpProvider } from '../core/publicIp.js';
 import { createServerInfoProvider } from '../server/serverInfo.js';
+import { isPanelNavigation } from '../core/navigation.js';
 
 const { autoUpdater } = electronUpdater;
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -50,8 +51,12 @@ if (!app.requestSingleInstanceLock()) {
     // Friends' page (join card + live scoreboard) on the LAN: http://<pc>.local on port 80, 3001 as fallback.
     // If no port is free the app still works without it.
     const publicIp = createPublicIpProvider();
-    const live = createLiveApp({ token: (await settings.load()).liveToken, liveUiDir: path.join(uiDir, 'live'), publicIp });
-    live.setServerInfo(createServerInfoProvider(settings, live.match));
+    const currentSettings = await settings.load();
+    const live = createLiveApp({ token: currentSettings.liveToken, liveUiDir: path.join(uiDir, 'live'), publicIp,
+      publicPolicy: () => ({ eventMode: currentSettings.eventMode, spectatorDelaySeconds: currentSettings.spectatorDelaySeconds }) });
+    live.match.reset(null, currentSettings.mode);
+    const serverInfo = createServerInfoProvider(settings, live.match);
+    live.setServerInfo(serverInfo);
     const listening = await listenOnFirstFreePort(live.app, livePortCandidates(process.env.CS2_LAN_HOST_LIVE_PORT));
     liveEnabled = listening !== null;
     liveServer = listening?.server ?? null;
@@ -61,6 +66,7 @@ if (!app.requestSingleInstanceLock()) {
       settings,
       live: liveEnabled ? { port: livePort, match: live.match, setHooks: live.setHooks, getVeto: live.getVeto, recordResult: live.recordResult, setResult: live.setResult } : undefined,
       publicIp,
+      serverInfo,
       archiveIntervalMs: 20_000,
       bundledManifestPath: path.join(resourcesRoot, 'manifest.json'),
       cfgTemplatesDir: path.join(resourcesRoot, 'cfg'),
@@ -114,7 +120,7 @@ function createWindow() {
   });
   // Never navigate the app window away from the panel.
   window.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith(PANEL_URL)) {
+    if (!isPanelNavigation(url, PANEL_URL)) {
       event.preventDefault();
       if (/^https?:\/\//.test(url)) void shell.openExternal(url);
     }
@@ -193,15 +199,19 @@ function createTray() {
 }
 
 function registerIpc() {
-  ipcMain.handle('pick-folder', async () => {
+  const authorize = (event: Electron.IpcMainInvokeEvent) => {
+    if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || !isPanelNavigation(event.senderFrame.url, PANEL_URL)) throw new Error('Forbidden IPC sender.');
+  };
+  ipcMain.handle('pick-folder', async (event) => {
+    authorize(event);
     const result = await dialog.showOpenDialog(window!, {
       title: 'Choose where to install the CS2 server (~80 GB)',
       properties: ['openDirectory', 'createDirectory'],
     });
     return result.canceled ? null : result.filePaths[0] ?? null;
   });
-  ipcMain.handle('app-version', () => app.getVersion());
-  ipcMain.handle('check-updates', () => checkForUpdates(true));
+  ipcMain.handle('app-version', (event) => { authorize(event); return app.getVersion(); });
+  ipcMain.handle('check-updates', (event) => { authorize(event); return checkForUpdates(true); });
 }
 
 // ---------- auto-update (GitHub Releases) ----------

@@ -1,0 +1,25 @@
+name: Test app
+on:
+  pull_request:
+    paths: ['app/**', 'cfg/**', 'manifest.json', '.github/workflows/test-app.yml']
+  push:
+    branches: ['master', 'fix/live-after-stop']
+    paths: ['app/**', 'cfg/**', 'manifest.json', '.github/workflows/test-app.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm test

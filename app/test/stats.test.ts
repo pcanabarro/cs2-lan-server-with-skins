@@ -121,7 +121,7 @@ describe('stats report', () => {
     m.ingest(lines('World triggered "Match_Start" on "de_mirage"', 'World triggered "Round_Start"', kill(CT1, T1), 'Team "CT" triggered "SFUI_Notice_CTs_Win" (CT "1") (T "0")'));
     await saveMatchStats(paths, m.statsSnapshot(), t0 + 60000);
     // Same match, two records: the log one is deleted, the backup one (10 s later) stays.
-    const backupTwin = { ...logRecord, id: '20261202-200010_de_mirage', startedAt: t0 + 10000 };
+    const backupTwin = { ...logRecord, id: '20261202-200010_de_mirage', statsId: logRecord.id, startedAt: t0 + 10000 };
     await deleteStatsFor(paths, logRecord, [logRecord, backupTwin]);
     expect(await readStatsFiles(paths)).toHaveLength(1);
     await deleteStatsFor(paths, backupTwin, [backupTwin]);

@@ -30,9 +30,13 @@ export interface LaunchOptions {
 
 const MAP_NAME = /^[a-z0-9_]{2,64}$/i;
 
+export function isGameMode(value: unknown): value is GameMode {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(GAME_MODES, value);
+}
+
 export function validateLaunchOptions(o: LaunchOptions): void {
   if (!MAP_NAME.test(o.map)) throw new Error(`Invalid map name: ${o.map}`);
-  if (!(o.mode in GAME_MODES)) throw new Error(`Invalid game mode: ${o.mode}`);
+  if (!isGameMode(o.mode)) throw new Error(`Invalid game mode: ${o.mode}`);
   if (o.network !== 'lan' && o.network !== 'internet') throw new Error(`Invalid network mode: ${o.network}`);
   if (!o.rconPassword) throw new Error('RCON password is empty.');
   if (o.logUrl !== undefined && !/^http:\/\/127\.0\.0\.1:\d+\/log\/[a-f0-9]+$/.test(o.logUrl)) throw new Error('Invalid log URL.');

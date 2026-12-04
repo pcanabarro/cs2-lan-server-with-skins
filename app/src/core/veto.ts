@@ -208,7 +208,7 @@ export function seriesProgress(state: Pick<VetoState, 'format' | 'series'>): Ser
   const wins: [number, number] = [0, 0];
   for (const m of state.series) if (m.result && m.result.winner !== null) wins[m.result.winner]++;
   const winner: TeamIndex | null = wins[0] >= needed ? 0 : wins[1] >= needed ? 1 : null;
-  const next = winner !== null ? null : state.series.findIndex((m) => !m.result);
+  const next = winner !== null || state.series.some((m) => m.result?.winner === null) ? null : state.series.findIndex((m) => !m.result);
   return { wins, needed, winner, next: next === -1 || next === null ? null : next };
 }
 

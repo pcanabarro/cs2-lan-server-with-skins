@@ -130,7 +130,7 @@ Inventory Simulator settings in `cfg/InventorySimulator/config.cfg`.
 ## Security
 
 - Secrets live in `.env` (scripts) or the app settings (token encrypted with Windows DPAPI). Never commit them.
-- The friends page is read-only: no RCON, no settings, no SteamIDs. The control panel only answers on the host PC.
+- The friends page exposes no RCON, settings or SteamIDs. It allows map-veto participation; event mode requires host approval for captains and delays public match data. The control panel only answers on the host PC.
 
 Skins come from Inventory Simulator. Valve's server guidelines do not allow them on public servers: this project is
 meant for LAN parties and private games between friends.

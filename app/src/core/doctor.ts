@@ -61,7 +61,7 @@ export interface DoctorProbes {
   readInstallMarker(paths: ServerPaths): Promise<InstallMarker | null>;
   readMetamodEnabled(gameinfo: string): Promise<boolean | null>;
   isFaceitRunning(): Promise<boolean>;
-  dedicatedServerPids(): Promise<number[]>;
+  dedicatedServerPids(paths: ServerPaths): Promise<number[]>;
   portOwners(port: number): Promise<PortOwner[]>;
   firewallAllowsProgram(exe: string, protocol?: 'UDP' | 'TCP', port?: number): Promise<boolean | null>;
   cfgFilesWithRcon(cfgDir: string): Promise<string[]>;
@@ -85,7 +85,7 @@ export const realProbes: DoctorProbes = {
   readInstallMarker,
   readMetamodEnabled,
   isFaceitRunning,
-  dedicatedServerPids: async () => (await findDedicatedServers()).map((s) => s.pid),
+  dedicatedServerPids: async (paths) => (await findDedicatedServers(paths)).map((s) => s.pid),
   portOwners,
   firewallAllowsProgram,
   cfgFilesWithRcon: async (cfgDir) => {
@@ -143,7 +143,7 @@ export async function runDoctor(input: DoctorInput, probes: DoctorProbes = realP
       safe(probes.readInstalledCs2(paths), { installed: false, patchVersion: null, versionDate: null, buildId: null }),
       safe(probes.freeDiskBytes(paths.serverDir), null),
       safe(probes.isFaceitRunning(), false),
-      safe(probes.dedicatedServerPids(), [] as number[]),
+      safe(probes.dedicatedServerPids(paths), [] as number[]),
       safe(probes.portOwners(port), [] as PortOwner[]),
       safe(probes.readInstallMarker(paths), null),
       safe(probes.readMetamodEnabled(paths.gameinfo), null),

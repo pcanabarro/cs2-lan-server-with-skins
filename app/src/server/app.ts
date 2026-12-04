@@ -1,27 +1,30 @@
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import QRCode from 'qrcode';
 import type { MatchState } from '../core/live/match.js';
 import { findDemo, listDemos } from '../core/demos.js';
 import { applyAutoFixes, applyFix, runDoctor, type CheckResult } from '../core/doctor.js';
-import { GAME_MODES, launchServer, type GameMode, type NetworkMode } from '../core/launcher.js';
+import { GAME_MODES, isGameMode, launchServer, type GameMode, type NetworkMode } from '../core/launcher.js';
 import { loadManifest, type LoadedManifest } from '../core/manifest.js';
 import { serverPaths } from '../core/paths.js';
 import { isSkinsPluginActive, readInstallMarker } from '../core/plugins.js';
-import { findDedicatedServers, forgetServerLookup, isFaceitRunning, stopDedicatedServers } from '../core/processes.js';
-import { parseStatusMap, parseStatusPlayers, RconCommandError, sendRcon } from '../core/rcon.js';
+import { findDedicatedServers, forgetServerLookup, isFaceitRunning, rememberServer, stopDedicatedServers } from '../core/processes.js';
+import { parseStatusMap, parseStatusPlayers, RconCommandError, sendRcon as sendRconCommand, type RconTarget } from '../core/rcon.js';
 import { runSetup } from '../core/setup.js';
 import type { Settings, SettingsStore } from '../core/settings.js';
 import { readInstalledCs2, type SteamcmdProgress } from '../core/steamcmd.js';
 import { lanAddresses, liveUrls } from './live.js';
 import { freeDiskBytes } from '../core/system.js';
 import { FULL_INSTALL_BYTES } from '../core/doctor.js';
-import { archivedRoundPath, deleteMatch, dropDuplicateLogMatches, isMatchId, listMatchHistory, readMatches, RESTORE_FILE, saveLogMatch, setDemoValid, stageRestore, syncMatchArchive } from '../core/matches.js';
+import { archivedRoundPath, deleteMatch, dropDuplicateLogMatches, isMatchId, listMatchHistory, parseBackup, readMatches, RESTORE_FILE, saveLogMatch, setDemoValid, stageRestore, syncMatchArchive } from '../core/matches.js';
 import { deleteStatsFor, loadStats, saveMatchStats } from '../core/stats.js';
 import type { PublicHooks, SavedVeto } from './live.js';
 import { seriesProgress, type TeamIndex, type VetoState } from '../core/veto.js';
+import { isTrustedHostRequest } from './security.js';
+export { isOwnHostName } from './security.js';
+import type { PublicServerInfo } from './serverInfo.js';
+import { recoverSetup } from '../core/setupTransaction.js';
 
 export interface AppContext {
   settings: SettingsStore;
@@ -39,6 +42,7 @@ export interface AppContext {
   };
   /** Public IPv4 of this PC, shown in internet mode so the host can send friends the connect command. */
   publicIp?: () => Promise<string | null>;
+  serverInfo?: () => Promise<PublicServerInfo>;
   /** How often to check that the server still runs while a match is live (default 5 s; 0 = never, for tests). */
   liveWatchMs?: number;
   /** Copy new round backups into the match archive every N ms (0/undefined = only on demand). */
@@ -59,18 +63,6 @@ interface SetupJob {
   startAfter: StartRequest | null;
 }
 
-/**
- * Host names that mean "this PC": localhost, its computer name (also .local) and its own IPs.
- * Opening http://nitron/config on the host must work; any other name (a DNS-rebinding page) must not.
- */
-export function isOwnHostName(hostHeader: string | undefined): boolean {
-  const host = (hostHeader ?? '').toLowerCase().replace(/^\[(.*)\](:\d+)?$/, '$1').replace(/:\d+$/, '');
-  if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return true;
-  const name = os.hostname().toLowerCase();
-  if (host === name || host === `${name}.local`) return true;
-  return Object.values(os.networkInterfaces()).some((list) => (list ?? []).some((a) => a.address.toLowerCase() === host));
-}
-
 interface StartRequest {
   map: string;
   mode: GameMode;
@@ -89,15 +81,19 @@ export function createApp(ctx: AppContext) {
   let manifestCache: LoadedManifest | null = null;
 
   const paths = async () => serverPaths((await ctx.settings.load()).serverDir);
+  const sendRcon = async (command: string, target: RconTarget) => {
+    forgetServerLookup();
+    if (!(await findDedicatedServers(await paths())).length) throw new Error('This server instance is not running.');
+    return sendRconCommand(command, target);
+  };
   const getManifest = async (refresh = false) => {
     if (!manifestCache || refresh) manifestCache = await loadManifest({ bundledPath: ctx.bundledManifestPath });
     return manifestCache;
   };
 
-  // Only answer requests addressed to localhost: blocks DNS-rebinding pages
-  // from driving RCON / setup through the user's browser.
+  // Local peer + configured host + same origin: shared authority boundary for the panel.
   app.use((req: Request, res: Response, next: NextFunction) => {
-    if (isOwnHostName(req.headers.host)) return next();
+    if (isTrustedHostRequest(req)) return next();
     res.status(403).json({ success: false, error: 'Forbidden host' });
   });
   app.use(express.json({ limit: '64kb' }));
@@ -107,28 +103,48 @@ export function createApp(ctx: AppContext) {
     (fn: (req: Request, res: Response) => Promise<unknown>) =>
     (req: Request, res: Response) =>
       fn(req, res).catch((err: Error) => res.status(500).json({ success: false, error: err.message }));
+  let powerBusy = false;
+  const powerWrap = (fn: (req: Request, res: Response) => Promise<unknown>) => wrap(async (req, res) => {
+    if (powerBusy || job.running) return res.status(409).json({ success: false, error: 'Another server operation is in progress.' });
+    powerBusy = true;
+    try { return await fn(req, res); } finally { powerBusy = false; }
+  });
 
   app.get('/api/status', wrap(async (_req, res) => {
     const p = await paths();
     const [servers, faceit, cs2, plugins, skinsActive] = await Promise.all([
-      findDedicatedServers(), isFaceitRunning(), readInstalledCs2(p), readInstallMarker(p), isSkinsPluginActive(p),
+      findDedicatedServers(p), isFaceitRunning(), readInstalledCs2(p), readInstallMarker(p), isSkinsPluginActive(p),
     ]);
-    res.json({ running: servers.length > 0, faceit, cs2, plugins, skinsActive, setupRunning: job.running });
+    const readiness = ctx.serverInfo ? await ctx.serverInfo() : null;
+    res.json({ running: servers.length > 0, faceit, cs2, plugins, skinsActive, setupRunning: job.running, readiness });
   }));
 
   app.get('/api/settings', wrap(async (_req, res) => {
     res.json({ settings: await ctx.settings.toPublic(), gameModes: GAME_MODES });
   }));
 
-  app.put('/api/settings', wrap(async (req, res) => {
+  app.put('/api/settings', powerWrap(async (req, res) => {
     const b = req.body ?? {};
     const patch: Record<string, unknown> = {};
+    const current = await ctx.settings.load();
+    if (b.serverDir && b.serverDir !== current.serverDir && (await findDedicatedServers(serverPaths(current.serverDir))).length) return res.status(409).json({ success: false, error: 'Stop this instance before changing its folder.' });
+    if (b.serverDir && b.serverDir !== current.serverDir) {
+      if (ctx.live?.getVeto?.()) return res.status(409).json({ success: false, error: 'Clear the current veto before changing its server folder.' });
+      await syncArchive();
+      cancelMapTimers();
+      ctx.live?.match.reset();
+    }
     if (typeof b.hostname === 'string' && b.hostname.trim()) patch.hostname = b.hostname.trim().slice(0, 64);
     if (typeof b.skinsEnabled === 'boolean') patch.skinsEnabled = b.skinsEnabled;
     if (typeof b.pluginsEnabled === 'boolean') patch.pluginsEnabled = b.pluginsEnabled;
     if (typeof b.onboarded === 'boolean') patch.onboarded = b.onboarded;
     if (b.network === 'lan' || b.network === 'internet') patch.network = b.network;
-    if (typeof b.mode === 'string' && b.mode in GAME_MODES) patch.mode = b.mode;
+    if (b.mode !== undefined && !isGameMode(b.mode)) return res.status(400).json({ success: false, error: 'Invalid game mode.' });
+    if (isGameMode(b.mode)) patch.mode = b.mode;
+    if (typeof b.eventMode === 'boolean') patch.eventMode = b.eventMode;
+    if (b.spectatorDelaySeconds !== undefined) patch.spectatorDelaySeconds = b.spectatorDelaySeconds;
+    if (b.setupBackupKeepCount !== undefined) patch.setupBackupKeepCount = b.setupBackupKeepCount;
+    if (b.setupBackupMaxMB !== undefined) patch.setupBackupMaxMB = b.setupBackupMaxMB;
     if (typeof b.map === 'string') patch.map = b.map;
     if (typeof b.serverDir === 'string' && /^[a-z]:\\/i.test(b.serverDir)) patch.serverDir = b.serverDir;
     await ctx.settings.update(patch);
@@ -166,7 +182,7 @@ export function createApp(ctx: AppContext) {
     log(`Plugin versions from ${source} manifest (verified ${manifest.verifiedAt}).`);
     runSetup(
       { paths: serverPaths(settings.serverDir), manifest, cfgTemplatesDir: ctx.cfgTemplatesDir },
-      { updateCs2, skinsEnabled: settings.skinsEnabled, pluginsEnabled: settings.pluginsEnabled },
+      { updateCs2, skinsEnabled: settings.skinsEnabled, pluginsEnabled: settings.pluginsEnabled, backupPolicy: { keepCount: settings.setupBackupKeepCount, maxMB: settings.setupBackupMaxMB } },
       {
         log,
         step: (i, total, title) => {
@@ -206,7 +222,8 @@ export function createApp(ctx: AppContext) {
    * (and the server starts when it ends), blocking problems are reported.
    */
   const startServer = async (req: StartRequest, allowSetup = false): Promise<StartResult> => {
-    if ((await findDedicatedServers()).length > 0) return { success: false, message: 'Server is already running.' };
+    if ((await findDedicatedServers(await paths())).length > 0) return { success: false, message: 'Server is already running.' };
+    await recoverSetup(await paths());
     await ctx.settings.update(req);
     let input = await doctorInput();
     let checks = await runDoctor(input);
@@ -241,13 +258,14 @@ export function createApp(ctx: AppContext) {
     const skins = s.skinsEnabled && s.pluginsEnabled;
     // Save the rounds of a crashed match before the new server can overwrite them.
     await syncArchive();
-    await launchServer(input.paths, {
+    const pid = await launchServer(input.paths, {
       ...req, hostname: s.hostname, rconPassword: s.rconPassword, gslt, skinsEnabled: skins,
       maxPlayers: req.mode === 'deathmatch' ? 16 : undefined,
       logUrl: ctx.live ? `http://127.0.0.1:${ctx.live.port}/log/${s.liveToken}` : undefined,
     });
     forgetServerLookup();
-    ctx.live?.match.reset(req.map);
+    await rememberServer(input.paths, pid).catch((err: Error) => log(`Instance marker: ${err.message}`));
+    ctx.live?.match.reset(req.map, req.mode);
     const warnings = [...fixed.map((f) => `Fixed: ${f}`), ...checks.filter((c) => c.status === 'warn').map((c) => `${c.title}: ${c.message}`)];
     return {
       success: true,
@@ -257,8 +275,11 @@ export function createApp(ctx: AppContext) {
     };
   };
 
-  app.post('/api/setup', wrap(async (req, res) => {
+  app.post('/api/setup', powerWrap(async (req, res) => {
     if (job.running) return res.json({ success: false, message: 'Setup is already running.' });
+    cancelMapTimers();
+    await syncArchive();
+    ctx.live?.match.reset();
     await startSetupJob(req.body?.updateCs2 !== false);
     res.json({ success: true, message: 'Setup started.' });
   }));
@@ -268,7 +289,7 @@ export function createApp(ctx: AppContext) {
   }));
 
   /** "Verificar e corrigir": safe fixes now, Setup when the server or plugins are outdated. */
-  app.post('/api/doctor/fix-all', wrap(async (_req, res) => {
+  app.post('/api/doctor/fix-all', powerWrap(async (_req, res) => {
     if (job.running) return res.json({ success: false, message: 'Setup is already running.' });
     const input = await doctorInput();
     const before = await runDoctor(input);
@@ -276,7 +297,7 @@ export function createApp(ctx: AppContext) {
     const needsCs2 = before.some((c) => c.status !== 'ok' && c.fix?.kind === 'setup-cs2');
     const needsPlugins = before.some((c) => c.status !== 'ok' && c.fix?.kind === 'setup');
     if (needsCs2 || needsPlugins) {
-      if ((await findDedicatedServers()).length > 0) {
+      if ((await findDedicatedServers(await paths())).length > 0) {
         messages.push('Setup is needed but the server is running: stop it and click again.');
       } else {
         await startSetupJob(needsCs2);
@@ -287,14 +308,14 @@ export function createApp(ctx: AppContext) {
     res.json({ success: true, messages, manual: manual.map((c) => c.id), checks: await runDoctor(await doctorInput()) });
   }));
 
-  app.post('/api/doctor/fix', wrap(async (req, res) => {
+  app.post('/api/doctor/fix', powerWrap(async (req, res) => {
     const id = typeof req.body?.id === 'string' ? req.body.id : '';
     const input = await doctorInput();
     const check = (await runDoctor(input)).find((c) => c.id === id);
     if (!check?.fix) return res.json({ success: false, message: 'Nothing to fix.' });
     if (check.fix.kind === 'setup' || check.fix.kind === 'setup-cs2') {
       if (job.running) return res.json({ success: false, message: 'Setup is already running.' });
-      if ((await findDedicatedServers()).length > 0) return res.json({ success: false, message: 'Stop the server first.' });
+      if ((await findDedicatedServers(await paths())).length > 0) return res.json({ success: false, message: 'Stop the server first.' });
       await startSetupJob(check.fix.kind === 'setup-cs2');
       return res.json({ success: true, message: 'Setup started.', setupStarted: true });
     }
@@ -304,23 +325,27 @@ export function createApp(ctx: AppContext) {
 
   app.get('/api/setup', (_req, res) => res.json(job));
 
-  app.post('/api/start', wrap(async (req, res) => {
+  app.post('/api/start', powerWrap(async (req, res) => {
     if (job.running) return res.json({ success: false, message: 'Wait for Setup to finish.' });
     const s = await ctx.settings.load();
     const map = typeof req.body?.map === 'string' && /^[a-z0-9_]{2,64}$/i.test(req.body.map) ? req.body.map : s.map;
-    const mode = (typeof req.body?.mode === 'string' && req.body.mode in GAME_MODES ? req.body.mode : s.mode) as GameMode;
+    if (req.body?.mode !== undefined && !isGameMode(req.body.mode)) return res.status(400).json({ success: false, error: 'Invalid game mode.' });
+    const mode = isGameMode(req.body?.mode) ? req.body.mode : s.mode;
     const network = (req.body?.network === 'internet' || req.body?.network === 'lan' ? req.body.network : s.network) as NetworkMode;
     res.json(await startServer({ map, mode, network }, true));
   }));
 
-  app.post('/api/stop', wrap(async (_req, res) => {
-    const n = await stopDedicatedServers();
+  app.post('/api/stop', powerWrap(async (_req, res) => {
+    cancelMapTimers();
+    await syncArchive();
+    const n = await stopDedicatedServers(await paths());
     // The log stops with the server: nothing would tell the live match it ended.
     ctx.live?.match.reset();
     res.json(n > 0 ? { success: true, message: 'Server stopped.' } : { success: false, message: 'Server is not running.' });
   }));
 
   app.post('/api/rcon', wrap(async (req, res) => {
+    if (job.running || powerBusy) return res.status(409).json({ success: false, error: 'Wait for the server operation to finish.' });
     const command = typeof req.body?.command === 'string' ? req.body.command.trim() : '';
     if (!command) return res.status(400).json({ success: false, error: 'No command provided' });
     try {
@@ -347,6 +372,17 @@ export function createApp(ctx: AppContext) {
     if (!/^[a-z]:\\/i.test(dir)) return res.status(400).json({ success: false, error: 'Use a full Windows path, e.g. C:\\cs2server' });
     const [free, cs2] = await Promise.all([freeDiskBytes(dir), readInstalledCs2(serverPaths(dir))]);
     res.json({ success: true, free, required: FULL_INSTALL_BYTES, installed: cs2.installed, patchVersion: cs2.patchVersion });
+  }));
+
+  app.get('/api/connectivity', wrap(async (_req, res) => {
+    const input = await doctorInput();
+    const checks = await runDoctor(input);
+    const readiness = ctx.serverInfo ? await ctx.serverInfo() : null;
+    res.json({ readiness, checks: checks.filter((c) => ['port', 'firewall', 'live-firewall', 'gslt', 'cs2-update'].includes(c.id)),
+      addresses: ctx.live ? liveUrls(ctx.live.port) : [],
+      guidance: input.settings.network === 'internet'
+        ? 'Forward game UDP 27015. Do not expose RCON to the internet. Compare router WAN IP to your public IP; a private/CGNAT WAN requires your ISP or a hosting/VPN solution. Reachability from outside is not verified by this local test.'
+        : 'Use the IPv4/QR if .local does not resolve. Devices must share the LAN; guest Wi-Fi/client isolation and the Windows firewall can block access.' });
   }));
 
   app.get('/api/live/info', wrap(async (_req, res) => {
@@ -408,23 +444,24 @@ export function createApp(ctx: AppContext) {
     if (ctx.liveWatchMs !== 0) {
       setInterval(async () => {
         if (match.snapshot().phase === 'idle') return;
-        const running = await findDedicatedServers().then((p) => p.length > 0, () => true);
+        const running = await findDedicatedServers(await paths()).then((p) => p.length > 0, () => true);
         if (!running) match.reset();
       }, ctx.liveWatchMs ?? 5000).unref();
     }
 
     // The public page's Stats tab and the veto's "load map" (host PC only) use the panel's paths and RCON.
     ctx.live.setHooks?.({
-      stats: async () => {
+      stats: async (before) => {
         await syncArchive();
-        return loadStats(await paths());
+        return loadStats(await paths(), before);
       },
       loadMap: loadMapOnServer,
       saveVeto: async (veto) => {
         const file = path.join((await paths()).serverDir, 'lan-host', 'veto.json');
         if (!veto) return void (await fs.rm(file, { force: true }));
         await fs.mkdir(path.dirname(file), { recursive: true });
-        await fs.writeFile(file, JSON.stringify(veto));
+        await fs.writeFile(`${file}.tmp`, JSON.stringify(veto));
+        await fs.rename(`${file}.tmp`, file);
       },
       loadVeto: async () => {
         const file = path.join((await paths()).serverDir, 'lan-host', 'veto.json');
@@ -455,6 +492,12 @@ export function createApp(ctx: AppContext) {
    * Our own mp_warmup_start logs another warmup start: the guard ignores it.
    */
   let mapSetupTimer: NodeJS.Timeout | null = null;
+  let nextMapTimer: NodeJS.Timeout | null = null;
+  function cancelMapTimers(): void {
+    if (mapSetupTimer) clearTimeout(mapSetupTimer);
+    if (nextMapTimer) clearTimeout(nextMapTimer);
+    mapSetupTimer = nextMapTimer = null;
+  }
   let lastMapSetupAt = 0;
   function scheduleMapSetup(): void {
     if (Date.now() - lastMapSetupAt < MAP_SETUP_GUARD_MS) return;
@@ -465,7 +508,8 @@ export function createApp(ctx: AppContext) {
       void (async () => {
         const password = (await ctx.settings.load()).rconPassword;
         const series = nextSeriesMap() !== null;
-        const cmd = `mp_warmuptime ${WARMUP_SECONDS}; mp_warmup_pausetimer 0; mp_warmup_start${series ? '; mp_endmatch_votenextmap 0' : ''}`;
+        if (job.running || matchIsIdle()) return;
+        const cmd = `mp_warmuptime ${WARMUP_SECONDS}; mp_warmup_pausetimer 0; mp_warmup_start; mp_endmatch_votenextmap ${series ? 0 : 1}`;
         await sendRcon(cmd, { password, timeoutMs: 3000 });
       })().catch((err: Error) => console.error(`Map setup: ${err.message}`));
     }, 3000);
@@ -473,20 +517,28 @@ export function createApp(ctx: AppContext) {
 
   /** Game over on a series map: show the scoreboard for a moment, then load the next map. */
   function scheduleNextSeriesMap(): void {
+    if (nextMapTimer) clearTimeout(nextMapTimer);
     const next = nextSeriesMap();
     if (!next) return;
-    setTimeout(() => {
+    const vetoId = ctx.live?.getVeto?.()?.id;
+    const startedAt = ctx.live?.match.snapshot().startedAt;
+    nextMapTimer = setTimeout(() => {
+      nextMapTimer = null;
       // Still the same next map (the host may have changed it by hand meanwhile).
-      if (nextSeriesMap()?.index !== next.index) return;
+      if (job.running || nextSeriesMap()?.index !== next.index || ctx.live?.getVeto?.()?.id !== vetoId || ctx.live?.match.snapshot().phase !== 'over' || ctx.live.match.snapshot().startedAt !== startedAt) return;
       loadMapOnServer(next.map, next.names)
         .then((msg) => console.log(`Series: ${msg}`))
         .catch((err: Error) => console.error(`Series next map: ${err.message}`));
     }, NEXT_MAP_DELAY_MS);
   }
+  function matchIsIdle(): boolean { return !ctx.live || ctx.live.match.snapshot().phase === 'idle'; }
 
   /** Changes the running server to a map, with the veto's team names on their starting sides. */
   async function loadMapOnServer(map: string, names: { ct: string; t: string } | null): Promise<string> {
     if (!/^[a-z0-9_]{2,64}$/i.test(map)) throw new Error('Invalid map');
+    if (job.running) throw new Error('Wait for Setup to finish.');
+    if (nextMapTimer) { clearTimeout(nextMapTimer); nextMapTimer = null; }
+    await syncArchive();
     const password = (await ctx.settings.load()).rconPassword;
     // Team 1 starts as CT. Names were cleaned by the veto (no quotes or semicolons).
     if (names) await sendRcon(`mp_teamname_1 "${names.ct}"; mp_teamname_2 "${names.t}"`, { password, timeoutMs: 3000 });
@@ -497,7 +549,7 @@ export function createApp(ctx: AppContext) {
   // ---------- live match page (panel): scoreboard, restore points of this match, veto series ----------
   let liveRecordCache: { key: string; at: number; value: { id: string; map: string; rounds: unknown[]; source: string } | null } | null = null;
   app.get('/api/live/match', wrap(async (_req, res) => {
-    const running = (await findDedicatedServers().catch(() => [])).length > 0;
+    const running = (await findDedicatedServers(await paths())).length > 0;
     const snapshot = ctx.live?.match.snapshot() ?? null;
     let record = null;
     if (running && snapshot && snapshot.phase === 'live') {
@@ -516,6 +568,7 @@ export function createApp(ctx: AppContext) {
     const veto = ctx.live?.getVeto?.() ?? null;
     res.json({
       success: true, running, snapshot, record,
+      readiness: ctx.serverInfo ? await ctx.serverInfo() : null,
       veto: veto && veto.status === 'done' ? { teams: veto.teams, format: veto.format, series: veto.series, progress: seriesProgress(veto) } : null,
     });
   }));
@@ -525,7 +578,8 @@ export function createApp(ctx: AppContext) {
     const w = req.body?.winner;
     const winner = w === 0 || w === 1 ? w : w === 'clear' ? undefined : null;
     if (winner === null) return res.status(400).json({ success: false, error: 'Winner must be 0, 1 or "clear".' });
-    const error = ctx.live?.setResult?.(Number(req.body?.index), winner) ?? 'No veto.';
+    const error = ctx.live?.setResult ? ctx.live.setResult(Number(req.body?.index), winner) : 'No veto.';
+    if (!error && ctx.live?.match.snapshot().phase === 'over') scheduleNextSeriesMap();
     res.status(error ? 400 : 200).json(error ? { success: false, error } : { success: true });
   }));
 
@@ -592,12 +646,16 @@ export function createApp(ctx: AppContext) {
       return res.status(409).json({ success: false, error: 'Start the server first (on the same map as the match).' });
     }
     const p = await paths();
+    const archive = (await readMatches(p)).find((m) => m.id === id);
+    if (!currentMap || (archive && currentMap !== archive.map)) return res.status(409).json({ success: false, error: 'Change the server to the archived match map first.' });
     const staged = await stageRestore(p, id, round);
     if (!staged) return res.status(404).json({ success: false, error: 'Backup not found' });
     if (currentMap && currentMap !== staged.map) {
       return res.status(409).json({ success: false, error: `The server is on ${currentMap} but this match was on ${staged.map}. Change the map first (Controls > Console: changelevel ${staged.map}).` });
     }
     const response = await sendRcon(`mp_backup_restore_load_file ${RESTORE_FILE}`, { password });
+    const backup = parseBackup(await fs.readFile(path.join(p.csgoDir, RESTORE_FILE), 'utf8'));
+    if (backup) ctx.live?.match.restoreTo(backup.score.team1 + backup.score.team2);
     res.json({ success: true, message: `Round ${round} restored. Players keep their score and money from that round.`, response });
   }));
 

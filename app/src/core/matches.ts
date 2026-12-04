@@ -12,6 +12,9 @@ import path from 'node:path';
 import { listDemos, readDemoInfo, type DemoFile, type DemoInfo } from './demos.js';
 import type { LiveSnapshot } from './live/match.js';
 import type { ServerPaths } from './paths.js';
+import type { GameMode } from './launcher.js';
+import { isGameMode } from './launcher.js';
+import { object, text, integer, timestamp, mapName, optionalBoolean } from './schema.js';
 
 export const MATCH_GAP_MS = 60 * 60 * 1000;
 /** tv_autorecord starts at map load, so a demo can begin a long warmup before round 0. */
@@ -127,6 +130,9 @@ export interface ArchivedRound {
 }
 
 export interface MatchRecord {
+  /** Explicit link to the log/stat record; backups can have an earlier timestamp-based id. */
+  statsId?: string;
+  mode?: GameMode;
   id: string;
   map: string;
   startedAt: number;
@@ -160,14 +166,34 @@ export function makeMatchId(time: number, map: string): string {
 }
 
 export function isMatchId(id: string): boolean {
-  return MATCH_ID_RE.test(id);
+  return typeof id === 'string' && id.length <= 160 && MATCH_ID_RE.test(id);
+}
+
+export function validMatchRecord(value: unknown): value is MatchRecord {
+  if (!object(value) || !isMatchId(value.id as string) || !mapName(value.map) || !timestamp(value.startedAt) || !timestamp(value.lastAt) || value.lastAt < value.startedAt) return false;
+  if (!object(value.score) || !integer(value.score.team1) || !integer(value.score.team2)) return false;
+  if (value.statsId !== undefined && !isMatchId(value.statsId as string)) return false;
+  if (value.mode !== undefined && !isGameMode(value.mode)) return false;
+  if (!optionalBoolean(value.finished) || (value.source !== undefined && value.source !== 'backup' && value.source !== 'log')) return false;
+  if (value.teamLabels !== undefined && (!Array.isArray(value.teamLabels) || value.teamLabels.length !== 2 || !value.teamLabels.every((v) => text(v)))) return false;
+  if (!Array.isArray(value.rounds) || value.rounds.length > 1000 || !value.rounds.every((r) => object(r) && integer(r.round, 0, 999) && timestamp(r.time) && text(r.timestamp, 64) && text(r.file, 32) && /^round\d{2,3}\.txt$/.test(r.file) &&
+    (r.score === undefined || (object(r.score) && integer(r.score.team1) && integer(r.score.team2))))) return false;
+  return Array.isArray(value.players) && value.players.length <= 128 && value.players.every((p) => object(p) && text(p.name) && (p.team === 1 || p.team === 2) && integer(p.kills, -1_000_000) && integer(p.deaths) && integer(p.assists) && integer(p.mvps));
 }
 
 async function readMatch(dir: string): Promise<MatchRecord | null> {
-  const raw = await fs.readFile(path.join(dir, 'match.json'), 'utf8').catch(() => null);
+  const file = path.join(dir, 'match.json');
+  const stat = await fs.stat(file).catch(() => null);
+  if (!stat?.isFile() || stat.size > 4 * 1024 ** 2) return null;
+  const raw = await fs.readFile(file, 'utf8').catch(() => null);
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as MatchRecord;
+    const value: unknown = JSON.parse(raw);
+    if (!validMatchRecord(value) || value.id !== path.basename(dir)) {
+      console.warn('Ignoring an invalid match archive:', path.basename(dir));
+      return null;
+    }
+    return value;
   } catch {
     return null;
   }
@@ -256,9 +282,22 @@ export async function syncMatchArchive(paths: ServerPaths): Promise<SyncResult> 
     result.archived++;
   }
   for (const m of dirty) {
-    await fs.writeFile(path.join(root, m.id, 'match.json'), JSON.stringify(m, null, 2));
+    await writeMatch(root, m);
+  }
+  // Persist unambiguous log-to-backup links once, rather than re-associating stats by end time.
+  for (const linked of linkMatchStats(matches)) {
+    const original = matches.find((m) => m.id === linked.id)!;
+    if (linked.statsId !== original.statsId) await writeMatch(root, linked);
   }
   return result;
+}
+
+async function writeMatch(root: string, record: MatchRecord): Promise<void> {
+  const dir = path.join(root, record.id);
+  await fs.mkdir(dir, { recursive: true });
+  const file = path.join(dir, 'match.json');
+  await fs.writeFile(`${file}.tmp`, JSON.stringify(record, null, 2));
+  await fs.rename(`${file}.tmp`, file);
 }
 
 // ---------- demos ----------
@@ -310,7 +349,7 @@ export interface MatchSummary extends MatchRecord {
  */
 export async function saveLogMatch(
   paths: ServerPaths,
-  snap: Pick<LiveSnapshot, 'map' | 'phase' | 'startedAt' | 'score' | 'players' | 'rounds'>,
+  snap: Pick<LiveSnapshot, 'map' | 'phase' | 'startedAt' | 'score' | 'players' | 'rounds' | 'mode'>,
   now = Date.now(),
 ): Promise<string | null> {
   if (!snap.map || !snap.startedAt || snap.rounds.length === 0) return null;
@@ -323,23 +362,32 @@ export async function saveLogMatch(
     .filter((p) => p.team === 'CT' || p.team === 'T')
     .map((p) => ({ name: p.name, team: p.team === 'CT' ? 1 : 2, kills: p.kills, deaths: p.deaths, assists: p.assists, mvps: 0 }));
   const record: MatchRecord = {
-    id, map: snap.map, startedAt: snap.startedAt, lastAt: now, rounds: [],
+    id, map: snap.map, mode: snap.mode, startedAt: snap.startedAt, lastAt: now, rounds: [],
     score: { team1: snap.score.ct, team2: snap.score.t }, players,
     source: 'log', teamLabels: ['CT', 'T'], finished: snap.phase === 'over',
   };
-  await fs.mkdir(dir, { recursive: true });
-  await fs.writeFile(path.join(dir, 'match.json'), JSON.stringify(record, null, 2));
+  await writeMatch(matchesDir(paths), record);
   return id;
 }
 
-const OVERLAP_SLACK_MS = 5 * 60 * 1000;
-const overlaps = (a: MatchRecord, b: MatchRecord) =>
-  a.map === b.map && a.startedAt <= b.lastAt + OVERLAP_SLACK_MS && b.startedAt <= a.lastAt + OVERLAP_SLACK_MS;
+/** Legacy migration only: round 0 normally precedes Match_Start by a few seconds. Ambiguity is kept. */
+export function linkMatchStats(records: MatchRecord[]): MatchRecord[] {
+  const backups = records.filter((m) => m.rounds.length > 0);
+  const logs = records.filter((m) => m.source === 'log' && m.rounds.length === 0);
+  const candidates = (backup: MatchRecord) => logs.filter((log) => log.map === backup.map && Math.abs(log.startedAt - backup.startedAt) <= 15_000 && log.startedAt <= backup.lastAt + 15_000);
+  return records.map((m) => {
+    if (!m.rounds.length || m.statsId) return m;
+    const choices = candidates(m);
+    if (choices.length !== 1 || backups.filter((b) => candidates(b).some((l) => l.id === choices[0].id)).length !== 1) return m;
+    return { ...m, statsId: choices[0].id };
+  });
+}
 
 /** A log record and a backup record of the same match: keep the backup one (it has restore points). */
 export function dropDuplicateLogMatches(matches: MatchRecord[]): MatchRecord[] {
-  const withBackups = matches.filter((m) => m.rounds.length > 0);
-  return matches.filter((m) => m.rounds.length > 0 || !withBackups.some((b) => overlaps(m, b)));
+  const linked = linkMatchStats(matches.filter(validMatchRecord));
+  const backedUp = new Set(linked.filter((m) => m.rounds.length > 0).map((m) => m.statsId ?? m.id));
+  return linked.filter((m) => m.rounds.length > 0 || !backedUp.has(m.id));
 }
 
 // ---------- delete ----------

@@ -56,6 +56,9 @@ export interface PlayerMatchStats {
 
 export interface MatchStatsSnapshot {
   complete?: boolean;
+  /** Match length from the server (mp_maxrounds / mp_overtime_maxrounds). */
+  maxRounds?: number;
+  otMaxRounds?: number;
   mode?: GameMode;
   map: string | null;
   phase: MatchPhase;
@@ -102,6 +105,9 @@ export interface LiveSnapshot {
   version: number;
   /** Increases on every map load and warmup start seen in the log (the app sets its warmup then). */
   mapLoads: number;
+  /** mp_maxrounds (24 = MR12) and mp_overtime_maxrounds (6 = MR3), as read from the server. */
+  maxRounds: number;
+  otMaxRounds: number;
 }
 
 interface PlayerState extends Omit<LivePlayer, 'adr' | 'hsPercent' | 'rating'>, Omit<PlayerMatchStats, keyof LivePlayer | 'key'> {
@@ -140,6 +146,8 @@ export class MatchState {
   private bomb = { planted: false, site: null as string | null };
   private nextId = 1;
   private mapLoads = 0;
+  private maxRounds = 24;
+  private otMaxRounds = 6;
   /** Opening kill already happened this round. */
   private roundHadKill = false;
   /** First 1vN of the round, per side: decided at team_win. */
@@ -214,7 +222,19 @@ export class MatchState {
       updatedAt: this.updatedAt,
       version: this.version,
       mapLoads: this.mapLoads,
+      maxRounds: this.maxRounds,
+      otMaxRounds: this.otMaxRounds,
     };
+  }
+
+  /** Round limits read from the server (RCON or the log). Returns true when something changed. */
+  setRoundLimits(limits: { maxRounds?: number; otMaxRounds?: number }): boolean {
+    const ok = (n: number | undefined) => Number.isInteger(n) && n! >= 1 && n! <= 99;
+    let changed = false;
+    if (ok(limits.maxRounds) && limits.maxRounds !== this.maxRounds) { this.maxRounds = limits.maxRounds!; changed = true; }
+    if (ok(limits.otMaxRounds) && limits.otMaxRounds !== this.otMaxRounds) { this.otMaxRounds = limits.otMaxRounds!; changed = true; }
+    if (changed) this.touch();
+    return changed;
   }
 
   /**
@@ -284,7 +304,7 @@ export class MatchState {
         clutchesWon: p.clutchesWon, clutchesLost: p.clutchesLost, bestClutch: p.bestClutch, plants: p.plants,
         defuses: p.defuses, weapons: structuredClone(p.weapons), special: { ...p.special },
       }));
-    return { complete: this.statsComplete, mode: this.mode, map: this.map, phase: this.phase, startedAt: this.startedAt, score: { ...this.score }, rounds: [...this.rounds], players };
+    return { complete: this.statsComplete, maxRounds: this.maxRounds, otMaxRounds: this.otMaxRounds, mode: this.mode, map: this.map, phase: this.phase, startedAt: this.startedAt, score: { ...this.score }, rounds: [...this.rounds], players };
   }
 
   private touch(): void {
@@ -466,6 +486,13 @@ export class MatchState {
         this.mapLoads++;
         if (e.map !== this.map) this.reset(e.map);
         return true;
+      case 'round_limit': {
+        const ok = Number.isInteger(e.value) && e.value >= 1 && e.value <= 99;
+        if (!ok) return false;
+        if (e.cvar === 'mp_maxrounds') { if (this.maxRounds === e.value) return false; this.maxRounds = e.value; }
+        else { if (this.otMaxRounds === e.value) return false; this.otMaxRounds = e.value; }
+        return true;
+      }
       case 'game_over':
         if (this.phase === 'over') return false;
         this.phase = 'over';

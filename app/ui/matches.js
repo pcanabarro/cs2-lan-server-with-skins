@@ -4,7 +4,7 @@
 
 const MAP_NAMES = {
     de_mirage: 'Mirage', de_inferno: 'Inferno', de_dust2: 'Dust II', de_nuke: 'Nuke', de_overpass: 'Overpass',
-    de_vertigo: 'Vertigo', de_ancient: 'Ancient', de_anubis: 'Anubis', de_train: 'Train',
+    de_vertigo: 'Vertigo', de_ancient: 'Ancient', de_anubis: 'Anubis', de_train: 'Train', de_cbble: 'Cobblestone',
 };
 const openMatches = new Set();
 

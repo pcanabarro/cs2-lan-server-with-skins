@@ -22,9 +22,19 @@ import { deleteStatsFor, loadStats, saveMatchStats } from '../core/stats.js';
 import type { PublicHooks, SavedVeto } from './live.js';
 import { seriesProgress, type TeamIndex, type VetoState } from '../core/veto.js';
 import { isTrustedHostRequest } from './security.js';
+import { KnifeController, type KnifeChoice, type KnifeState } from '../core/knife.js';
+import { makeMatchId } from '../core/matches.js';
+import { statsDir } from '../core/stats.js';
 export { isOwnHostName } from './security.js';
 import type { PublicServerInfo } from './serverInfo.js';
 import { recoverSetup } from '../core/setupTransaction.js';
+
+/** "mp_maxrounds = 4" (CS2 may add flags/help after the value): the limits found in an RCON answer. */
+export function parseRoundLimits(out: string): { maxRounds?: number; otMaxRounds?: number } {
+  const max = out.match(/(?:^|\s|")mp_maxrounds"?\s*(?:=|is)\s*"?(\d+)/m);
+  const ot = out.match(/mp_overtime_maxrounds"?\s*(?:=|is)\s*"?(\d+)/m);
+  return { maxRounds: max ? Number(max[1]) : undefined, otMaxRounds: ot ? Number(ot[1]) : undefined };
+}
 
 export interface AppContext {
   settings: SettingsStore;
@@ -39,6 +49,18 @@ export interface AppContext {
     getVeto?: () => VetoState | null;
     recordResult?: (map: string, score: { ct: number; t: number }) => boolean;
     setResult?: (index: number, winner: TeamIndex | null | undefined) => string | null;
+    /** Knife round status for the public page, and the side it decided on a series map. */
+    setKnife?: (state: KnifeState | null) => void;
+    setKnifeStart?: (map: string, startsCt: TeamIndex) => boolean;
+    /** Series team on CT / T right now (null without a series for this map). */
+    teamNames?: () => { ct: string; t: string } | null;
+    /** The map veto, run from the panel's Veto tab (the friends' page only watches it). */
+    vetoHost?: {
+      view: () => unknown;
+      create: (body: unknown) => string | null;
+      act: (body: unknown) => string | null;
+      clear: () => void;
+    };
   };
   /** Public IPv4 of this PC, shown in internet mode so the host can send friends the connect command. */
   publicIp?: () => Promise<string | null>;
@@ -142,6 +164,7 @@ export function createApp(ctx: AppContext) {
     if (b.mode !== undefined && !isGameMode(b.mode)) return res.status(400).json({ success: false, error: 'Invalid game mode.' });
     if (isGameMode(b.mode)) patch.mode = b.mode;
     if (typeof b.eventMode === 'boolean') patch.eventMode = b.eventMode;
+    if (typeof b.publicShowHealthMoney === 'boolean') patch.publicShowHealthMoney = b.publicShowHealthMoney;
     if (b.spectatorDelaySeconds !== undefined) patch.spectatorDelaySeconds = b.spectatorDelaySeconds;
     if (b.setupBackupKeepCount !== undefined) patch.setupBackupKeepCount = b.setupBackupKeepCount;
     if (b.setupBackupMaxMB !== undefined) patch.setupBackupMaxMB = b.setupBackupMaxMB;
@@ -351,6 +374,8 @@ export function createApp(ctx: AppContext) {
     try {
       const response = await sendRcon(command, { password: (await ctx.settings.load()).rconPassword });
       res.json({ success: true, response });
+      // mp_maxrounds typed in the console (or a config/mode that sets it): pick up the new match length.
+      if (/maxrounds|exec|game_mode|game_type|changelevel|map\s/i.test(command)) setTimeout(() => void refreshRoundLimits(), 1000);
     } catch (err) {
       const status = err instanceof RconCommandError && err.authFailed ? 401 : 502;
       res.status(status).json({ success: false, error: (err as Error).message });
@@ -414,6 +439,7 @@ export function createApp(ctx: AppContext) {
     let savedKey = '';
     let lastPhase = match.snapshot().phase;
     let lastMapLoads = match.snapshot().mapLoads;
+    let lastLimitsKey = '';
     match.onChange(() => {
       const snap = match.snapshot();
       // A map loaded (server start, changelevel, series): long warmup, no end-of-match vote in a series.
@@ -425,6 +451,12 @@ export function createApp(ctx: AppContext) {
       if (snap.phase === 'over' && lastPhase !== 'over' && snap.map && ctx.live?.recordResult?.(snap.map, snap.score)) {
         console.log(`Series: result recorded for ${snap.map} (${snap.score.ct}:${snap.score.t}).`);
         scheduleNextSeriesMap();
+      }
+      // Each round start (and warmup end) re-reads the round limits: cheap, and catches changes made in-game.
+      const limitsKey = `${snap.phase}:${snap.round}`;
+      if (snap.phase !== 'idle' && limitsKey !== lastLimitsKey) {
+        lastLimitsKey = limitsKey;
+        void refreshRoundLimits();
       }
       lastPhase = snap.phase;
       const key = `${snap.startedAt}:${snap.rounds.length}:${snap.phase}`;
@@ -449,13 +481,12 @@ export function createApp(ctx: AppContext) {
       }, ctx.liveWatchMs ?? 5000).unref();
     }
 
-    // The public page's Stats tab and the veto's "load map" (host PC only) use the panel's paths and RCON.
+    // The public page's Stats tab uses the panel's paths; the veto is saved next to the server.
     ctx.live.setHooks?.({
       stats: async (before) => {
         await syncArchive();
         return loadStats(await paths(), before);
       },
-      loadMap: loadMapOnServer,
       saveVeto: async (veto) => {
         const file = path.join((await paths()).serverDir, 'lan-host', 'veto.json');
         if (!veto) return void (await fs.rm(file, { force: true }));
@@ -507,10 +538,14 @@ export function createApp(ctx: AppContext) {
       lastMapSetupAt = Date.now();
       void (async () => {
         const password = (await ctx.settings.load()).rconPassword;
-        const series = nextSeriesMap() !== null;
+        const next = nextSeriesMap();
         if (job.running || matchIsIdle()) return;
-        const cmd = `mp_warmuptime ${WARMUP_SECONDS}; mp_warmup_pausetimer 0; mp_warmup_start; mp_endmatch_votenextmap ${series ? 0 : 1}`;
+        // Server started from Home on the series' next map: the team names were not set by "Load on server".
+        const names = next && next.names && next.map === ctx.live?.match.snapshot().map ? `mp_teamname_1 "${next.names.ct}"; mp_teamname_2 "${next.names.t}"; ` : '';
+        // mp_logmoney: money changes in the log (scoreboard $). Also on the launch line; set here for servers started before.
+        const cmd = `${names}mp_logmoney 1; mp_warmuptime ${WARMUP_SECONDS}; mp_warmup_pausetimer 0; mp_warmup_start; mp_endmatch_votenextmap ${next ? 0 : 1}`;
         await sendRcon(cmd, { password, timeoutMs: 3000 });
+        await refreshRoundLimits();
       })().catch((err: Error) => console.error(`Map setup: ${err.message}`));
     }, 3000);
   }
@@ -532,6 +567,25 @@ export function createApp(ctx: AppContext) {
     }, NEXT_MAP_DELAY_MS);
   }
   function matchIsIdle(): boolean { return !ctx.live || ctx.live.match.snapshot().phase === 'idle'; }
+
+  /**
+   * Reads mp_maxrounds / mp_overtime_maxrounds from the server, so the round strips, the half-time gap and the
+   * series' side math follow a custom match length (e.g. mp_maxrounds 4).
+   */
+  let roundLimitsBusy = false;
+  async function refreshRoundLimits(): Promise<void> {
+    if (!ctx.live || roundLimitsBusy || job.running || matchIsIdle()) return;
+    roundLimitsBusy = true;
+    try {
+      const password = (await ctx.settings.load()).rconPassword;
+      const out = await sendRcon('mp_maxrounds; mp_overtime_maxrounds', { password, timeoutMs: 3000 });
+      ctx.live.match.setRoundLimits(parseRoundLimits(out));
+    } catch {
+      // Server busy or still loading: next round start tries again.
+    } finally {
+      roundLimitsBusy = false;
+    }
+  }
 
   /** Changes the running server to a map, with the veto's team names on their starting sides. */
   async function loadMapOnServer(map: string, names: { ct: string; t: string } | null): Promise<string> {
@@ -567,7 +621,8 @@ export function createApp(ctx: AppContext) {
     }
     const veto = ctx.live?.getVeto?.() ?? null;
     res.json({
-      success: true, running, snapshot, record,
+      success: true, running, snapshot, record, teamNames: ctx.live?.teamNames?.() ?? null,
+      knife: knife?.state ?? null, knifeSeries: knifeSeriesEntry(),
       readiness: ctx.serverInfo ? await ctx.serverInfo() : null,
       veto: veto && veto.status === 'done' ? { teams: veto.teams, format: veto.format, series: veto.series, progress: seriesProgress(veto) } : null,
     });
@@ -590,6 +645,114 @@ export function createApp(ctx: AppContext) {
     const names = entry.startsCt === null ? null : { ct: veto.teams[entry.startsCt], t: veto.teams[(1 - entry.startsCt) as TeamIndex] };
     try {
       res.json({ success: true, message: await loadMapOnServer(entry.map, names) });
+    } catch (err) {
+      res.status(502).json({ success: false, error: (err as Error).message });
+    }
+  }));
+
+  // ---------- map veto (Veto tab): the host bans/picks for both teams; friends watch on their page ----------
+  const vetoHost = () => ctx.live?.vetoHost;
+  app.get('/api/host/veto', (_req, res) => {
+    const host = vetoHost();
+    if (!host) return res.status(503).json({ success: false, error: 'The friends page is off, so there is no veto.' });
+    res.set('Cache-Control', 'no-store').json({ success: true, veto: host.view(), running: !matchIsIdle() });
+  });
+  app.post('/api/host/veto', (req, res) => {
+    const host = vetoHost();
+    if (!host) return res.status(503).json({ success: false, error: 'The friends page is off, so there is no veto.' });
+    const error = host.create(req.body);
+    if (error) return res.status(400).json({ success: false, error });
+    if (nextMapTimer) { clearTimeout(nextMapTimer); nextMapTimer = null; }
+    res.json({ success: true, veto: host.view() });
+  });
+  app.post('/api/host/veto/action', (req, res) => {
+    const host = vetoHost();
+    if (!host) return res.status(503).json({ success: false, error: 'The friends page is off, so there is no veto.' });
+    const error = host.act(req.body);
+    if (error) return res.status(400).json({ success: false, error });
+    res.json({ success: true, veto: host.view() });
+  });
+  app.delete('/api/host/veto', (_req, res) => {
+    const host = vetoHost();
+    if (!host) return res.status(503).json({ success: false, error: 'The friends page is off, so there is no veto.' });
+    host.clear();
+    if (nextMapTimer) { clearTimeout(nextMapTimer); nextMapTimer = null; }
+    res.json({ success: true, veto: null });
+  });
+
+  // ---------- knife round (host only: the panel answers on this PC alone; the public page just shows it) ----------
+  const knife = ctx.live ? new KnifeController({
+    rcon: async (command) => sendRcon(command, { password: (await ctx.settings.load()).rconPassword, timeoutMs: 4000 }),
+    match: ctx.live.match,
+    onState: (s) => ctx.live?.setKnife?.(s),
+  }) : null;
+
+  /** The series map being played, when it is a knife map whose sides are not decided yet. */
+  function knifeSeriesEntry(): { index: number; teams: [string, string] } | null {
+    const veto = ctx.live?.getVeto?.() ?? null;
+    const map = ctx.live?.match.snapshot().map;
+    if (!veto || veto.status !== 'done' || !map) return null;
+    const index = veto.series.findIndex((m) => m.map === map && !m.result && m.startsCt === null);
+    return index < 0 ? null : { index, teams: veto.teams };
+  }
+
+  /** The knife round's own match records (1-2 rounds, before the real start) would clutter Matches and Stats. */
+  function dropKnifeRecords(w: { map: string | null; from: number; to: number; matchStartedAt: number | null }): void {
+    if (!w.map) return;
+    const run = async () => {
+      await syncArchive();
+      await archiving;
+      const p = await paths();
+      const all = await readMatches(p);
+      for (const m of all) {
+        if (m.map !== w.map || m.startedAt < w.from - 5000 || m.startedAt > w.to || m.rounds.length > 2) continue;
+        await deleteStatsFor(p, m, all);
+        await deleteMatch(p, m.id);
+      }
+      if (w.matchStartedAt) await fs.rm(path.join(statsDir(p), `${makeMatchId(w.matchStartedAt, w.map!)}.json`), { force: true });
+    };
+    // Now, and again once the archive has copied any backup the knife round left behind.
+    for (const ms of [500, 30_000, 90_000]) setTimeout(() => void run().catch((err: Error) => console.error(`Knife cleanup: ${err.message}`)), ms).unref();
+  }
+
+  app.post('/api/live/knife/start', wrap(async (_req, res) => {
+    if (!knife) return res.status(503).json({ success: false, error: 'Live match tracking is off.' });
+    if (job.running) return res.status(409).json({ success: false, error: 'Wait for Setup to finish.' });
+    try {
+      await knife.start();
+      res.json({ success: true, message: 'Knife round starting: knives only, the winners pick their side here.' });
+    } catch (err) {
+      res.status(409).json({ success: false, error: (err as Error).message });
+    }
+  }));
+
+  app.post('/api/live/knife/choose', wrap(async (req, res) => {
+    if (!knife?.state || knife.state.phase !== 'choose' || !knife.state.winner) return res.status(409).json({ success: false, error: 'No knife round is waiting for a choice.' });
+    const choice = req.body?.choice as KnifeChoice;
+    if (choice !== 'stay' && choice !== 'switch') return res.status(400).json({ success: false, error: 'Choose stay or switch.' });
+    // In a series the host also says which team won, so the app knows who starts CT.
+    const series = knifeSeriesEntry();
+    const team = req.body?.team;
+    if (series && team !== 0 && team !== 1) return res.status(400).json({ success: false, error: 'Which team won the knife round?' });
+    const onCt = (choice === 'stay') === (knife.state.winner === 'CT');
+    const startsCt = series ? ((onCt ? team : 1 - team) as TeamIndex) : null;
+    const names = series && startsCt !== null ? { ct: series.teams[startsCt], t: series.teams[(1 - startsCt) as TeamIndex] } : null;
+    const map = knife.state.map;
+    try {
+      const done = await knife.choose(choice, names);
+      if (series && startsCt !== null && map) ctx.live?.setKnifeStart?.(map, startsCt);
+      dropKnifeRecords(done);
+      res.json({ success: true, message: names ? `${names.ct} starts CT, ${names.t} starts T. Match restarting.` : `Winners ${choice === 'stay' ? 'stay' : 'switch'}. Match restarting.` });
+    } catch (err) {
+      res.status(502).json({ success: false, error: (err as Error).message });
+    }
+  }));
+
+  app.post('/api/live/knife/cancel', wrap(async (_req, res) => {
+    try {
+      const done = await knife?.cancel();
+      if (done) dropKnifeRecords(done);
+      res.json({ success: true, message: 'Knife round cancelled: back to warmup.' });
     } catch (err) {
       res.status(502).json({ success: false, error: (err as Error).message });
     }

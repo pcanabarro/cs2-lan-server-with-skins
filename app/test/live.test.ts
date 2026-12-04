@@ -6,7 +6,7 @@ import { buildLaunchArgs, toCommandLine } from '../src/core/launcher.js';
 import { MatchState } from '../src/core/live/match.js';
 import { parseLogLine } from '../src/core/live/parser.js';
 import { createLiveApp, type SavedVeto } from '../src/server/live.js';
-import { isOwnHostName } from '../src/server/app.js';
+import { isOwnHostName, parseRoundLimits } from '../src/server/app.js';
 import os from 'node:os';
 
 const ts = (msg: string) => `11/30/2026 - 20:15:01.123 - ${msg}`;
@@ -48,6 +48,22 @@ describe('log parser', () => {
       .toEqual({ type: 'team_switch', player: { name: 'Trapper', userId: 6, steamId: 'BOT', team: 'NONE' }, from: 'NONE', to: 'CT' });
     expect(parseLogLine('12/01/2026 - 19:48:33.003 - "Trapper<6><BOT><>" entered the game')).toMatchObject({ type: 'entered' });
     expect(parseLogLine('12/01/2026 - 19:51:29.369 - Team "TERRORIST" scored "0" with "5" players')).toEqual({ type: 'team_score', team: 'T', score: 0 });
+  });
+
+  it('parses round limits from server_cvar lines and RCON answers', () => {
+    expect(parseLogLine(ts('server_cvar: "mp_maxrounds" "4"'))).toEqual({ type: 'round_limit', cvar: 'mp_maxrounds', value: 4 });
+    expect(parseRoundLimits('mp_maxrounds = 4\nmp_overtime_maxrounds = 6\n')).toEqual({ maxRounds: 4, otMaxRounds: 6 });
+    expect(parseRoundLimits('Unknown command')).toEqual({ maxRounds: undefined, otMaxRounds: undefined });
+    const m = new MatchState();
+    expect(m.snapshot()).toMatchObject({ maxRounds: 24, otMaxRounds: 6 });
+    const v = m.snapshot().version;
+    expect(m.setRoundLimits({ maxRounds: 4 })).toBe(true);
+    expect(m.setRoundLimits({ maxRounds: 4, otMaxRounds: 6 })).toBe(false);
+    expect(m.setRoundLimits({ maxRounds: 0 })).toBe(false);
+    expect(m.snapshot()).toMatchObject({ maxRounds: 4, version: v + 1 });
+    m.ingest(ts('server_cvar: "mp_overtime_maxrounds" "8"'));
+    expect(m.snapshot().otMaxRounds).toBe(8);
+    expect(m.statsSnapshot()).toMatchObject({ maxRounds: 4, otMaxRounds: 8 });
   });
 
   it('ignores unknown lines', () => {
@@ -146,7 +162,7 @@ describe('launcher log args', () => {
 
   it('enables HTTP logging after everything else and quotes the URL', () => {
     const args = buildLaunchArgs({ ...base, logUrl: 'http://127.0.0.1:3001/log/abc123' });
-    expect(args.slice(-9)).toEqual(['+sv_lan', '1', '+log', 'on', '+mp_logdetail', '3', '+logaddress_delall_http', '+logaddress_add_http', 'http://127.0.0.1:3001/log/abc123']);
+    expect(args.slice(-11)).toEqual(['+sv_lan', '1', '+log', 'on', '+mp_logdetail', '3', '+mp_logmoney', '1', '+logaddress_delall_http', '+logaddress_add_http', 'http://127.0.0.1:3001/log/abc123']);
     expect(toCommandLine(args)).toContain('+logaddress_add_http "http://127.0.0.1:3001/log/abc123"');
   });
 
@@ -170,25 +186,82 @@ describe('live server', () => {
     }
   }
 
-  it('runs a shared veto and reports stats as unavailable without the panel', async () => {
-    await withServer(async (base) => {
-      const post = (url: string, body: unknown, token?: string) => fetch(`${base}${url}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Veto-Token': token } : {}) }, body: JSON.stringify(body),
-      });
+  it('hides health and money on the public page unless the host turns them on', async () => {
+    let show = false;
+    const live = createLiveApp({ token: 't', liveUiDir, publicPolicy: () => ({ eventMode: false, spectatorDelaySeconds: 30, showHealthMoney: show }) });
+    live.match.reset('de_mirage');
+    live.match.ingest([
+      ts('World triggered "Match_Start" on "de_mirage"'),
+      ts('"Alice<2><[U:1:1]><CT>" entered the game'),
+      ts('"Alice<2><[U:1:1]><CT>" money change 800+300 = $1100 (tracked)'),
+    ].join('\n'));
+    const server = live.app.listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const hidden = await (await fetch(`${base}/api/live`)).json();
+      expect(hidden.showHealthMoney).toBe(false);
+      expect(hidden.players[0]).toMatchObject({ name: 'Alice', health: null, money: null });
+      expect(live.match.snapshot().players[0].money).toBe(1100); // the host's own view keeps it
+      show = true;
+      const shown = await (await fetch(`${base}/api/live`)).json();
+      expect(shown.showHealthMoney).toBe(true);
+      expect(shown.players[0]).toMatchObject({ health: 100, money: 1100 });
+    } finally {
+      server.close();
+    }
+  });
+
+  it('names the series team on each side, swapping at half time', async () => {
+    const live = createLiveApp({ token: 't', liveUiDir });
+    live.vetoHost.create({ format: 'bo1', pool: ['de_nuke', 'de_mirage'], teams: ['Pedro', 'Rafa'] });
+    live.vetoHost.act({ action: 'ban', map: 'de_mirage' });
+    live.vetoHost.act({ action: 'side', side: 'T' }); // Rafa chose T: Pedro starts CT on Nuke
+    expect(live.teamNames()).toBeNull(); // no map yet
+    live.match.reset('de_nuke');
+    expect(live.teamNames()).toEqual({ ct: 'Pedro', t: 'Rafa' });
+    live.match.setRoundLimits({ maxRounds: 4 });
+    const lines = [ts('World triggered "Match_Start" on "de_nuke"')];
+    for (let i = 1; i <= 2; i++) lines.push(ts('World triggered "Round_Start"'), ts(`Team "CT" triggered "SFUI_Notice_CTs_Win" (CT "${i}") (T "0")`), ts('World triggered "Round_End"'));
+    live.match.ingest(lines.join('\n'));
+    expect(live.match.snapshot().round).toBe(3);
+    expect(live.teamNames()).toEqual({ ct: 'Rafa', t: 'Pedro' }); // MR2: swapped after round 2
+    live.match.reset('de_mirage');
+    expect(live.teamNames()).toBeNull(); // not a series map
+  });
+
+  it('serves the veto read-only on the friends page; the host runs it through vetoHost', async () => {
+    const live = createLiveApp({ token: 'secret123', liveUiDir });
+    const server = live.app.listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const post = (url: string, body: unknown) => fetch(`${base}${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    try {
       expect(await (await fetch(`${base}/api/stats`)).json()).toEqual({ available: false });
-      expect((await post('/api/veto', { format: 'bo3', pool: ['de_mirage'] })).status).toBe(400);
-      const created = await (await post('/api/veto', { format: 'bo1', pool: ['de_mirage', 'de_nuke'], teams: ['A', 'B'] })).json();
-      expect(created).toMatchObject({ you: { admin: true, host: true }, veto: { status: 'running', current: { team: 0, action: 'ban' } } });
-      const claim = await (await post('/api/veto/claim', { team: 1 }, created.token)).json();
-      // The creator token still works next to the captain token.
-      expect(claim.you).toMatchObject({ admin: true, team: 1 });
-      const banned = await (await post('/api/veto/action', { action: 'ban', map: 'de_nuke' }, `${created.token},${claim.token}`)).json();
-      expect(banned.veto).toMatchObject({ remaining: ['de_mirage'], current: { team: 1, action: 'side', map: 'de_mirage' } });
-      const done = await (await post('/api/veto/action', { action: 'side', side: 'T' }, claim.token)).json();
-      expect(done.veto).toMatchObject({ status: 'done', series: [{ map: 'de_mirage', startsCt: 0 }] });
-      expect((await post('/api/veto/load', { index: 0 })).status).toBe(503); // no panel hooks in this test
-      expect(JSON.stringify(done)).not.toContain(created.token);
-    });
+      expect(await (await fetch(`${base}/api/veto`)).json()).toEqual({ eventMode: false, veto: null });
+      // No way to create, claim, act or clear from the public page (not even from this PC: no panel attached).
+      for (const url of ['/api/veto', '/api/veto/claim', '/api/veto/action', '/api/veto/captain', '/api/veto/load']) {
+        expect((await post(url, { format: 'bo1', pool: ['de_mirage', 'de_nuke'], team: 0, action: 'ban', map: 'de_nuke' })).status).toBe(404);
+      }
+      expect((await fetch(`${base}/api/veto`, { method: 'DELETE' })).status).toBe(404);
+      expect(live.getVeto()).toBeNull();
+
+      expect(live.vetoHost.create({ format: 'bo3', pool: ['de_mirage'] })).toMatch(/at least 3/);
+      expect(live.vetoHost.create({ format: 'bo1', pool: ['de_mirage', 'de_nuke'], teams: ['A', 'B'] })).toBeNull();
+      expect(live.vetoHost.view()).toMatchObject({ status: 'running', current: { team: 0, action: 'ban' } });
+      expect(live.vetoHost.act({ action: 'pick', map: 'de_nuke' })).toMatch(/must ban/);
+      expect(live.vetoHost.act({ action: 'ban', map: 'de_nuke' })).toBeNull();
+      expect(live.vetoHost.view()).toMatchObject({ remaining: ['de_mirage'], current: { team: 1, action: 'side', map: 'de_mirage' } });
+      expect(live.vetoHost.act({ action: 'side', side: 'T' })).toBeNull();
+      expect(live.vetoHost.act({ action: 'side', side: 'T' })).toMatch(/over/);
+      const view = await (await fetch(`${base}/api/veto`)).json();
+      expect(view.veto).toMatchObject({ status: 'done', series: [{ map: 'de_mirage', startsCt: 0 }] });
+      expect(view).not.toHaveProperty('you');
+      live.vetoHost.clear();
+      expect((await (await fetch(`${base}/api/veto`)).json()).veto).toBeNull();
+    } finally {
+      server.close();
+    }
   });
 
   it('records the series result at game over and saves the veto', async () => {
@@ -198,26 +271,38 @@ describe('live server', () => {
     const server = live.app.listen(0, '127.0.0.1');
     await new Promise((r) => server.once('listening', r));
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    const post = (url: string, body: unknown) => fetch(`${base}${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
     try {
-      await post('/api/veto', { format: 'bo3', pool: ['de_dust2', 'de_nuke', 'de_mirage'], teams: ['A', 'B'] });
-      await post('/api/veto/action', { action: 'pick', map: 'de_dust2' });
-      await post('/api/veto/action', { action: 'side', side: 'CT' }); // B starts CT on Dust2
-      await post('/api/veto/action', { action: 'pick', map: 'de_nuke' });
-      await post('/api/veto/action', { action: 'side', side: 'T' });
-      const done = await post('/api/veto/action', { action: 'side', side: 'knife' });
-      expect(done.veto).toMatchObject({ status: 'done', progress: { next: 0 } });
+      live.vetoHost.create({ format: 'bo3', pool: ['de_dust2', 'de_nuke', 'de_mirage'], teams: ['A', 'B'] });
+      live.vetoHost.act({ action: 'pick', map: 'de_dust2' });
+      live.vetoHost.act({ action: 'side', side: 'CT' }); // B starts CT on Dust2
+      live.vetoHost.act({ action: 'pick', map: 'de_nuke' });
+      live.vetoHost.act({ action: 'side', side: 'T' });
+      live.vetoHost.act({ action: 'side', side: 'knife' });
+      expect(live.vetoHost.view()).toMatchObject({ status: 'done', progress: { next: 0 } });
       // Dust2 ends 7:13 after 20 rounds: B is on T at the end, so B won 13-7.
       expect(live.recordResult('de_dust2', { ct: 7, t: 13 })).toBe(true);
       const view = await (await fetch(`${base}/api/veto`)).json();
       expect(view.veto.series[0].result).toMatchObject({ winner: 1, score: [7, 13] });
       expect(view.veto.progress).toMatchObject({ wins: [0, 1], next: 1 });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(saved.at(-1)).toEqual({ state: expect.objectContaining({ id: live.getVeto()?.id }) });
       expect(saved.at(-1)?.state.series[0].result?.winner).toBe(1);
       expect(live.setResult(0, 0)).toBeNull();
       expect(live.getVeto()?.series[0].result).toMatchObject({ winner: 0, source: 'manual' });
     } finally {
       server.close();
     }
+  });
+
+  it('loads a veto saved by an older version (with captain tokens)', async () => {
+    const live = createLiveApp({ token: 't', liveUiDir });
+    live.vetoHost.create({ format: 'bo1', pool: ['de_mirage', 'de_nuke'], teams: ['A', 'B'] });
+    const state = structuredClone(live.getVeto()!);
+    const other = createLiveApp({ token: 't', liveUiDir });
+    other.setHooks({ loadVeto: async () => ({ state, admin: 'a'.repeat(32), captains: [null, 'b'.repeat(32)] } as SavedVeto) });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(other.getVeto()?.id).toBe(state.id);
+    expect(other.vetoHost.act({ action: 'ban', map: 'de_nuke' })).toBeNull();
   });
 
   it('accepts only this PC\'s own names as the panel host', () => {

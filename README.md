@@ -29,7 +29,7 @@ A Windows desktop app, **CS2 LAN Host**, that installs, updates, repairs and run
 |---|---|
 | **One-click server** | First-run wizard, Start/Stop, LAN or Internet mode, maps and game modes. |
 | **Doctor** | Finds and fixes what breaks a server: CS2/plugin versions, `gameinfo.gi`, FACEIT, firewall, ports. |
-| **Friends page** | `http://<your-pc>.local/` on any phone, PC or TV: **Join** button, live **scoreboard**, **stats** and **map veto**. |
+| **Friends page** | `http://<your-pc>.local/` on any phone, PC or TV: **Join** button, live **scoreboard**, **stats** and the **map veto** (run from the app's Veto tab). |
 | **Matches** | Every match saved with round restore points, demos, delete and restore. |
 | **Self-updating** | The app and the plugin versions update themselves. |
 
@@ -130,7 +130,7 @@ Inventory Simulator settings in `cfg/InventorySimulator/config.cfg`.
 ## Security
 
 - Secrets live in `.env` (scripts) or the app settings (token encrypted with Windows DPAPI). Never commit them.
-- The friends page exposes no RCON, settings or SteamIDs. It allows map-veto participation; event mode requires host approval for captains and delays public match data. The control panel only answers on the host PC.
+- The friends page exposes no RCON, settings or SteamIDs. The map veto is run by the host in the app; the page only shows it. Event mode delays public match data. The control panel only answers on the host PC.
 
 Skins come from Inventory Simulator. Valve's server guidelines do not allow them on public servers: this project is
 meant for LAN parties and private games between friends.

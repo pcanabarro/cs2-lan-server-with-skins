@@ -191,6 +191,16 @@ describe('map veto', () => {
     expect(sideAtRound(0, 1, 5)).toBe('T');
   });
 
+  it('follows a custom match length (mp_maxrounds 4, OT of 6)', () => {
+    const mr2 = { maxRounds: 4, otMaxRounds: 6 };
+    expect([1, 2, 3, 4, 5, 7, 8, 10, 11].map((r) => sideAtRound(0, 0, r, mr2))).toEqual(['CT', 'CT', 'T', 'T', 'CT', 'CT', 'T', 'T', 'CT']);
+    const v = createVeto(setup('bo1', ['de_mirage']));
+    applyVetoAction(v, 1, { action: 'side', side: 'CT' }); // Bravo starts CT
+    // 3:1 after 4 rounds of MR2: the half was after round 2, so Alpha is CT at the end and won.
+    expect(recordMapResult(v, 'de_mirage', { ct: 3, t: 1 }, 1, mr2)).toBe(true);
+    expect(v.series[0].result).toMatchObject({ winner: 0, score: [3, 1] });
+  });
+
   it('records map results, follows the series and ends it', () => {
     const v = createVeto({ ...setup('bo3', ['de_dust2', 'de_nuke', 'de_mirage']) });
     // No bans: picks set the order; sides: Bravo starts CT on Dust2, Alpha on Nuke, knife on the decider.

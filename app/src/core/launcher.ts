@@ -76,7 +76,7 @@ export function buildLaunchArgs(o: LaunchOptions): string[] {
   args.push('+sv_lan', o.network === 'lan' ? '1' : '0');
   if (o.logUrl) {
     // mp_logdetail 3 logs every hit: needed for ADR on the live scoreboard.
-    args.push('+log', 'on', '+mp_logdetail', '3', '+logaddress_delall_http', '+logaddress_add_http', o.logUrl);
+    args.push('+log', 'on', '+mp_logdetail', '3', '+mp_logmoney', '1', '+logaddress_delall_http', '+logaddress_add_http', o.logUrl);
   }
   return args;
 }

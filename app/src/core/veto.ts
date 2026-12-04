@@ -192,15 +192,21 @@ function finishIfOnlyDecider(state: VetoState): void {
 
 const other = (side: 'CT' | 'T'): 'CT' | 'T' => (side === 'CT' ? 'T' : 'CT');
 
+export interface RoundLimits { maxRounds: number; otMaxRounds: number }
+export const MR12: RoundLimits = { maxRounds: 24, otMaxRounds: 6 };
+
 /**
- * Side of a team in a given round (1-based), MR12: sides swap after round 12; in overtime (MR3 halves)
- * the first half is played on the starting side again, then they swap every 3 rounds.
+ * Side of a team in a given round (1-based). Sides swap at half time (maxRounds / 2, MR12 by default); in overtime
+ * (halves of otMaxRounds / 2) the first half is played on the starting side again, then they swap every half.
  */
-export function sideAtRound(startsCt: TeamIndex, team: TeamIndex, round: number): 'CT' | 'T' {
+export function sideAtRound(startsCt: TeamIndex, team: TeamIndex, round: number, limits: RoundLimits = MR12): 'CT' | 'T' {
   const start = team === startsCt ? 'CT' : 'T';
-  if (round <= 12) return start;
-  if (round <= 24) return other(start);
-  return Math.floor((round - 25) / 3) % 2 === 0 ? start : other(start);
+  const half = Math.max(1, Math.floor(limits.maxRounds / 2));
+  const regulation = half * 2;
+  if (round <= half) return start;
+  if (round <= regulation) return other(start);
+  const otHalf = Math.max(1, Math.floor(limits.otMaxRounds / 2));
+  return Math.floor((round - regulation - 1) / otHalf) % 2 === 0 ? start : other(start);
 }
 
 export function seriesProgress(state: Pick<VetoState, 'format' | 'series'>): SeriesProgress {
@@ -216,7 +222,7 @@ export function seriesProgress(state: Pick<VetoState, 'format' | 'series'>): Ser
  * A match on `map` reached game over with this final score (score.ct = the team on CT at the end).
  * Records it on the series map of that name that has no result yet. Returns true when recorded.
  */
-export function recordMapResult(state: VetoState, map: string, score: { ct: number; t: number }, now = Date.now()): boolean {
+export function recordMapResult(state: VetoState, map: string, score: { ct: number; t: number }, now = Date.now(), limits: RoundLimits = MR12): boolean {
   if (state.status !== 'done') return false;
   const entry = state.series.find((m) => m.map === map && !m.result);
   if (!entry) return false;
@@ -225,11 +231,20 @@ export function recordMapResult(state: VetoState, map: string, score: { ct: numb
   if (entry.startsCt === null) {
     entry.result = { winner: null, score: [score.ct, score.t], source: 'auto', at: now };
   } else {
-    const sideOf0 = sideAtRound(entry.startsCt, 0, total);
+    const sideOf0 = sideAtRound(entry.startsCt, 0, total, limits);
     const s0 = sideOf0 === 'CT' ? score.ct : score.t;
     const s1 = total - s0;
     entry.result = { winner: s0 > s1 ? 0 : s1 > s0 ? 1 : null, score: [s0, s1], source: 'auto', at: now };
   }
+  state.version++;
+  return true;
+}
+
+/** A knife round decided who starts CT on `map` (a knife map of the series, not played yet). */
+export function setKnifeSide(state: VetoState, map: string, startsCt: TeamIndex): boolean {
+  const entry = state.series.find((m) => m.map === map && !m.result && m.startsCt === null);
+  if (!entry) return false;
+  entry.startsCt = startsCt;
   state.version++;
   return true;
 }

@@ -26,6 +26,8 @@ export interface Settings {
   /** Tournament mode: captains require host approval; public tactical data is delayed. */
   eventMode: boolean;
   spectatorDelaySeconds: number;
+  /** Public page shows each player's health and money (off: a TV in the room would give them away). */
+  publicShowHealthMoney: boolean;
   setupBackupKeepCount: number;
   setupBackupMaxMB: number;
 }
@@ -63,6 +65,7 @@ export function defaultSettings(): Settings {
     map: 'de_mirage',
     eventMode: false,
     spectatorDelaySeconds: 30,
+    publicShowHealthMoney: false,
     setupBackupKeepCount: 5,
     setupBackupMaxMB: 2048,
   };
@@ -74,7 +77,7 @@ export function validSettingsData(v: unknown): v is Partial<Settings> {
   if (!object(v)) return false;
   for (const key of ['serverDir', 'hostname', 'rconPassword', 'liveToken']) if (v[key] !== undefined && (!text(v[key], 1024) || !v[key])) return false;
   if (v.gsltEncrypted !== undefined && v.gsltEncrypted !== null && !text(v.gsltEncrypted, 4096)) return false;
-  for (const key of ['skinsEnabled', 'pluginsEnabled', 'onboarded', 'eventMode']) if (v[key] !== undefined && typeof v[key] !== 'boolean') return false;
+  for (const key of ['skinsEnabled', 'pluginsEnabled', 'onboarded', 'eventMode', 'publicShowHealthMoney']) if (v[key] !== undefined && typeof v[key] !== 'boolean') return false;
   if (v.mode !== undefined && !isGameMode(v.mode)) return false;
   if (v.network !== undefined && v.network !== 'lan' && v.network !== 'internet') return false;
   if (v.map !== undefined && (typeof v.map !== 'string' || !/^[a-z0-9_]{2,64}$/i.test(v.map))) return false;
@@ -168,12 +171,13 @@ export class SettingsStore {
     if (patch.hostname !== undefined && /["\r\n]/.test(patch.hostname)) throw new Error('Invalid hostname.');
     if (patch.spectatorDelaySeconds !== undefined && (!Number.isInteger(patch.spectatorDelaySeconds) || patch.spectatorDelaySeconds < 15 || patch.spectatorDelaySeconds > 300)) throw new Error('Spectator delay must be 15–300 seconds.');
     if (patch.eventMode !== undefined && typeof patch.eventMode !== 'boolean') throw new Error('Invalid event mode.');
+    if (patch.publicShowHealthMoney !== undefined && typeof patch.publicShowHealthMoney !== 'boolean') throw new Error('Invalid health/money option.');
     if (patch.setupBackupKeepCount !== undefined && !integer(patch.setupBackupKeepCount, 0, 50)) throw new Error('Backup count must be 0–50 (0 disables automatic cleanup).');
     if (patch.setupBackupMaxMB !== undefined && !integer(patch.setupBackupMaxMB, 128, 32768)) throw new Error('Backup budget must be 128–32768 MB.');
     return this.mutate(async () => {
       const current = await this.load();
       const next = { ...current };
-      const allowed: Array<keyof Settings> = ['serverDir', 'hostname', 'rconPassword', 'skinsEnabled', 'pluginsEnabled', 'onboarded', 'network', 'mode', 'map', 'eventMode', 'spectatorDelaySeconds', 'setupBackupKeepCount', 'setupBackupMaxMB'];
+      const allowed: Array<keyof Settings> = ['serverDir', 'hostname', 'rconPassword', 'skinsEnabled', 'pluginsEnabled', 'onboarded', 'network', 'mode', 'map', 'eventMode', 'spectatorDelaySeconds', 'publicShowHealthMoney', 'setupBackupKeepCount', 'setupBackupMaxMB'];
       for (const key of allowed) {
         if (patch[key as keyof typeof patch] !== undefined) (next as unknown as Record<string, unknown>)[key] = patch[key as keyof typeof patch];
       }
@@ -208,7 +212,7 @@ export class SettingsStore {
   async toPublic(): Promise<PublicSettings> {
     const s = await this.load();
     return { serverDir: s.serverDir, hostname: s.hostname, skinsEnabled: s.skinsEnabled, pluginsEnabled: s.pluginsEnabled, onboarded: s.onboarded,
-      network: s.network, mode: s.mode, map: s.map, eventMode: s.eventMode, spectatorDelaySeconds: s.spectatorDelaySeconds,
+      network: s.network, mode: s.mode, map: s.map, eventMode: s.eventMode, spectatorDelaySeconds: s.spectatorDelaySeconds, publicShowHealthMoney: s.publicShowHealthMoney,
       setupBackupKeepCount: s.setupBackupKeepCount, setupBackupMaxMB: s.setupBackupMaxMB, hasGslt: Boolean(s.gsltEncrypted) };
   }
 

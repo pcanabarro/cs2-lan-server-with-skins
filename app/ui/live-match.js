@@ -3,13 +3,15 @@
 // Shown in the sidebar only while the server runs. Uses $, el, api, log, openTab from app.js and
 // mapName, restoreRound from matches.js. Player names go through textContent only.
 
-const MAP_HUES = { de_ancient: 140, de_anubis: 38, de_dust2: 32, de_inferno: 12, de_mirage: 45, de_nuke: 200, de_overpass: 160, de_train: 220, de_vertigo: 190 };
+const MAP_HUES = { de_ancient: 140, de_anubis: 38, de_dust2: 32, de_inferno: 12, de_mirage: 45, de_nuke: 200, de_overpass: 160, de_train: 220, de_vertigo: 190, de_cbble: 75 };
 const mapHue = (map) => MAP_HUES[map] ?? [...String(map)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 const PHASE_LABELS = { idle: 'Waiting for the map', warmup: 'Warmup', live: 'Live', over: 'Match over' };
 const REASON_ICONS = { 'bomb exploded': '✹', 'bomb defused': '✂', elimination: '☠', 'time ran out': '⏱' };
 
 let liveMatch = null;
 let liveMatchKey = '';
+/** Map on the server right now (for the Veto tab), or null. */
+const liveMatchMap = () => (liveMatch?.running && liveMatch.snapshot?.phase !== 'idle' ? liveMatch.snapshot?.map ?? null : null);
 
 async function loadLiveMatch() {
     const data = await api('GET', '/api/live/match').catch(() => null);
@@ -19,7 +21,7 @@ async function loadLiveMatch() {
     renderHomeOnline();
     if (!$('tab-match').classList.contains('active')) return;
     // Re-render only what changed (the confirm bar and open panels stay).
-    const key = JSON.stringify([data.snapshot?.version, data.record?.rounds.length, data.veto, data.running]);
+    const key = JSON.stringify([data.snapshot?.version, data.record?.rounds.length, data.veto, data.running, data.teamNames, data.knife, data.knifeSeries]);
     if (key === liveMatchKey) return;
     liveMatchKey = key;
     renderLiveMatch(data);
@@ -42,8 +44,14 @@ function renderLiveMatch(data) {
     $('mhRound').textContent = snap.phase === 'live' ? `Round ${snap.round}` : snap.phase === 'warmup' ? 'Nothing counts until the warmup ends' : '';
     $('mhCt').textContent = snap.score.ct;
     $('mhT').textContent = snap.score.t;
-    $('mhEndWarmup').hidden = snap.phase !== 'warmup';
-    for (const id of ['mhEndWarmup', 'mhPause', 'mhResume', 'mhRestart']) $(id).disabled = data.readiness?.rconAvailable === false;
+    $('mhEndWarmup').hidden = snap.phase !== 'warmup' || Boolean(data.knife);
+    // Knife round: offered in warmup; the main action when this series map was set to "knife round" in the veto.
+    $('mhKnife').hidden = snap.phase !== 'warmup' || Boolean(data.knife);
+    $('mhKnife').className = `btn ${data.knifeSeries ? 'btn-primary' : 'btn-secondary'}`;
+    $('mhEndWarmup').className = `btn ${data.knifeSeries ? 'btn-secondary' : 'btn-primary'}`;
+    if (data.knife) $('mhRound').textContent = data.knife.phase === 'choose' ? 'Knife round over' : 'Knife round';
+    renderKnife(data);
+    for (const id of ['mhEndWarmup', 'mhKnife', 'mhPause', 'mhResume', 'mhRestart']) $(id).disabled = data.readiness?.rconAvailable === false;
     $('pageTitle').textContent = snap.map ? `Live match · ${mapName(snap.map)}` : 'Live match';
 
     renderRoundStrip(snap);
@@ -54,19 +62,26 @@ function renderLiveMatch(data) {
 
 function renderRoundStrip(snap) {
     const played = new Map(snap.rounds.map((r) => [r.round, r]));
-    const total = Math.max(24, snap.rounds.length + (snap.phase === 'live' ? 1 : 0));
+    // Match length from the server (mp_maxrounds / mp_overtime_maxrounds), MR12 by default.
+    const half = Math.max(1, Math.floor((snap.maxRounds || 24) / 2));
+    const otHalf = Math.max(1, Math.floor((snap.otMaxRounds || 6) / 2));
+    const total = Math.max(half * 2, snap.rounds.length + (snap.phase === 'live' ? 1 : 0));
     const slots = [];
     for (let i = 1; i <= total; i++) {
         const r = played.get(i);
         const s = el('span', r ? REASON_ICONS[r.reason] ?? '•' : '', 'slot' + (r ? (r.winner === 'CT' ? ' ct' : r.winner === 'T' ? ' t' : '') : '') + (snap.phase === 'live' && i === snap.round ? ' now' : ''));
         s.title = r ? `Round ${i}: ${r.winner} (${r.reason})` : `Round ${i}`;
         slots.push(s);
-        if (i < total && (i === 12 || (i >= 24 && (i - 24) % 3 === 0))) slots.push(el('span', undefined, i >= 24 ? 'half ot' : 'half'));
+        if (i < total && (i === half || (i >= half * 2 && (i - half * 2) % otHalf === 0))) slots.push(el('span', undefined, i >= half * 2 ? 'half ot' : 'half'));
     }
     $('mhRounds').replaceChildren(...slots);
 }
 
 function renderTeams(snap) {
+    // Series team names on their current side (from the veto), else the plain side names.
+    const names = liveMatch?.teamNames;
+    $('mhNameCt').textContent = names ? `${names.ct} · CT` : 'Counter-Terrorists';
+    $('mhNameT').textContent = names ? `${names.t} · T` : 'Terrorists';
     for (const [team, body] of [['CT', 'mhCtBody'], ['T', 'mhTBody']]) {
         const players = snap.players.filter((p) => p.team === team && p.connected);
         $(body).replaceChildren(...(players.length ? players.map((p) => {
@@ -113,9 +128,9 @@ function renderSeries(data) {
     const v = data.veto;
     renderSeriesBanner(data);
     if (!v) {
-        const p = el('p', 'No finished veto. Run one on the friends page (Veto tab): captains ban and pick from their phones, and the series shows up here.', 'muted');
+        const p = el('p', 'No finished veto. Run one in the Veto tab: you ban and pick for both teams, friends follow it on their page, and the series shows up here.', 'muted');
         const go = el('button', 'Open the veto', 'btn btn-secondary btn-sm');
-        go.addEventListener('click', () => openTab('tab-live'));
+        go.addEventListener('click', () => openTab('tab-veto'));
         box.replaceChildren(p, go);
         return;
     }
@@ -139,7 +154,7 @@ function seriesRow(v, s, i, current) {
     const li = el('li', undefined, `series-row ${state}`);
     li.style.setProperty('--h', String(mapHue(s.map)));
     const info = el('div');
-    const side = s.knife ? 'knife round for sides' : s.startsCt === null ? 'side to be chosen' : `${teamName(v, s.startsCt)} starts CT`;
+    const side = s.startsCt !== null ? `${teamName(v, s.startsCt)} starts CT${s.knife ? ' (knife)' : ''}` : s.knife ? 'knife round for sides' : 'side to be chosen';
     info.append(el('span', `Map ${i + 1}`, 'series-n'), el('strong', mapName(s.map)),
         el('span', `${s.pickedBy === null ? 'Decider' : `${teamName(v, s.pickedBy)} pick`} · ${side}`, 'muted'));
     li.append(info);
@@ -188,6 +203,7 @@ function resultButtons(v, i, withClear) {
             if (!r.success) log(r.error ?? 'Could not save the result', 'error');
             liveMatchKey = '';
             loadLiveMatch();
+            if (typeof loadVeto === 'function') loadVeto();
         });
         box.append(b);
     }
@@ -229,6 +245,71 @@ function renderSeriesBanner(data) {
     parts.push(el('span', undefined, 'spacer'), open);
     banner.replaceChildren(...parts);
 }
+
+// ---------- knife round (the choice exists only here: the panel answers on the host PC alone) ----------
+let knifePick = { team: null, choice: null };
+
+function renderKnife(data) {
+    const bar = $('mhKnifeBar');
+    const k = data.knife;
+    if (!k) {
+        knifePick = { team: null, choice: null };
+        bar.hidden = true;
+        return;
+    }
+    bar.hidden = false;
+    const cancel = el('button', 'Cancel', 'btn btn-ghost btn-sm');
+    cancel.title = 'Back to warmup with the normal settings';
+    cancel.addEventListener('click', () => knifeCall('/api/live/knife/cancel'));
+    if (k.phase !== 'choose') {
+        bar.className = 'knife-bar running';
+        bar.replaceChildren(el('strong', 'Knife round'), el('span', k.phase === 'starting' ? 'Starting… knives only, no money.' : 'In progress: when it ends the server pauses and the winners choose their side here.', 'muted'), el('span', undefined, 'spacer'), cancel);
+        return;
+    }
+    const series = data.knifeSeries;
+    const side = k.winner;
+    const other = side === 'CT' ? 'T' : 'CT';
+    bar.className = 'knife-bar choose';
+    const rows = [];
+    const head = el('div', undefined, 'kb-head');
+    head.append(el('strong', `${side} won the knife round`), el('span', 'The server is paused. Ask the winners, then confirm.', 'muted'), el('span', undefined, 'spacer'), cancel);
+    rows.push(head);
+    const pickRow = (label, options, key) => {
+        const row = el('div', undefined, 'kb-row');
+        row.append(el('span', label, 'kb-label'));
+        for (const [value, text] of options) {
+            const b = el('button', text, 'btn btn-sm ' + (knifePick[key] === value ? 'btn-primary' : 'btn-secondary'));
+            b.addEventListener('click', () => { knifePick[key] = value; renderKnife(data); });
+            row.append(b);
+        }
+        return row;
+    };
+    if (series) rows.push(pickRow(`Who was on ${side}?`, [[0, series.teams[0]], [1, series.teams[1]]], 'team'));
+    rows.push(pickRow('They choose', [['stay', `Stay ${side}`], ['switch', `Switch to ${other}`]], 'choice'));
+    const ready = knifePick.choice && (!series || knifePick.team !== null);
+    const confirm = el('button', 'Confirm · start the match', 'btn btn-primary btn-sm');
+    confirm.disabled = !ready;
+    if (ready) {
+        const winner = series ? series.teams[knifePick.team] : `The ${side} team`;
+        const ends = knifePick.choice === 'stay' ? side : other;
+        rows.push(el('p', `${winner} starts ${ends}${series ? `, ${series.teams[1 - knifePick.team]} starts ${ends === 'CT' ? 'T' : 'CT'}` : ''}. The match restarts from 0:0.`, 'kb-summary'));
+    }
+    confirm.addEventListener('click', () => knifeCall('/api/live/knife/choose', { choice: knifePick.choice, team: knifePick.team }));
+    const foot = el('div', undefined, 'kb-row');
+    foot.append(confirm);
+    rows.push(foot);
+    bar.replaceChildren(...rows);
+}
+
+async function knifeCall(url, body) {
+    const r = await api('POST', url, body ?? {}).catch(() => ({ error: 'Backend not reachable' }));
+    log(r.message ?? r.error ?? 'Done', r.success ? 'success' : 'error');
+    liveMatchKey = '';
+    setTimeout(loadLiveMatch, 600);
+}
+
+$('mhKnife').addEventListener('click', () => knifeCall('/api/live/knife/start'));
+$('ctlKnife').addEventListener('click', () => knifeCall('/api/live/knife/start'));
 
 // ---------- actions ----------
 async function liveCommand(button, command, done) {

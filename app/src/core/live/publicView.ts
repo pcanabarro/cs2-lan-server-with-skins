@@ -19,6 +19,6 @@ export class PublicMatchView {
     const cutoff = this.now() - delaySeconds * 1000;
     const snapshot = this.samples.findLast((s) => s.at <= cutoff)?.snapshot;
     if (snapshot) return structuredClone(snapshot);
-    return { ...current, version: 0, updatedAt: 0, mapLoads: 0, map: null, phase: 'idle', startedAt: null, round: 0, score: { ct: 0, t: 0 }, players: [], rounds: [], killFeed: [], bomb: { planted: false, site: null }, topFragger: null };
+    return { ...current, version: 0, updatedAt: 0, mapLoads: 0, maxRounds: current.maxRounds, otMaxRounds: current.otMaxRounds, map: null, phase: 'idle', startedAt: null, round: 0, score: { ct: 0, t: 0 }, players: [], rounds: [], killFeed: [], bomb: { planted: false, site: null }, topFragger: null };
   }
 }

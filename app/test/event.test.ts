@@ -8,40 +8,72 @@ import { MatchState } from '../src/core/live/match.js';
 import type { SettingsStore } from '../src/core/settings.js';
 
 describe('event permissions and series responses', () => {
-  it('requires host approval before a requested captain can act', async () => {
+  it('lets attendees only watch the veto, with results behind the spectator delay', async () => {
     const live = createLiveApp({ token: 'fixture', liveUiDir: path.resolve('ui/live'), publicPolicy: () => ({ eventMode: true, spectatorDelaySeconds: 30 }) });
     const server = live.app.listen(0, '127.0.0.1');
     await new Promise((resolve) => server.once('listening', resolve));
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     // Fetch/Undici can replace Host with the URL authority. Raw HTTP preserves the fixture's
     // untrusted hostname so a participant is not accidentally tested as the local organizer.
-    const call = (route: string, method: string, body?: unknown, attendee = false, token?: string) => new Promise<{ status: number; json: () => Promise<Record<string, unknown>> }>((resolve, reject) => {
+    const call = (route: string, method: string, body?: unknown) => new Promise<{ status: number; text: string }>((resolve, reject) => {
       const encoded = body === undefined ? '' : JSON.stringify(body);
       const req = httpRequest(base + route, { method, agent: false, headers: {
-        'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(encoded),
-        ...(attendee ? { Host: 'attendee.example' } : {}), ...(token ? { 'X-Veto-Token': token } : {}),
+        'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(encoded), Host: 'attendee.example',
       } }, (res) => {
         const chunks: Buffer[] = [];
         res.on('data', (chunk: Buffer) => chunks.push(chunk));
         res.on('error', reject);
-        res.on('end', () => resolve({ status: res.statusCode ?? 0, json: async () => JSON.parse(Buffer.concat(chunks).toString('utf8')) }));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString('utf8') }));
       });
       req.on('error', reject); req.end(encoded);
     });
-    const post = (route: string, body: unknown, attendee = false, token?: string) => call(route, 'POST', body, attendee, token);
     try {
-      const setup = { format: 'bo1', pool: ['de_nuke', 'de_mirage'] };
-      expect((await post('/api/veto', setup, true)).status).toBe(403);
-      expect((await post('/api/veto', setup)).status).toBe(200);
-      const request = await (await post('/api/veto/claim', { team: 0, name: 'Captain A' }, true)).json();
-      expect(request.you).toMatchObject({ team: null, pendingTeam: 0, admin: false });
-      if (typeof request.token !== 'string') throw new Error('Missing captain token');
-      expect((await post('/api/veto/action', { action: 'ban', map: 'de_mirage' }, true, request.token)).status).toBe(403);
-      expect((await post('/api/veto/captain', { team: 0, approve: true }, true)).status).toBe(403);
-      expect((await post('/api/veto/captain', { team: 0, approve: true })).status).toBe(200);
-      expect((await post('/api/veto/action', { action: 'ban', map: 'de_mirage' }, true, request.token)).status).toBe(200);
-      await post('/api/veto/action', { action: 'side', side: 'CT' });
-      expect((await call('/api/veto', 'DELETE', undefined, true)).status).toBe(403);
+      expect((await call('/api/veto', 'POST', { format: 'bo1', pool: ['de_nuke', 'de_mirage'] })).status).toBe(404);
+      expect(live.vetoHost.create({ format: 'bo1', pool: ['de_nuke', 'de_mirage'], teams: ['A', 'B'] })).toBeNull();
+      expect((await call('/api/veto/action', 'POST', { action: 'ban', map: 'de_mirage' })).status).toBe(404);
+      expect((await call('/api/veto', 'DELETE')).status).toBe(404);
+      live.vetoHost.act({ action: 'ban', map: 'de_mirage' });
+      live.vetoHost.act({ action: 'side', side: 'CT' });
+      expect(live.recordResult('de_nuke', { ct: 13, t: 5 })).toBe(true);
+      const view = JSON.parse((await call('/api/veto', 'GET')).text);
+      expect(view).toMatchObject({ eventMode: true, veto: { status: 'done', series: [{ map: 'de_nuke' }] } });
+      expect(view.veto.series[0]).not.toHaveProperty('result');
+      expect(live.vetoHost.view()).toMatchObject({ series: [{ result: { winner: 0 } }] }); // B started CT; after the half A is CT
+    } finally { server.close(); }
+  });
+
+  it('runs the veto from the panel API', async () => {
+    const live = createLiveApp({ token: 'fixture', liveUiDir: path.resolve('ui/live') });
+    const panel = createApp({ settings: {} as SettingsStore, bundledManifestPath: '', cfgTemplatesDir: '', uiDir: path.resolve('ui'), liveWatchMs: 0,
+      live: { port: 80, match: live.match, getVeto: live.getVeto, setResult: live.setResult, vetoHost: live.vetoHost } });
+    const server = panel.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const send = async (method: string, route: string, body?: unknown) => {
+      const res = await fetch(base + route, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
+      return { status: res.status, body: await res.json() };
+    };
+    try {
+      expect(await send('GET', '/api/host/veto')).toMatchObject({ status: 200, body: { success: true, veto: null, running: false } });
+      expect(await send('POST', '/api/host/veto', { format: 'bo5', pool: ['de_nuke'] })).toMatchObject({ status: 400, body: { success: false } });
+      expect(await send('POST', '/api/host/veto/action', { action: 'ban', map: 'de_nuke' })).toMatchObject({ status: 400, body: { error: 'No veto in progress.' } });
+      const created = await send('POST', '/api/host/veto', { format: 'bo1', pool: ['de_nuke', 'de_mirage'], teams: ['Alpha', 'Bravo'] });
+      expect(created).toMatchObject({ status: 200, body: { veto: { teams: ['Alpha', 'Bravo'], current: { team: 0, action: 'ban' } } } });
+      expect(await send('POST', '/api/host/veto/action', { action: 'ban', map: 'de_dust2' })).toMatchObject({ status: 400 });
+      expect(await send('POST', '/api/host/veto/action', { action: 'ban', map: 'de_mirage' })).toMatchObject({ status: 200, body: { veto: { current: { team: 1, action: 'side' } } } });
+      expect(await send('POST', '/api/host/veto/action', { action: 'side', side: 'knife' })).toMatchObject({ status: 200, body: { veto: { status: 'done' } } });
+      expect(await send('DELETE', '/api/host/veto')).toMatchObject({ status: 200, body: { veto: null } });
+      expect(live.getVeto()).toBeNull();
+    } finally { server.close(); }
+  });
+
+  it('reports the veto as unavailable when the friends page is off', async () => {
+    const panel = createApp({ settings: {} as SettingsStore, bundledManifestPath: '', cfgTemplatesDir: '', uiDir: path.resolve('ui'), liveWatchMs: 0 });
+    const server = panel.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      expect((await fetch(base + '/api/host/veto')).status).toBe(503);
     } finally { server.close(); }
   });
 

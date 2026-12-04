@@ -17,6 +17,8 @@ import { object, text, integer, timestamp, mapName, optionalBoolean } from './sc
 export interface MatchStatsFile {
   complete?: boolean;
   mode?: GameMode;
+  maxRounds?: number;
+  otMaxRounds?: number;
   id: string;
   map: string;
   startedAt: number;
@@ -46,7 +48,7 @@ export async function saveMatchStats(paths: ServerPaths, snap: MatchStatsSnapsho
   if (!snap.map || !snap.startedAt || snap.rounds.length === 0) return null;
   const id = makeMatchId(snap.startedAt, snap.map);
   const file: MatchStatsFile = {
-    id, map: snap.map, mode: snap.mode, complete: snap.complete, startedAt: snap.startedAt, lastAt: now, finished: snap.phase === 'over',
+    id, map: snap.map, mode: snap.mode, complete: snap.complete, maxRounds: snap.maxRounds, otMaxRounds: snap.otMaxRounds, startedAt: snap.startedAt, lastAt: now, finished: snap.phase === 'over',
     score: snap.score, rounds: snap.rounds, players: snap.players,
   };
   await fs.mkdir(statsDir(paths), { recursive: true });
@@ -59,6 +61,7 @@ export async function saveMatchStats(paths: ServerPaths, snap: MatchStatsSnapsho
 export function validStatsFile(v: unknown): v is MatchStatsFile {
   if (!object(v) || !isMatchId(v.id as string) || !mapName(v.map) || !timestamp(v.startedAt) || !timestamp(v.lastAt) || v.lastAt < v.startedAt || typeof v.finished !== 'boolean' || !optionalBoolean(v.complete)) return false;
   if (v.mode !== undefined && !isGameMode(v.mode)) return false;
+  if ((v.maxRounds !== undefined && !integer(v.maxRounds, 1, 99)) || (v.otMaxRounds !== undefined && !integer(v.otMaxRounds, 1, 99))) return false;
   if (!object(v.score) || !integer(v.score.ct) || !integer(v.score.t) || !Array.isArray(v.rounds) || v.rounds.length > 1000 || !v.rounds.every((r) => object(r) && integer(r.round, 1, 1000) && ['CT', 'T', 'SPEC', 'NONE'].includes(r.winner as string) && text(r.reason))) return false;
   const counters = ['deaths', 'assists', 'flashAssists', 'headshots', 'damage', 'utilityDamage', 'rounds', 'firstKills', 'firstDeaths', 'clutchesWon', 'clutchesLost', 'bestClutch', 'plants', 'defuses'];
   return Array.isArray(v.players) && v.players.length <= 128 && v.players.every((p) => object(p) && text(p.key, 128) && text(p.name) && typeof p.bot === 'boolean' && ['CT', 'T', 'SPEC', 'NONE'].includes(p.team as string) && integer(p.kills, -1_000_000) && counters.every((k) => integer(p[k])) &&
@@ -131,6 +134,9 @@ export interface StatsMatch {
   finished: boolean;
   detailed: boolean;
   rounds: { winner: 'CT' | 'T' | null; reason: string }[];
+  /** Match length when known (log matches): the history's round strip puts the half there. */
+  maxRounds?: number;
+  otMaxRounds?: number;
   players: PlayerLine[];
 }
 
@@ -295,6 +301,7 @@ export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now 
         id: m.id, map: m.map, startedAt: m.startedAt, durationMin: Math.round((m.lastAt - m.startedAt) / 60000),
         labels: ['CT', 'T'], score, finished, detailed: true,
         rounds: file.rounds.map((r) => ({ winner: r.winner === 'CT' || r.winner === 'T' ? r.winner : null, reason: r.reason })), players: [],
+        maxRounds: file.maxRounds, otMaxRounds: file.otMaxRounds,
       };
       for (const r of file.rounds) {
         if (r.winner === 'CT') map.ctRounds++;

@@ -3,6 +3,8 @@
 // through textContent: names are attacker-controlled.
 
 const $ = (id) => document.getElementById(id);
+// Inside the host app (Public page tab): no Join card, the host is already on the server PC.
+if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('embed');
 const el = (tag, text, className) => {
     const n = document.createElement(tag);
     if (text !== undefined && text !== null) n.textContent = String(text);
@@ -13,10 +15,10 @@ const teamClass = (team) => (team === 'CT' ? 'ct' : team === 'T' ? 't' : '');
 
 const MAP_NAMES = {
     de_ancient: 'Ancient', de_anubis: 'Anubis', de_dust2: 'Dust II', de_inferno: 'Inferno', de_mirage: 'Mirage',
-    de_nuke: 'Nuke', de_overpass: 'Overpass', de_train: 'Train', de_vertigo: 'Vertigo', de_cache: 'Cache', cs_office: 'Office', cs_italy: 'Italy',
+    de_nuke: 'Nuke', de_overpass: 'Overpass', de_train: 'Train', de_vertigo: 'Vertigo', de_cbble: 'Cobblestone', de_cache: 'Cache', cs_office: 'Office', cs_italy: 'Italy',
 };
 /** A color per map for tiles (no map art is shipped with the app). */
-const MAP_HUES = { de_ancient: 140, de_anubis: 38, de_dust2: 32, de_inferno: 12, de_mirage: 45, de_nuke: 200, de_overpass: 160, de_train: 220, de_vertigo: 190, de_cache: 90 };
+const MAP_HUES = { de_ancient: 140, de_anubis: 38, de_dust2: 32, de_inferno: 12, de_mirage: 45, de_nuke: 200, de_overpass: 160, de_train: 220, de_vertigo: 190, de_cbble: 75, de_cache: 90 };
 const mapName = (map) => MAP_NAMES[map] ?? (map ? map.replace(/^[a-z]+_/, '').replace(/^\w/, (c) => c.toUpperCase()) : '');
 const mapHue = (map) => MAP_HUES[map] ?? ([...String(map)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7));
 /** Sets the map color on a tile (CSS uses --h). */
@@ -32,8 +34,12 @@ const WEAPON_NAMES = {
 };
 const weaponName = (w) => WEAPON_NAMES[w] ?? (/^knife|bayonet/.test(w) ? 'Knife' : w);
 
-/** Gap after round 12 (half), 24 (end of regulation) and every 3 overtime rounds (OT halves). */
-const roundGap = (n, total) => n < total && (n === 12 || (n >= 24 && (n - 24) % 3 === 0));
+/** Gap after half time, the end of regulation and every overtime half. Limits come from the server (MR12 by default). */
+const roundGap = (n, total, max = 24, ot = 6) => {
+    const half = Math.max(1, Math.floor(max / 2));
+    const otHalf = Math.max(1, Math.floor(ot / 2));
+    return n < total && (n === half || (n >= half * 2 && (n - half * 2) % otHalf === 0));
+};
 
 const fmtDate = (ms) => new Date(ms).toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
 const fmtDateTime = (ms) => new Date(ms).toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });

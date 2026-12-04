@@ -23,7 +23,7 @@ if (await importLegacyEnv(settings, path.join(repoRoot, '.env'))) console.log('I
 const publicIp = createPublicIpProvider();
 const currentSettings = await settings.load();
 const live = createLiveApp({ token: currentSettings.liveToken, liveUiDir: path.join(appRoot, 'ui', 'live'), publicIp,
-  publicPolicy: () => ({ eventMode: currentSettings.eventMode, spectatorDelaySeconds: currentSettings.spectatorDelaySeconds }) });
+  publicPolicy: () => ({ eventMode: currentSettings.eventMode, spectatorDelaySeconds: currentSettings.spectatorDelaySeconds, showHealthMoney: currentSettings.publicShowHealthMoney }) });
 live.match.reset(null, currentSettings.mode);
 const serverInfo = createServerInfoProvider(settings, live.match);
 live.setServerInfo(serverInfo);
@@ -33,7 +33,7 @@ const livePort = listening?.port ?? 0;
 if (listening) console.log(`Friends page (join + scoreboard) at http://localhost${livePort === 80 ? '' : `:${livePort}`}/`);
 
 const app = createApp({
-  live: listening ? { port: livePort, match: live.match, setHooks: live.setHooks, getVeto: live.getVeto, recordResult: live.recordResult, setResult: live.setResult } : undefined,
+  live: listening ? { port: livePort, match: live.match, setHooks: live.setHooks, getVeto: live.getVeto, recordResult: live.recordResult, setResult: live.setResult, vetoHost: live.vetoHost, teamNames: live.teamNames, setKnife: live.setKnife, setKnifeStart: live.setKnifeStart } : undefined,
   publicIp,
   serverInfo,
   settings,

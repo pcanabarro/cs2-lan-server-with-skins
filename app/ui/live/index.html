@@ -47,7 +47,7 @@
             <div class="hero-map" id="map">Waiting for the server...</div>
             <div class="scoreline">
                 <div class="side ct">
-                    <div class="side-name">Counter-Terrorists</div>
+                    <div class="side-name" id="sideNameCt">Counter-Terrorists</div>
                     <div class="side-row"><div class="alive" id="aliveCt"></div><span class="score" id="scoreCt">0</span></div>
                 </div>
                 <div class="middle">
@@ -56,7 +56,7 @@
                     <div class="bomb" id="bomb" hidden>Bomb planted</div>
                 </div>
                 <div class="side t">
-                    <div class="side-name">Terrorists</div>
+                    <div class="side-name" id="sideNameT">Terrorists</div>
                     <div class="side-row"><span class="score" id="scoreT">0</span><div class="alive" id="aliveT"></div></div>
                 </div>
             </div>
@@ -67,13 +67,13 @@
         <main class="grid" id="scoreGrid" hidden>
             <section class="board ct-board">
                 <table>
-                    <thead><tr><th class="name">Counter-Terrorists</th><th>K</th><th>D</th><th>A</th><th class="opt">+/-</th><th class="opt">ADR</th><th class="opt">HS%</th><th class="opt2">Rating</th><th class="money">$</th></tr></thead>
+                    <thead><tr><th class="name" id="boardNameCt">Counter-Terrorists</th><th>K</th><th>D</th><th>A</th><th class="opt">+/-</th><th class="opt">ADR</th><th class="opt">HS%</th><th class="opt2">Rating</th><th class="money">$</th></tr></thead>
                     <tbody id="ctBody"></tbody>
                 </table>
             </section>
             <section class="board t-board">
                 <table>
-                    <thead><tr><th class="name">Terrorists</th><th>K</th><th>D</th><th>A</th><th class="opt">+/-</th><th class="opt">ADR</th><th class="opt">HS%</th><th class="opt2">Rating</th><th class="money">$</th></tr></thead>
+                    <thead><tr><th class="name" id="boardNameT">Terrorists</th><th>K</th><th>D</th><th>A</th><th class="opt">+/-</th><th class="opt">ADR</th><th class="opt">HS%</th><th class="opt2">Rating</th><th class="money">$</th></tr></thead>
                     <tbody id="tBody"></tbody>
                 </table>
             </section>
@@ -148,50 +148,22 @@
         </div>
     </section>
 
-    <!-- ===================== VETO ===================== -->
+    <!-- ===================== VETO (read-only: the host runs it in the app) ===================== -->
     <section class="view" id="view-veto" hidden>
         <div class="view-head">
             <div>
                 <h1>Map veto</h1>
-                <p class="muted" id="vetoSub">Choose the map pool and the series. Captains ban and pick from their phones; everyone watches live.</p>
+                <p class="muted" id="vetoSub">The host runs the veto in the app; follow it here live.</p>
             </div>
-            <div class="veto-head-actions" id="vetoHeadActions"></div>
         </div>
-        <p class="error-note" id="vetoError" hidden></p>
 
-        <!-- setup -->
-        <section class="card" id="vetoSetup" hidden>
-            <div class="setup-grid">
-                <label class="field"><span>Team 1</span><input id="teamA" maxlength="24" placeholder="Team A" autocomplete="off"></label>
-                <label class="field"><span>Team 2</span><input id="teamB" maxlength="24" placeholder="Team B" autocomplete="off"></label>
-                <div class="field"><span>Series</span>
-                    <div class="seg" id="formatSeg">
-                        <button type="button" data-v="bo1">BO1</button><button type="button" data-v="bo3" class="on">BO3</button><button type="button" data-v="bo5">BO5</button>
-                    </div>
-                </div>
-                <div class="field"><span>How</span>
-                    <div class="seg" id="modeSeg">
-                        <button type="button" data-v="veto" class="on">Ban &amp; pick</button><button type="button" data-v="random">Random draw</button>
-                    </div>
-                </div>
-            </div>
-            <div class="card-head"><h2>Map pool</h2><span class="muted small" id="poolInfo"></span></div>
-            <div class="map-grid" id="poolGrid"></div>
-            <form class="custom-map" id="customMap">
-                <input id="customMapInput" placeholder="Other map, e.g. de_cache" maxlength="40" autocomplete="off">
-                <button type="submit" class="btn ghost">Add map</button>
-            </form>
-            <div class="setup-foot">
-                <p class="muted small" id="planInfo"></p>
-                <button type="button" class="btn primary" id="vetoStart">Start veto</button>
-            </div>
-        </section>
+        <div class="empty-state" id="vetoEmpty" hidden>
+            <strong>No veto yet.</strong><br>When the host starts one in the app, the bans, picks and sides show up here as they happen.
+        </div>
 
-        <!-- running / done -->
         <section id="vetoLive" hidden>
             <div class="versus" id="versus"></div>
             <div class="turn" id="turn"></div>
-            <div class="side-pick" id="sidePick" hidden></div>
             <div class="map-grid big" id="vetoGrid"></div>
             <section class="card" id="seriesCard" hidden>
                 <div class="card-head"><h2>Series</h2></div>

@@ -164,6 +164,7 @@ export function createApp(ctx: AppContext) {
     if (b.mode !== undefined && !isGameMode(b.mode)) return res.status(400).json({ success: false, error: 'Invalid game mode.' });
     if (isGameMode(b.mode)) patch.mode = b.mode;
     if (typeof b.eventMode === 'boolean') patch.eventMode = b.eventMode;
+    if (b.language === 'en' || b.language === 'pt-BR') patch.language = b.language;
     if (typeof b.publicShowHealthMoney === 'boolean') patch.publicShowHealthMoney = b.publicShowHealthMoney;
     if (b.spectatorDelaySeconds !== undefined) patch.spectatorDelaySeconds = b.spectatorDelaySeconds;
     if (b.setupBackupKeepCount !== undefined) patch.setupBackupKeepCount = b.setupBackupKeepCount;

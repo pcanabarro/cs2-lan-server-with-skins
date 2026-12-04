@@ -170,7 +170,7 @@ h2.mt { margin-top: 24px; }
 .form-group { margin-bottom: 16px; }
 .form-group:last-child { margin-bottom: 0; }
 label { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; }
-input[type="text"], input[type="password"], select {
+input[type="text"], input[type="password"], input[type="number"], select {
     width: 100%;
     padding: 9px 11px;
     background: var(--bg);
@@ -220,7 +220,9 @@ select option { background: var(--surface); }
 .btn-secondary:hover:not(:disabled) { border-color: var(--border-strong); background: #252b24; }
 .btn-warning { background: rgba(176, 141, 67, 0.12); color: var(--warning-text); border-color: rgba(176, 141, 67, 0.3); }
 .btn-warning:hover:not(:disabled) { background: rgba(176, 141, 67, 0.22); }
-.button-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.button-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+/* Longer labels (translations) wrap inside the button instead of spilling over the next one. */
+.button-grid .btn { white-space: normal; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
 .save-bar { display: flex; justify-content: flex-end; }
 .save-bar .btn { min-width: 200px; }
 
@@ -429,7 +431,7 @@ li.confirming { border-color: rgba(214, 84, 70, 0.5) !important; }
 .share-main { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--radius); background: var(--bg); border: 1px solid var(--border); }
 .share-url { color: var(--accent); font-weight: 700; font-size: 17px; text-decoration: none; word-break: break-all; }
 .share-url:hover { text-decoration: underline; }
-.share-actions { display: flex; gap: 8px; }
+.share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .share-actions .btn { flex: 1; text-align: center; text-decoration: none; }
 .share-qr { display: flex; align-items: center; gap: 12px; }
 .share-qr img { width: 120px; height: 120px; padding: 6px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); }
@@ -457,10 +459,12 @@ li.confirming { border-color: rgba(214, 84, 70, 0.5) !important; }
 .live-nav { border: 1px solid rgba(224, 96, 78, 0.28); background: rgba(224, 96, 78, 0.06); margin: 2px 0; }
 .live-nav:hover { background: rgba(224, 96, 78, 0.1); }
 .live-nav.active { background: rgba(224, 96, 78, 0.14); border-color: rgba(224, 96, 78, 0.45); }
-.live-dot { width: 18px; display: grid; place-items: center; flex: none; }
+.live-dot { position: relative; width: 18px; display: grid; place-items: center; flex: none; }
 .live-dot::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 0 rgba(224, 96, 78, 0.5); }
-.live-nav.is-live .live-dot::before { background: var(--live); animation: live-ring 1.8s infinite; }
-@keyframes live-ring { 0% { box-shadow: 0 0 0 0 rgba(224, 96, 78, 0.55); } 70% { box-shadow: 0 0 0 7px rgba(224, 96, 78, 0); } 100% { box-shadow: 0 0 0 0 rgba(224, 96, 78, 0); } }
+/* The ring animates transform/opacity (GPU) instead of box-shadow (a repaint every frame). */
+.live-nav.is-live .live-dot::before { background: var(--live); }
+.live-nav.is-live .live-dot::after { content: ''; position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: rgba(224, 96, 78, 0.55); animation: live-ring 1.8s infinite; }
+@keyframes live-ring { 0% { transform: scale(1); opacity: 0.8; } 70%, 100% { transform: scale(2.6); opacity: 0; } }
 .live-nav-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
 .live-nav-text > span { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .live-nav-text small { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--warning-text); }
@@ -671,3 +675,6 @@ li.confirming { border-color: rgba(214, 84, 70, 0.5) !important; }
 .kb-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .kb-label { min-width: 120px; color: var(--text-muted); font-size: 13px; }
 .kb-summary { color: var(--text); font-size: 13px; }
+
+.wizard-lang { display: flex; justify-content: flex-end; margin-bottom: -6px; }
+.wizard-lang select { width: auto; padding: 5px 8px; font-size: 12.5px; }

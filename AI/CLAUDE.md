@@ -8,12 +8,15 @@ Contexto e instruções para IA ficam em `AI/` (este arquivo, plano, checklist d
 este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code procura skills).
 
 ## Estado (2026-12-04)
-- App 1.1.0 (Release `v1.1.0`, merge de `fix/live-after-stop` em `master`). Tags de release: `v<version>` (o electron-builder publica nelas).
+- App 1.1.1 (Release `v1.1.1`); 1.1.0 foi o merge de `fix/live-after-stop` em `master`. Tags de release: `v<version>` (o electron-builder publica nelas).
 - 1.1.0 trouxe: painel reorganizado (Home, Live match só com servidor ligado, Public page com Share, Veto, Matches,
   Health & updates, Settings); veto só no app (a página pública só assiste); séries com resultado automático, próximo
   mapa automático e Home pré-selecionando o próximo mapa; round faca com escolha só no app; nomes dos times no placar;
   `mp_maxrounds` lido do servidor; vida/dinheiro ocultos por padrão na página pública (`mp_logmoney 1`).
-- Próximo (1.2): suporte a pt-BR na interface (inglês continua o padrão). Fase 4 (descoberta A2S) segue pendente.
+- 1.1.1: interface em pt-BR (inglês é o padrão; `ui/live/i18n.js`), otimizações (stats e ligação backup/log sem
+  algoritmo quadrático, SSE com um frame compartilhado, animações só com transform/opacity) e correções de layout
+  (placar no celular, botão Join, botões em PT). Textos do produto, README e release notes sempre em inglês.
+- Fase 4 (descoberta A2S) segue pendente.
 - Próximas versões: subir `version` em `app/package.json` (e o lock), merge em `master`, tag `vX.Y.Z`.
 - Prints do README: dados de exemplo (servidor de prévia + Edge headless via CDP), nunca dados reais.
 

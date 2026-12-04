@@ -36,6 +36,8 @@ scoreboard on a TV and see the stats.
 | **Match history, demos, round restore** | Every match is saved round by round with its demo. Restore any round after a crash or a mistake. |
 | **Doctor: auto-fix after CS2 updates** | Checks CS2 and plugin versions, `gameinfo.gi`, FACEIT, Windows Firewall and ports, and fixes them with one click. |
 | **Custom match length** | Reads `mp_maxrounds` from the server: MR12, MR8 or a quick MR2 all show correctly. |
+| **English and Portuguese** | The app and the friends page are in English by default, with full **Brazilian Portuguese (pt-BR)** support: pick it in Settings; each visitor of the friends page can switch EN/PT in its footer. |
+| **Light on the TV** | The friends page uses little CPU (about 2% of one core on a PC during a match), so it runs on smart TVs and old phones. |
 | **Self-updating** | The app updates itself from GitHub Releases; plugin versions are verified for each CS2 patch. |
 
 ## Screenshots
@@ -124,6 +126,13 @@ internet mode, a missing Steam token or port forward. Without a token, players f
 </details>
 
 <details>
+<summary><b>Is it available in Portuguese?</b></summary>
+
+Yes. English is the default; choose **Português (Brasil)** in Settings → App → Language (or in the first-run wizard).
+The friends page follows the host's language, and each visitor can switch EN/PT in its footer.
+</details>
+
+<details>
 <summary><b>Can I run competitive matches with a short format, overtime, BO3 series?</b></summary>
 
 Yes. Change `mp_maxrounds` in the console and the scoreboards follow it. Series (BO1/BO3/BO5) come from the map veto,
@@ -140,6 +149,7 @@ Inventory Simulator (**skins com `!ws`**), atualiza tudo depois de cada patch do
 - **Como criar um servidor de CS2 com skins:** baixe o instalador em [Releases](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest),
   siga o assistente e clique em **Start server**.
 - **Jogar CS2 com amigos na LAN ou pela internet:** os amigos abrem `http://<seu-pc>.local/` no celular e clicam em **Join**.
+- **Interface em português (pt-BR):** escolha em Configurações → App → Idioma; a página dos amigos também tem EN/PT no rodapé.
 - **Veto de mapas (MD1, MD3, MD5)**, **round faca** com escolha de lado, **placar ao vivo para a TV**, **estatísticas**
   (ADR, HS%, rating HLTV, clutches) e **histórico de partidas** com demos e restauração de rounds.
 

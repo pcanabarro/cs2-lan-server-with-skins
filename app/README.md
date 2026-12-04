@@ -45,6 +45,11 @@ The page has three public tabs (`#score`, `#stats`, `#veto`; scripts `common.js`
   (`ui/veto.js`, `/api/host/veto*`) and bans/picks for both teams. One session persisted in `lan-host/veto.json`.
   Pool + BO1/BO3/BO5, ban & pick (two bans, picks, remaining bans, decider; the other team picks the side, or knife)
   or random draw. **Load on server** (panel) sets `mp_teamname_1/2` and runs `changelevel`.
+- **Language** (`ui/live/i18n.js`, loaded by the friends' page and the panel): English is the source and the default;
+  Brazilian Portuguese is a translation layer applied as texts reach the page (MutationObserver), keyed by the English
+  text, with patterns for texts that have variable parts. User content (player/team names, commands, logs) is never
+  translated, and the layer never re-translates its own output. Setting `language` (`en` | `pt-BR`); the friends' page
+  follows it via `GET /api/lang` unless the visitor picked EN/PT in its footer. The Electron tray and dialogs follow it too.
 - **Knife round** (`src/core/knife.ts`, panel Live match / Controls, `/api/live/knife/*`): saves the cvars it
   changes, runs one knives-only round, reads the winner from the log and pauses the server. The host enters the
   winners' choice in the panel only (in a series also which team won, so the app knows who starts CT; the series map

@@ -16,7 +16,7 @@ async function api(method, url, body) {
 function log(message, type = 'info', target = $('terminalLog')) {
     const p = document.createElement('p');
     p.className = type;
-    p.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+    p.textContent = `[${new Date().toLocaleTimeString(I18N.locale())}] ${I18N.t(String(message))}`;
     // Server activity also shows under the live match's console.
     const targets = target === $('terminalLog') ? [target, $('liveLog')] : [target];
     targets.forEach((t, i) => {
@@ -224,6 +224,9 @@ async function loadSettings() {
     $('eventModeToggle').checked = settings.eventMode;
     $('spectatorDelayInput').value = settings.spectatorDelaySeconds;
     $('publicHealthMoney').checked = settings.publicShowHealthMoney;
+    $('languageSelect').value = settings.language;
+    $('wzLanguage').value = settings.language;
+    I18N.setLang(settings.language);
     $('backupKeepInput').value = settings.setupBackupKeepCount;
     $('backupBudgetInput').value = settings.setupBackupMaxMB;
     $('serverDirInput').value = settings.serverDir;
@@ -246,6 +249,7 @@ async function saveSettings(extra = {}) {
         spectatorDelaySeconds: Number($('spectatorDelayInput').value),
         setupBackupKeepCount: Number($('backupKeepInput').value),
         setupBackupMaxMB: Number($('backupBudgetInput').value),
+        language: $('languageSelect').value,
         ...extra,
     };
     const token = $('gsltInput').value.trim();
@@ -448,6 +452,12 @@ function setPreview() {
     $('previewFrame').src = url.href;
 }
 
+// Wizard's language picker: saved right away (the page reloads in that language).
+$('wzLanguage').addEventListener('change', async (e) => {
+    const data = await api('PUT', '/api/settings', { language: e.target.value }).catch(() => ({ success: false }));
+    if (data.success) I18N.setLang(e.target.value);
+});
+
 // Public page option (saved right away): health bars and money column on the public scoreboard.
 $('publicHealthMoney').addEventListener('change', async (e) => {
     const on = e.target.checked;
@@ -502,6 +512,8 @@ document.querySelectorAll('.tab-btn').forEach((b) =>
     }),
 );
 
+// The first activity line is static HTML (the log box is never auto-translated: it shows server output).
+$('terminalLog').firstElementChild.textContent = I18N.t('System ready.');
 loadSettings();
 loadManifestInfo();
 loadLiveInfo();

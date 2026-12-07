@@ -21,6 +21,7 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
   modo headless `npm run serve` + `scripts/linux/cs2-lan-host.service`). Detalhes em `app/README.md` (seção Linux).
   `manifest.json` ganhou `sha256Linux`. Clone de teste Linux: `/home/server/server/cs/cs2-lan-server-with-skins`
   (lá npm roda no próprio Linux; a regra "npm só pelo Windows" vale para o clone do Windows).
+  No Linux, por enquanto só interface gráfica (app ou painel no navegador); CLI planejada (README já diz isso).
 - Mesmo branch: painel também na porta 80 em `/config` (engrenagem na página pública; outros PCs digitam a senha
   `adminPassword`, padrão `nitron`), botão Skins (`https://skin.canabarro.me`), `connect lan` quando a página foi aberta
   pelo nome. Nome `lan`/`lan.local` + porta 80 sem root no Linux: `sudo bash scripts/linux/setup-lan-name.sh`.

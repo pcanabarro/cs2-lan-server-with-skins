@@ -27,6 +27,9 @@ npm run icon      # regenerate build/icon.ico and assets/icon.ico
 The app also runs on Linux (x64) with the **native Linux CS2 dedicated server** (`game/bin/linuxsteamrt64/cs2`),
 not Wine. `src/core/paths.ts` picks the layout by OS (`HOST_PLATFORM`); default server folder `~/cs2server`.
 
+**Graphical only for now:** setup and control go through the panel, either in the Electron app or in a browser with
+`npm run serve` (headless machines). There is no command-line interface yet; one is planned.
+
 ```bash
 cd app
 npm ci

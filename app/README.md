@@ -3,7 +3,8 @@
 Electron app that replaces the `.bat` scripts (`../scripts/`): installs/updates the CS2 server, installs plugins,
 starts/stops the server and controls it via RCON. Plan: `../AI/PLAN-lan-host-app.md`.
 
-Run these from a **Windows** terminal (PowerShell/cmd), not WSL: Electron and the paths are Windows-only.
+On Windows, run these from a Windows terminal (PowerShell/cmd), not WSL (npm from WSL breaks the win32 binaries).
+On Linux they run natively (see **Linux** below).
 
 ```powershell
 cd app
@@ -15,10 +16,43 @@ npm run dist      # build the installer into app/release/ (no publish)
 npm run icon      # regenerate build/icon.ico and assets/icon.ico
 ```
 
-- Settings: `%APPDATA%\CS2 LAN Host\settings.json` (Steam token encrypted with Windows DPAPI).
+- Settings: `%APPDATA%\CS2 LAN Host\settings.json` (Steam token encrypted with Windows DPAPI;
+  Linux: `~/.config/CS2 LAN Host/settings.json`, keyring).
   In dev, the RCON password and token are imported from the repo's `.env`.
 - Plugin versions: `../manifest.json` (fetched from GitHub `master` first, bundled copy as fallback).
 - Port: set `CS2_LAN_HOST_PORT` (app) or `PORT` (serve) if 3000 is busy.
+
+## Linux
+
+The app also runs on Linux (x64) with the **native Linux CS2 dedicated server** (`game/bin/linuxsteamrt64/cs2`),
+not Wine. `src/core/paths.ts` picks the layout by OS (`HOST_PLATFORM`); default server folder `~/cs2server`.
+
+```bash
+cd app
+npm ci
+npm test
+npm run dist:linux   # release/CS2-LAN-Host-<version>-x86_64.AppImage and -amd64.deb
+npm run serve        # headless panel (servers without a desktop); see scripts/linux/cs2-lan-host.service
+```
+
+- **steamcmd** (`steamcmd_linux.tar.gz`, `steamcmd.sh`) is 32-bit: it needs `lib32gcc-s1` (Debian/Ubuntu).
+  The doctor checks it and its fix installs it through `pkexec` (password prompt).
+- **Plugins:** MetaMod `-linux.tar.gz` and CounterStrikeSharp `-with-runtime-linux-` zip, verified against
+  `sha256Linux` in `manifest.json` (Inventory Simulator is the same package on both OSes). `.tar.gz` is extracted
+  with the system `tar` after the listing is checked (no links, no paths outside the folder).
+- **Start:** the server is spawned detached (own session, survives the app quitting) with
+  `LD_LIBRARY_PATH=game/bin/linuxsteamrt64`; its console goes to `<serverDir>/lan-host/cs2-console.log`
+  (previous run: `.log.1`). `~/.steam/sdk64/steamclient.so` is copied from steamcmd before each start.
+  The engine rebuilds its command line from argv without our quotes, so the hostname and the log URL go in a
+  generated `cfg/lanhost_launch.cfg` (`+exec` right after `server.cfg`, no secrets) instead of argv.
+- **Processes / ports:** `/proc` (comm `cs2` + `-dedicated`, exe and `-port` must match) and `ss`. Stop = SIGTERM, then
+  SIGKILL after 10 s. FACEIT and Windows Firewall checks do not exist on Linux (open UDP 27015 in ufw/firewalld yourself
+  if you use one). Port 80 needs root, so the friends' page lands on 3001 unless you run
+  `sudo bash scripts/linux/setup-lan-name.sh` once: it lowers `ip_unprivileged_port_start` to 80 and makes Windows PCs
+  find this PC by name (`lan.local` via avahi/mDNS, `lan` via LLMNR in systemd-resolved and NetBIOS via nmbd; smbd stays
+  off), then opens the ports in ufw when it is active. Friends type `lan/` in the browser and `connect lan` in CS2.
+- Releases: `.github/workflows/release-app.yml` also publishes the AppImage/.deb (`latest-linux.yml`), so the AppImage
+  auto-updates like the Windows app.
 
 Doctor (`src/core/doctor.ts`): checks disk, FACEIT, CS2 install/version (Steam API), plugins vs manifest,
 gameinfo.gi, rcon_password in cfgs, skins/guidelines, legacy plugins, port 27015, firewall and internet-mode risks.
@@ -28,7 +62,11 @@ Start runs the doctor first and updates CS2/plugins automatically before launchi
 Friends page (`src/server/live.ts`, `ui/live/`): one read-only page for the LAN at `http://<pc>.local/` (port 80; embedded in the app's Public page tab with `?embed=1`, which hides the Join card;
 3001 when 80 is taken; force one with `CS2_LAN_HOST_LIVE_PORT` / `LIVE_PORT`). It shows the server (online, map,
 players) with a **Join** button (`steam://connect/<ip>:27015`, the IP the friend reached the page on) and a copyable
-`connect` command, plus the live scoreboard.
+`connect` command, plus the live scoreboard. Opened by name (`http://lan/`), the command is `connect lan` (port left out
+when it is 27015). The top bar has a **Skins** button (`https://skin.canabarro.me`) and a gear to `/config`: the control
+panel on the same port. The host PC opens it directly; other PCs get a password page (`ui/live/login.html`, setting
+`adminPassword`, default `nitron`, changed in Settings) and then an HttpOnly/SameSite=Strict session cookie (12 h, in
+memory; 10 wrong passwords per IP lock logins for 5 min).
 In internet mode the Join uses the **public IP** (`src/core/publicIp.ts`: ipify, AWS checkip, icanhazip; cached 10 min);
 visitors on the host's network also see the LAN `connect`, since many routers have no NAT hairpin. The Public page tab (Share drawer)
 shows the public `connect` command for the host to send to friends outside the house. The CS2 server POSTs its log to `http://127.0.0.1:<port>/log/<token>`.

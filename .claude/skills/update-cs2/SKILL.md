@@ -49,16 +49,19 @@ MM=2.0.0-gitNNNN; CSS=1.0.NNN; IS=X.Y.Z
 for u in \
   "https://mms.alliedmods.net/mmsdrop/2.0/mmsource-$MM-windows.zip" \
   "https://github.com/roflmuffin/CounterStrikeSharp/releases/download/v$CSS/counterstrikesharp-with-runtime-windows-$CSS.zip" \
-  "https://github.com/ianlucas/cs2-css-inventory-simulator/releases/download/$IS/InventorySimulator-v$IS.zip"; do
+  "https://github.com/ianlucas/cs2-css-inventory-simulator/releases/download/$IS/InventorySimulator-v$IS.zip" \
+  "https://mms.alliedmods.net/mmsdrop/2.0/mmsource-$MM-linux.tar.gz" \
+  "https://github.com/roflmuffin/CounterStrikeSharp/releases/download/v$CSS/counterstrikesharp-with-runtime-linux-$CSS.zip"; do
   echo "$(curl -sIL -o /dev/null -w '%{http_code}' "$u") $u"; done
 ```
+As duas últimas são os pacotes Linux (o app também roda no Linux).
 Se o build do MetaMod ainda não estiver no `mmsdrop`, use o build anterior que responda 200.
 
 ## 4. Atualizar os pins
 
 Edite **somente** as 3 variáveis e a linha `REM Verified on YYYY-MM-DD ...` em `scripts/setup-server.bat`. O arquivo é CRLF: use a ferramenta Edit e não reescreva o arquivo inteiro.
 
-Atualize também o `manifest.json` na raiz com as mesmas versões, mais `cs2PatchVersion` (do `steam.inf`) e `verifiedAt`. É de lá que o app (`app/`) lê as versões: os amigos recebem a versão nova direto do GitHub quando ela chega no `master`. As duas fontes **precisam** bater; rode `cd app && npx vitest run` para validar o formato.
+Atualize também o `manifest.json` na raiz com as mesmas versões, mais `cs2PatchVersion` (do `steam.inf`) e `verifiedAt`. É de lá que o app (`app/`) lê as versões: os amigos recebem a versão nova direto do GitHub quando ela chega no `master`. Os hashes também: `sha256` (pacotes Windows) **e** `sha256Linux` (MetaMod `-linux.tar.gz`, CSS `-linux-` zip; o Inventory Simulator é o mesmo zip nos dois). Baixe cada pacote e use `sha256sum`. As duas fontes **precisam** bater; rode `cd app && npx vitest run` para validar o formato.
 
 Confira se as cvars do plugin mudaram:
 ```bash

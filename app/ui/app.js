@@ -237,6 +237,7 @@ async function loadSettings() {
     $('networkSelect').value = settings.network;
     $('gsltState').textContent = settings.hasGslt ? '(saved ✔)' : '(not set)';
     $('gsltInput').value = '';
+    $('adminPasswordInput').value = '';
 }
 
 async function saveSettings(extra = {}) {
@@ -252,6 +253,8 @@ async function saveSettings(extra = {}) {
         language: $('languageSelect').value,
         ...extra,
     };
+    const adminPassword = $('adminPasswordInput').value.trim();
+    if (adminPassword) body.adminPassword = adminPassword;
     const token = $('gsltInput').value.trim();
     if (token && body.gslt === undefined) body.gslt = token;
     const data = await api('PUT', '/api/settings', body);
@@ -340,7 +343,7 @@ async function fixAll() {
 }
 
 async function fixOne(check, button) {
-    if (check.fix.kind === 'elevated') log(`${check.fix.label}: confirm the Windows administrator prompt.`);
+    if (check.fix.kind === 'elevated') log(`${check.fix.label}: confirm the administrator prompt.`);
     if (check.fix.kind === 'setting' && !confirm(`${check.fix.label}?`)) return;
     button.disabled = true;
     try {
@@ -530,6 +533,11 @@ window.addEventListener('DOMContentLoaded', () => {
     // http://localhost/config (friends-page address, host PC only) opens straight on Settings.
     const alias = { setup: 'health', controls: 'match', friends: 'live', public: 'live', home: 'server' };
     const want = alias[location.hash.slice(1)] ?? location.hash.slice(1);
-    if (location.pathname === '/config') openTab('tab-settings');
+    if (location.pathname === '/config') {
+        openTab('tab-settings');
+        // Another PC that logged in with the admin password: a way back to the scoreboard and out.
+        fetch('/api/admin/session', { cache: 'no-store' }).then((r) => r.json()).then((s) => { $('adminFoot').hidden = !s.admin || s.host; }).catch(() => {});
+        $('logoutBtn').addEventListener('click', () => fetch('/api/admin/logout', { method: 'POST' }).finally(() => location.replace('/')));
+    }
     else if (want && $(`tab-${want}`) && want !== 'match') openTab(`tab-${want}`);
 });

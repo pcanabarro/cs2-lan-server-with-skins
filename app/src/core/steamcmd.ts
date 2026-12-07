@@ -1,10 +1,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { downloadFile, extractZip } from './download.js';
+import { downloadFile, extractArchive } from './download.js';
 import { runStreaming } from './exec.js';
+import os from 'node:os';
 import type { ServerPaths } from './paths.js';
 
 export const STEAMCMD_URL = 'https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip';
+export const STEAMCMD_LINUX_URL = 'https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz';
 export const CS2_APP_ID = '730';
 
 export interface SteamcmdProgress {
@@ -52,10 +54,12 @@ export async function readInstalledCs2(paths: ServerPaths): Promise<InstalledCs2
 export async function ensureSteamcmd(paths: ServerPaths, log: (msg: string) => void): Promise<void> {
   if (await exists(paths.steamcmdExe)) return;
   log(`steamcmd not found, downloading to ${paths.steamcmdDir}...`);
-  const zip = path.join(paths.tempDir, 'steamcmd.zip');
-  await downloadFile(STEAMCMD_URL, zip);
+  const linux = paths.steamcmdExe.endsWith('.sh');
+  const archive = path.join(paths.tempDir, linux ? 'steamcmd_linux.tar.gz' : 'steamcmd.zip');
+  await downloadFile(linux ? STEAMCMD_LINUX_URL : STEAMCMD_URL, archive);
   await fs.mkdir(paths.steamcmdDir, { recursive: true });
-  extractZip(zip, paths.steamcmdDir);
+  extractArchive(archive, paths.steamcmdDir);
+  if (linux) await fs.chmod(paths.steamcmdExe, 0o755);
 }
 
 /**
@@ -92,8 +96,29 @@ export async function updateCs2(
     });
     if (isSteamcmdSuccess(output)) return;
     log(`steamcmd exited with code ${code} without confirming the install.`);
+    // Linux: the 32-bit loader/libraries are missing. Retrying cannot help.
+    if (code === 127 || /cannot execute: required file not found|error while loading shared libraries/i.test(output)) {
+      throw new Error('steamcmd could not run: the 32-bit libraries are missing (Debian/Ubuntu: sudo apt install lib32gcc-s1 lib32stdc++6).');
+    }
   }
   throw new Error('steamcmd failed 3 times. Check your internet connection and free disk space (~80 GB).');
+}
+
+/**
+ * Linux: the dedicated server loads ~/.steam/sdk64/steamclient.so ("failed to load steamclient.so" otherwise).
+ * steamcmd ships the library; copy it there (refreshed when steamcmd updates it). No-op on Windows.
+ */
+export async function ensureSteamclientSdk(paths: ServerPaths, home = os.homedir()): Promise<boolean> {
+  if (!paths.steamclientSrc) return false;
+  const src = await fs.stat(paths.steamclientSrc).catch(() => null);
+  if (!src?.isFile()) return false;
+  const dest = path.join(home, '.steam', 'sdk64', 'steamclient.so');
+  const current = await fs.stat(dest).catch(() => null);
+  if (current?.isFile() && current.size === src.size && current.mtimeMs >= src.mtimeMs) return false;
+  await fs.mkdir(path.dirname(dest), { recursive: true });
+  await fs.rm(dest, { force: true }); // may be a dangling symlink from another tool
+  await fs.copyFile(paths.steamclientSrc, dest);
+  return true;
 }
 
 async function exists(p: string): Promise<boolean> {

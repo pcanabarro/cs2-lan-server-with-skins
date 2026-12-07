@@ -19,3 +19,16 @@ export function isTrustedHostRequest(req: Request): boolean {
   try { const url = new URL(origin); return /^https?:$/.test(url.protocol) && url.host.toLowerCase() === req.headers.host?.toLowerCase(); }
   catch { return false; }
 }
+
+/**
+ * Requests the friends' page let through to the control panel after the admin password (see live.ts).
+ * Only the public server marks requests; the panel on 127.0.0.1:3000 never sees a marked one.
+ */
+const adminRequests = new WeakSet<object>();
+export function markAdminRequest(req: Request): void {
+  adminRequests.add(req);
+}
+/** The panel's gate: this PC, or a visitor that logged in with the admin password. */
+export function isPanelRequest(req: Request): boolean {
+  return adminRequests.has(req) || isTrustedHostRequest(req);
+}

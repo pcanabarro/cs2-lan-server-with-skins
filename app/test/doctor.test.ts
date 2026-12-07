@@ -32,7 +32,7 @@ function probes(over: Partial<DoctorProbes> = {}): DoctorProbes {
   };
 }
 
-const input = (settings = {}) => ({ paths: serverPaths('C:\\cs2server'), settings: { ...defaultSettings(), ...settings }, hasGslt: false, manifest });
+const input = (settings = {}) => ({ paths: serverPaths('C:\\cs2server', 'win32'), settings: { ...defaultSettings(), ...settings }, hasGslt: false, manifest, platform: 'win32' as const });
 const byId = (checks: Awaited<ReturnType<typeof runDoctor>>) => Object.fromEntries(checks.map((c) => [c.id, c]));
 
 describe('doctor', () => {

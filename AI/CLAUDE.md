@@ -17,6 +17,13 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
   algoritmo quadrático, SSE com um frame compartilhado, animações só com transform/opacity) e correções de layout
   (placar no celular, botão Join, botões em PT). Textos do produto, README e release notes sempre em inglês.
 - Fase 4 (descoberta A2S) segue pendente.
+- Branch `feat/linux` (2026-12-07): app roda no Linux nativo (servidor CS2 Linux, AppImage/.deb via `npm run dist:linux`,
+  modo headless `npm run serve` + `scripts/linux/cs2-lan-host.service`). Detalhes em `app/README.md` (seção Linux).
+  `manifest.json` ganhou `sha256Linux`. Clone de teste Linux: `/home/server/server/cs/cs2-lan-server-with-skins`
+  (lá npm roda no próprio Linux; a regra "npm só pelo Windows" vale para o clone do Windows).
+- Mesmo branch: painel também na porta 80 em `/config` (engrenagem na página pública; outros PCs digitam a senha
+  `adminPassword`, padrão `nitron`), botão Skins (`https://skin.canabarro.me`), `connect lan` quando a página foi aberta
+  pelo nome. Nome `lan`/`lan.local` + porta 80 sem root no Linux: `sudo bash scripts/linux/setup-lan-name.sh`.
 - Próximas versões: subir `version` em `app/package.json` (e o lock), merge em `master`, tag `vX.Y.Z`.
 - Prints do README: dados de exemplo (servidor de prévia + Edge headless via CDP), nunca dados reais.
 

@@ -161,7 +161,7 @@ describe('launcher log args', () => {
   const base = { map: 'de_mirage', mode: 'competitive' as const, network: 'lan' as const, hostname: 'LAN', rconPassword: 'pw', skinsEnabled: true };
 
   it('enables HTTP logging after everything else and quotes the URL', () => {
-    const args = buildLaunchArgs({ ...base, logUrl: 'http://127.0.0.1:3001/log/abc123' });
+    const args = buildLaunchArgs({ ...base, logUrl: 'http://127.0.0.1:3001/log/abc123' }, 'win32');
     expect(args.slice(-11)).toEqual(['+sv_lan', '1', '+log', 'on', '+mp_logdetail', '3', '+mp_logmoney', '1', '+logaddress_delall_http', '+logaddress_add_http', 'http://127.0.0.1:3001/log/abc123']);
     expect(toCommandLine(args)).toContain('+logaddress_add_http "http://127.0.0.1:3001/log/abc123"');
   });
@@ -409,7 +409,10 @@ describe('join page API', () => {
     await new Promise((r) => server.once('listening', r));
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     try {
-      expect((await fetch(`${base}/config`)).status).toBe(403);
+      // No panel yet (or a visitor without the password): the login page, never the panel.
+      const login = await fetch(`${base}/config`);
+      expect(login.status).toBe(200);
+      expect(await login.text()).toContain('loginForm');
       const panel = (await import('express')).default();
       panel.get('/api/status', (_req, res) => res.json({ ok: true }));
       setPanel(panel, panelUiDir);
@@ -440,5 +443,76 @@ describe('join page API', () => {
     expect(liveUrls(3001)[0]).toMatch(/\.local:3001\/$/);
     expect(livePortCandidates(undefined)).toEqual([80, 3001]);
     expect(livePortCandidates('3101')).toEqual([3101]);
+  });
+});
+
+/** fetch() drops a custom Host header: plain http.request sends it (a friend's browser asks for "lan"). */
+async function rawRequest(url: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) {
+  const http = await import('node:http');
+  return new Promise<{ status: number; headers: Record<string, string | string[] | undefined>; text: string }>((resolve, reject) => {
+    const req = http.request(url, { method: init.method ?? 'GET', headers: init.headers }, (res) => {
+      let text = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => (text += c));
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, text }));
+    });
+    req.on('error', reject);
+    req.end(init.body);
+  });
+}
+
+describe('remote admin', () => {
+  it('opens the panel to other PCs only after the admin password', async () => {
+    const { createLiveApp: create, ADMIN_COOKIE } = await import('../src/server/live.js');
+    const { isPanelRequest } = await import('../src/server/security.js');
+    const liveUiDir = path.resolve(__dirname, '..', 'ui', 'live');
+    const { app, setPanel } = create({ token: 't0ken', liveUiDir, adminPassword: () => 'nitron' });
+    const panel = (await import('express')).default();
+    panel.use((req, res, next) => (isPanelRequest(req) ? next() : res.status(403).json({ error: 'Forbidden host' })));
+    panel.get('/api/status', (_req, res) => res.json({ ok: true }));
+    setPanel(panel, path.resolve(__dirname, '..', 'ui'));
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    // A Host header that is not this PC: what a friend's browser sends (the socket is loopback in tests).
+    const remote = { Host: 'friend-box.example' };
+    const fetch = rawRequest;
+    const login = (password: string, headers: Record<string, string> = {}) => rawRequest(`${base}/api/admin/login`, {
+      method: 'POST', headers: { ...remote, 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ password }),
+    });
+    try {
+      expect((await fetch(`${base}/config`, { headers: remote })).text).toContain('loginForm');
+      expect((await fetch(`${base}/api/status`, { headers: remote })).status).toBe(404);
+      expect((await login('wrong')).status).toBe(401);
+      expect((await login('nitron', { Origin: 'http://evil.example' })).status).toBe(403);
+      const ok = await login('nitron');
+      expect(ok.status).toBe(200);
+      const setCookie = String(ok.headers['set-cookie'] ?? '');
+      const cookie = setCookie.split(';')[0];
+      expect(cookie.startsWith(`${ADMIN_COOKIE}=`)).toBe(true);
+      expect(setCookie).toMatch(/HttpOnly/);
+      const authed = { ...remote, Cookie: cookie };
+      expect((await fetch(`${base}/config`, { headers: authed })).text).toContain('tab-settings');
+      expect(JSON.parse((await fetch(`${base}/api/status`, { headers: authed })).text)).toEqual({ ok: true });
+      expect((await fetch(`${base}/api/status`, { headers: { ...authed, Origin: 'http://evil.example' } })).status).toBe(404);
+      expect(JSON.parse((await fetch(`${base}/api/admin/session`, { headers: authed })).text)).toEqual({ admin: true, host: false });
+      await fetch(`${base}/api/admin/logout`, { method: 'POST', headers: authed });
+      expect((await fetch(`${base}/api/status`, { headers: authed })).status).toBe(404);
+      // Brute force: locked out after 10 failures from the same address.
+      for (let i = 0; i < 10; i++) await login('nope');
+      expect((await login('nitron')).status).toBe(429);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('shows "connect lan" when the page was opened by name', async () => {
+    const { hostNameOf } = await import('../src/server/live.js');
+    expect(hostNameOf('lan')).toBe('lan');
+    expect(hostNameOf('LAN.local:80')).toBe('lan.local');
+    expect(hostNameOf('192.168.0.105')).toBeNull();
+    expect(hostNameOf('localhost:3000')).toBeNull();
+    expect(hostNameOf('[::1]:80')).toBeNull();
+    expect(hostNameOf(undefined)).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { downloadFile, extractZip } from './download.js';
-import { pluginDownloads, type PluginManifest } from './manifest.js';
+import { downloadFile, extractArchive } from './download.js';
+import { packageHashes, pluginDownloads, type PluginManifest } from './manifest.js';
 import type { ServerPaths } from './paths.js';
 
 export const SKINS_PLUGIN = 'InventorySimulator';
@@ -13,7 +13,8 @@ export interface InstallMarker extends PluginManifest {
 }
 
 export async function installPlugins(paths: ServerPaths, manifest: PluginManifest, log: (msg: string) => void): Promise<void> {
-  if (!manifest.sha256) throw new Error('Plugin manifest has no integrity hashes. Update the app/manifest before installing.');
+  const hashes = packageHashes(manifest);
+  if (!hashes) throw new Error('Plugin manifest has no integrity hashes for this OS. Update the app/manifest before installing.');
   const urls = pluginDownloads(manifest);
   const packages: Array<[string, string, string]> = [
     ['MetaMod:Source', manifest.metamod, urls.metamod],
@@ -24,16 +25,17 @@ export async function installPlugins(paths: ServerPaths, manifest: PluginManifes
   const zips: string[] = [];
   for (const [i, [name, version, url]] of packages.entries()) {
     log(`Downloading ${name} ${version}...`);
-    const zip = path.join(paths.tempDir, `${name.replace(/[^a-z]/gi, '').toLowerCase()}-${version}.zip`);
+    const ext = url.endsWith('.tar.gz') ? '.tar.gz' : '.zip';
+    const zip = path.join(paths.tempDir, `${name.replace(/[^a-z]/gi, '').toLowerCase()}-${version}${ext}`);
     const key = (['metamod', 'counterstrikesharp', 'inventorySimulator'] as const)[i];
-    await downloadFile(url, zip, fetch, { sha256: manifest.sha256[key] });
+    await downloadFile(url, zip, fetch, { sha256: hashes[key] });
     zips.push(zip);
   }
   const staging = await fs.mkdtemp(path.join(paths.tempDir, 'plugins-stage-'));
   try {
     for (let i = 0; i < packages.length; i++) {
       log(`Validating and staging ${packages[i][0]}...`);
-      extractZip(zips[i], staging);
+      extractArchive(zips[i], staging);
     }
     for (const name of await fs.readdir(staging)) if (name !== 'addons' && name !== 'cfg') throw new Error('Package contains files outside the recoverable plugin/config scope.');
     for (const required of ['addons/metamod', 'addons/counterstrikesharp', 'addons/counterstrikesharp/plugins/InventorySimulator/InventorySimulator.dll']) await fs.access(path.join(staging, required));

@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
 import { encodePowerShell, runPowerShell } from './exec.js';
+import { IS_LINUX } from './paths.js';
 
 /** Free bytes on the drive that holds `dir` (walks up to the first folder that exists). */
 export async function freeDiskBytes(dir: string): Promise<number | null> {
@@ -68,6 +70,7 @@ export interface PortOwner {
 
 /** Processes holding the game port (UDP) or listening on it (TCP, RCON). */
 export async function portOwners(port: number): Promise<PortOwner[]> {
+  if (IS_LINUX) return portOwnersLinux(port);
   const script = `
 $rows = @()
 foreach ($e in @(Get-NetUDPEndpoint -LocalPort ${port} -ErrorAction SilentlyContinue)) { $rows += [pscustomobject]@{ pid = $e.OwningProcess; protocol = 'UDP' } }
@@ -75,6 +78,63 @@ foreach ($e in @(Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAct
 $rows | ForEach-Object { $_ | Add-Member name ((Get-Process -Id $_.pid -ErrorAction SilentlyContinue).ProcessName) -PassThru } | ConvertTo-Json -Compress`;
   const { stdout } = await runPowerShell(script, 20_000);
   return parsePortOwners(stdout);
+}
+
+function run(file: string, args: string[], timeoutMs = 10_000): Promise<string> {
+  return new Promise((resolve) => execFile(file, args, { timeout: timeoutMs }, (_err, stdout) => resolve(String(stdout ?? ''))));
+}
+
+/**
+ * Lines of `ss -H -lnp -u|-t`: "UNCONN 0 0 0.0.0.0:27015 0.0.0.0:* users:(("cs2",pid=123,fd=5))".
+ * Sockets of other users show no process (pid 0, name "?").
+ */
+export function parseSsOwners(stdout: string, port: number, protocol: 'UDP' | 'TCP'): PortOwner[] {
+  const out: PortOwner[] = [];
+  for (const line of stdout.split('\n')) {
+    const cols = line.trim().split(/\s+/);
+    if (cols.length < 5) continue;
+    const local = cols[3];
+    if (Number(local.slice(local.lastIndexOf(':') + 1)) !== port) continue;
+    const users = [...line.matchAll(/\("([^"]*)",pid=(\d+)/g)];
+    if (!users.length) out.push({ pid: 0, name: '?', protocol });
+    for (const u of users) out.push({ pid: Number(u[2]), name: u[1], protocol });
+  }
+  return out;
+}
+
+async function portOwnersLinux(port: number): Promise<PortOwner[]> {
+  const [udp, tcp] = await Promise.all([run('ss', ['-H', '-lnpu']), run('ss', ['-H', '-lnpt'])]);
+  return [...parseSsOwners(udp, port, 'UDP'), ...parseSsOwners(tcp, port, 'TCP')];
+}
+
+/**
+ * Linux: steamcmd is a 32-bit program and needs the i386 libgcc (Ubuntu/Debian: lib32gcc-s1).
+ * true = present, false = missing.
+ */
+export async function hasSteamcmdLibs(): Promise<boolean> {
+  const any = async (files: string[]) => {
+    for (const file of files) if (await fs.access(file).then(() => true, () => false)) return true;
+    return false;
+  };
+  // The 32-bit loader (libc6-i386) and libgcc_s (lib32gcc-s1): without the loader steamcmd fails with
+  // "cannot execute: required file not found".
+  return (await any(['/lib/ld-linux.so.2', '/lib32/ld-linux.so.2', '/usr/lib32/ld-linux.so.2']))
+    && (await any(['/usr/lib32/libgcc_s.so.1', '/lib/i386-linux-gnu/libgcc_s.so.1', '/usr/lib/i386-linux-gnu/libgcc_s.so.1', '/lib32/libgcc_s.so.1']));
+}
+
+export const STEAMCMD_LIBS_HELP = 'steamcmd is a 32-bit program and the 32-bit libraries are missing. Install them (Debian/Ubuntu: sudo apt install lib32gcc-s1 lib32stdc++6, or the fix in Health & updates) and run Setup again.';
+
+/** Ubuntu/Debian: installs steamcmd's 32-bit libraries through pkexec (graphical password prompt). */
+export async function installSteamcmdLibsElevated(): Promise<boolean> {
+  if (!(await fs.access('/usr/bin/apt-get').then(() => true, () => false))) throw new Error('Install the 32-bit libgcc for steamcmd with your package manager (Debian/Ubuntu: lib32gcc-s1).');
+  return runElevatedLinux('dpkg --add-architecture i386 && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y lib32gcc-s1 lib32stdc++6');
+}
+
+/** Runs a shell script as root through pkexec. Returns false when the prompt was refused. */
+export function runElevatedLinux(script: string, timeoutMs = 600_000): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile('pkexec', ['/bin/sh', '-c', script], { timeout: timeoutMs }, (err) => resolve(!err));
+  });
 }
 
 export function parsePortOwners(stdout: string): PortOwner[] {
@@ -99,6 +159,8 @@ export const FIREWALL_RULE_NAME = 'CS2 LAN Host (cs2.exe)';
  */
 /** True when an enabled inbound allow rule covers the program (and the port, when given). */
 export async function firewallAllowsProgram(exe: string, protocol: 'UDP' | 'TCP' = 'UDP', port?: number): Promise<boolean | null> {
+  // Linux: no per-program firewall to inspect (ufw/firewalld need root); the check is skipped.
+  if (IS_LINUX) return null;
   const proto = protocol === 'UDP' ? 17 : 6;
   const portCheck = port ? ` -and ($_.LocalPorts -eq '*' -or (($_.LocalPorts -split ',') -contains '${Number(port)}'))` : '';
   const script = `

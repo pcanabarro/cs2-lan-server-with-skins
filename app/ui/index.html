@@ -38,6 +38,7 @@
                 <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Settings
             </button>
         </nav>
+        <div class="admin-foot" id="adminFoot" hidden><a href="/">Scoreboard</a><button type="button" id="logoutBtn">Log out</button></div>
         <div class="sidebar-foot" id="appVersion"></div>
     </aside>
 
@@ -416,6 +417,11 @@
                         <div class="form-group">
                             <label for="hostnameInput">Server name</label>
                             <input type="text" id="hostnameInput" maxlength="64">
+                        </div>
+                        <div class="form-group">
+                            <label for="adminPasswordInput">Remote admin password</label>
+                            <input type="password" id="adminPasswordInput" maxlength="128" autocomplete="new-password" placeholder="(unchanged)">
+                            <p class="hint">Opens this panel from other PCs (the gear on the public page). Leave blank to keep the current one.</p>
                         </div>
                         <div class="form-group">
                             <label for="serverDirInput">Server folder</label>

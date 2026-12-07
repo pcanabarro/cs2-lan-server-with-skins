@@ -32,10 +32,15 @@ export interface Settings {
   publicShowHealthMoney: boolean;
   setupBackupKeepCount: number;
   setupBackupMaxMB: number;
+  /** Opens the control panel (http://<pc>/config) from other PCs on the LAN. Never sent to the UI. */
+  adminPassword: string;
 }
 
 /** Public view of the settings: secrets replaced by flags. */
-export type PublicSettings = Omit<Settings, 'rconPassword' | 'gsltEncrypted' | 'liveToken'> & { hasGslt: boolean };
+export type PublicSettings = Omit<Settings, 'rconPassword' | 'gsltEncrypted' | 'liveToken' | 'adminPassword'> & { hasGslt: boolean };
+
+/** Default remote admin password for the panel at http://<pc>/config (change it in Settings). */
+export const DEFAULT_ADMIN_PASSWORD = 'nitron';
 
 /** Encrypts secrets at rest (Electron safeStorage in the app, plain in tests/dev server). */
 export interface SecretCodec {
@@ -71,6 +76,7 @@ export function defaultSettings(): Settings {
     language: 'en',
     setupBackupKeepCount: 5,
     setupBackupMaxMB: 2048,
+    adminPassword: DEFAULT_ADMIN_PASSWORD,
   };
 }
 
@@ -91,6 +97,7 @@ export function validSettingsData(v: unknown): v is Partial<Settings> {
   if (v.spectatorDelaySeconds !== undefined && !integer(v.spectatorDelaySeconds, 15, 300)) return false;
   if (v.setupBackupKeepCount !== undefined && !integer(v.setupBackupKeepCount, 0, 50)) return false;
   if (v.setupBackupMaxMB !== undefined && !integer(v.setupBackupMaxMB, 128, 32768)) return false;
+  if (v.adminPassword !== undefined && !text(v.adminPassword, 128)) return false;
   return true;
 }
 
@@ -179,10 +186,11 @@ export class SettingsStore {
     if (patch.publicShowHealthMoney !== undefined && typeof patch.publicShowHealthMoney !== 'boolean') throw new Error('Invalid health/money option.');
     if (patch.setupBackupKeepCount !== undefined && !integer(patch.setupBackupKeepCount, 0, 50)) throw new Error('Backup count must be 0–50 (0 disables automatic cleanup).');
     if (patch.setupBackupMaxMB !== undefined && !integer(patch.setupBackupMaxMB, 128, 32768)) throw new Error('Backup budget must be 128–32768 MB.');
+    if (patch.adminPassword !== undefined && (typeof patch.adminPassword !== 'string' || patch.adminPassword.length > 128)) throw new Error('Admin password must be at most 128 characters.');
     return this.mutate(async () => {
       const current = await this.load();
       const next = { ...current };
-      const allowed: Array<keyof Settings> = ['serverDir', 'hostname', 'rconPassword', 'skinsEnabled', 'pluginsEnabled', 'onboarded', 'network', 'mode', 'map', 'eventMode', 'spectatorDelaySeconds', 'publicShowHealthMoney', 'language', 'setupBackupKeepCount', 'setupBackupMaxMB'];
+      const allowed: Array<keyof Settings> = ['serverDir', 'hostname', 'rconPassword', 'skinsEnabled', 'pluginsEnabled', 'onboarded', 'network', 'mode', 'map', 'eventMode', 'spectatorDelaySeconds', 'publicShowHealthMoney', 'language', 'setupBackupKeepCount', 'setupBackupMaxMB', 'adminPassword'];
       for (const key of allowed) {
         if (patch[key as keyof typeof patch] !== undefined) (next as unknown as Record<string, unknown>)[key] = patch[key as keyof typeof patch];
       }

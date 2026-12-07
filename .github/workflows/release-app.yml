@@ -1,4 +1,4 @@
-# Builds the Windows installer and publishes it as a GitHub Release.
+# Builds the Windows installer and the Linux AppImage/.deb and publishes them as a GitHub Release.
 # The installed apps auto-update from these releases (electron-updater).
 #
 # To release:  bump "version" in app/package.json, commit, then
@@ -40,5 +40,28 @@ jobs:
       - run: npm test
       - name: Build and publish installer
         run: npm run release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Linux AppImage + .deb on the same release (needs the Windows job first so only one job creates the release).
+  release-linux:
+    needs: release
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - run: npm ci
+      - run: npm test
+      - name: Build and publish AppImage and deb
+        run: npm run release:linux
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

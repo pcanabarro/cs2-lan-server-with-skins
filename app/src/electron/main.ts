@@ -19,9 +19,10 @@ const UPDATE_INTERVAL_MS = 4 * 60 * 60 * 1000;
 // Packaged: cfg/ and manifest.json are extraResources. Dev: they live at the repo root.
 const resourcesRoot = app.isPackaged ? process.resourcesPath : path.resolve(here, '..', '..', '..');
 const uiDir = path.join(app.getAppPath(), 'ui');
-const iconPath = path.join(app.getAppPath(), 'assets', 'icon.ico');
+// Linux trays and windows need a PNG; Windows uses the .ico.
+const iconPath = path.join(app.getAppPath(), 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 
-/** Encrypt the Steam token with the Windows user's DPAPI key via Electron safeStorage. */
+/** Encrypt the Steam token via Electron safeStorage (Windows DPAPI, Linux keyring). The "dpapi:" prefix is historical. */
 const safeCodec: SecretCodec = {
   encrypt: (plain) => (safeStorage.isEncryptionAvailable() ? `dpapi:${safeStorage.encryptString(plain).toString('base64')}` : plainCodec.encrypt(plain)),
   decrypt: (enc) => (enc.startsWith('dpapi:') ? safeStorage.decryptString(Buffer.from(enc.slice(6), 'base64')) : plainCodec.decrypt(enc)),
@@ -40,6 +41,7 @@ let uiLanguage: 'en' | 'pt-BR' = 'en';
 const PT_BR: Record<string, string> = {
   'CS2 LAN Host is still running': 'O CS2 LAN Host continua rodando',
   'It lives in the tray (next to the clock). Right-click it to quit.': 'Ele fica na bandeja (perto do relógio). Clique com o botão direito para sair.',
+  'It keeps running in the background. Use the tray icon or open the app again to show it.': 'Ele continua rodando em segundo plano. Use o ícone da bandeja ou abra o app de novo para mostrar.',
   'Open panel': 'Abrir painel', 'Open friends page (join + scoreboard)': 'Abrir página pública (entrar + placar)',
   'Start server (last settings)': 'Ligar servidor (últimas configurações)', 'Stop server': 'Desligar servidor',
   'Check for updates': 'Procurar atualizações', 'Quit (the CS2 server keeps running)': 'Sair (o servidor CS2 continua rodando)', 'Done': 'Pronto',
@@ -66,7 +68,8 @@ if (!app.requestSingleInstanceLock()) {
     const publicIp = createPublicIpProvider();
     const currentSettings = await settings.load();
     const live = createLiveApp({ token: currentSettings.liveToken, liveUiDir: path.join(uiDir, 'live'), publicIp,
-      publicPolicy: () => ({ eventMode: currentSettings.eventMode, spectatorDelaySeconds: currentSettings.spectatorDelaySeconds, showHealthMoney: currentSettings.publicShowHealthMoney, language: currentSettings.language }) });
+      publicPolicy: () => ({ eventMode: currentSettings.eventMode, spectatorDelaySeconds: currentSettings.spectatorDelaySeconds, showHealthMoney: currentSettings.publicShowHealthMoney, language: currentSettings.language }),
+      adminPassword: () => currentSettings.adminPassword });
     live.match.reset(null, currentSettings.mode);
     const serverInfo = createServerInfoProvider(settings, live.match);
     live.setServerInfo(serverInfo);
@@ -87,10 +90,11 @@ if (!app.requestSingleInstanceLock()) {
     });
     live.setPanel(httpApp, uiDir);
     await new Promise<void>((resolve, reject) => {
-      server = httpApp.listen(PORT, '127.0.0.1', () => resolve());
-      server.once('error', (err: NodeJS.ErrnoException) =>
-        reject(err.code === 'EADDRINUSE' ? new Error(`Port ${PORT} is in use (close the other app using it or set CS2_LAN_HOST_PORT).`) : err),
-      );
+      // Express 5 passes listen errors to this callback (it is not a success signal by itself).
+      server = httpApp.listen(PORT, '127.0.0.1', (err?: NodeJS.ErrnoException) => {
+        if (!err) return resolve();
+        reject(err.code === 'EADDRINUSE' ? new Error(`Port ${PORT} is in use (close the other app using it or set CS2_LAN_HOST_PORT).`) : err);
+      });
     });
 
     registerIpc();
@@ -161,7 +165,9 @@ function createWindow() {
     window?.hide();
     if (!trayHintShown && Notification.isSupported()) {
       trayHintShown = true;
-      new Notification({ title: tr('CS2 LAN Host is still running'), body: tr('It lives in the tray (next to the clock). Right-click it to quit.'), icon: iconPath }).show();
+      // Some Linux desktops (GNOME without the AppIndicator extension) show no tray icon at all.
+      const body = process.platform === 'win32' ? 'It lives in the tray (next to the clock). Right-click it to quit.' : 'It keeps running in the background. Use the tray icon or open the app again to show it.';
+      new Notification({ title: tr('CS2 LAN Host is still running'), body: tr(body), icon: iconPath }).show();
     }
   });
   void window.loadURL(PANEL_URL);

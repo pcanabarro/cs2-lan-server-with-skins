@@ -1,5 +1,6 @@
+import crypto from 'node:crypto';
 import os from 'node:os';
-import type { Server } from 'node:http';
+import { createServer, type Server } from 'node:http';
 import express, { type Express, type Request, type Response } from 'express';
 import { MatchState } from '../core/live/match.js';
 import { isPrivateIpv4 } from '../core/publicIp.js';
@@ -8,7 +9,7 @@ import {
   type Side, type TeamIndex, type VetoAction, type VetoState,
 } from '../core/veto.js';
 import { PublicMatchView } from '../core/live/publicView.js';
-import { isTrustedHostRequest } from './security.js';
+import { isTrustedHostRequest, markAdminRequest } from './security.js';
 import { validSavedVeto } from './vetoStorage.js';
 
 /** What is kept on disk so a veto (and its series results) survives an app restart. Older files carry
@@ -33,6 +34,34 @@ export interface LiveServerOptions {
   serverInfo?: () => Promise<PublicServerInfo>;
   /** Public IPv4 of this PC (internet mode). Null when it cannot be found. */
   publicIp?: () => Promise<string | null>;
+  /** Password that opens the control panel (/config) from other PCs on the LAN. Empty = host PC only. */
+  adminPassword?: () => string;
+}
+
+/** Admin sessions last a LAN party (12 h); the cookie is HttpOnly + SameSite=Strict. */
+export const ADMIN_COOKIE = 'cs2lan_admin';
+const ADMIN_SESSION_MS = 12 * 60 * 60 * 1000;
+const LOGIN_WINDOW_MS = 5 * 60 * 1000;
+const LOGIN_MAX_FAILURES = 10;
+
+function readCookie(header: string | undefined, name: string): string | null {
+  for (const part of (header ?? '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return null;
+}
+
+const sameSecret = (a: string, b: string) =>
+  crypto.timingSafeEqual(crypto.createHash('sha256').update(a).digest(), crypto.createHash('sha256').update(b).digest());
+
+/** No cross-site requests with the admin cookie: Origin (when sent) must be this same host. */
+function sameOriginRequest(req: Request): boolean {
+  if (req.get('sec-fetch-site') === 'cross-site') return false;
+  const origin = req.get('origin');
+  if (!origin) return true;
+  try { return new URL(origin).host.toLowerCase() === (req.headers.host ?? '').toLowerCase(); }
+  catch { return false; }
 }
 
 /** What the control panel lends the public page (it owns the paths and the RCON password). */
@@ -162,6 +191,10 @@ export function createLiveApp(opts: LiveServerOptions) {
     const lan = local && !isLoopback(local) && /^\d+\.\d+\.\d+\.\d+$/.test(local) ? local : lanAddresses()[0] ?? '127.0.0.1';
     const lanTarget = `${lan}:${info.port}`;
     let target = lanTarget;
+    // Opened as http://lan/ (or lan.local): that name resolves on this friend's PC, so CS2 takes it too
+    // ("connect lan", no port when it is the default 27015). Steam's link keeps the IP.
+    const name = hostNameOf(req.headers.host);
+    const lanName = name ? (info.port === 27015 ? name : `${name}:${info.port}`) : null;
     const extra: { lanAddress?: string; publicUnavailable?: boolean } = {};
     if (info.network === 'internet') {
       const pub = opts.publicIp ? await opts.publicIp().catch(() => null) : null;
@@ -172,7 +205,8 @@ export function createLiveApp(opts: LiveServerOptions) {
         extra.publicUnavailable = true;
       }
     }
-    res.json({ available: true, ...info, address: target, steamUrl: `steam://connect/${target}`, console: `connect ${target}`, ...extra });
+    const typed = info.network === 'lan' && lanName ? lanName : target;
+    res.json({ available: true, ...info, address: typed, steamUrl: `steam://connect/${target}`, console: `connect ${typed}`, ...extra });
   });
 
   // ---------- stats ----------
@@ -247,22 +281,64 @@ export function createLiveApp(opts: LiveServerOptions) {
   app.get('/live', (_req, res) => res.redirect('/'));
   app.use('/live-assets', express.static(opts.liveUiDir, { index: false }));
 
+  // ---------- remote admin: the panel at /config for other PCs, behind a password ----------
+  const sessions = new Map<string, number>();
+  const failures = new Map<string, number[]>();
+  const sessionOf = (req: Request): boolean => {
+    const token = readCookie(req.headers.cookie, ADMIN_COOKIE);
+    const until = token ? sessions.get(token) : undefined;
+    if (!token || !until) return false;
+    if (until < Date.now()) { sessions.delete(token); return false; }
+    return true;
+  };
+  app.post('/api/admin/login', express.json({ limit: '4kb' }), (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!sameOriginRequest(req)) return res.status(403).json({ success: false, error: 'Forbidden' });
+    const ip = normalizeIp(req.socket.remoteAddress);
+    const now = Date.now();
+    const recent = (failures.get(ip) ?? []).filter((t) => t > now - LOGIN_WINDOW_MS);
+    if (recent.length >= LOGIN_MAX_FAILURES) return res.status(429).json({ success: false, error: 'Too many attempts. Wait a few minutes.' });
+    const expected = opts.adminPassword?.() ?? '';
+    const given = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!expected || !given || !sameSecret(given, expected)) {
+      recent.push(now);
+      failures.set(ip, recent);
+      return res.status(401).json({ success: false, error: expected ? 'Wrong password.' : 'Remote admin is disabled on the host.' });
+    }
+    failures.delete(ip);
+    for (const [t, until] of sessions) if (until < now) sessions.delete(t);
+    const token = crypto.randomBytes(24).toString('base64url');
+    sessions.set(token, now + ADMIN_SESSION_MS);
+    res.set('Set-Cookie', `${ADMIN_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${ADMIN_SESSION_MS / 1000}`);
+    res.json({ success: true });
+  });
+  app.post('/api/admin/logout', (req, res) => {
+    const token = readCookie(req.headers.cookie, ADMIN_COOKIE);
+    if (token) sessions.delete(token);
+    res.set('Set-Cookie', `${ADMIN_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`).json({ success: true });
+  });
+  /** Whether this visitor reaches the panel: the host PC always, others after logging in. */
+  app.get('/api/admin/session', (req, res) => {
+    res.set('Cache-Control', 'no-store').json({ admin: isTrustedHostRequest(req) || sessionOf(req), host: isTrustedHostRequest(req) });
+  });
+
   /**
-   * Control panel at http://localhost/config (same address as the scoreboard), for this PC only:
-   * the panel holds the RCON password and the GSLT, so friends on the LAN get a 403.
-   * Everything the live page does not handle (panel assets and /api/*) goes to the panel, for this PC only.
+   * Control panel at http://<pc>/config (same address as the scoreboard). The host PC opens it directly;
+   * other PCs log in with the admin password first (the panel holds the RCON password and the GSLT).
+   * Everything the live page does not handle (panel assets and /api/*) goes to the panel, for admins only.
    */
   let panel: Express | null = null;
-  const hostOnly = (req: Request, res: Response, next: () => void) => {
-    if (!panel || !isTrustedHostRequest(req)) {
-      res.status(req.path === '/config' ? 403 : 404).type('text/plain')
-        .send(req.path === '/config' ? 'Settings open only on the host PC.' : 'Not found');
-      return;
+  const adminOnly = (req: Request, res: Response, next: () => void) => {
+    if (panel && isTrustedHostRequest(req)) return next();
+    if (panel && sessionOf(req) && sameOriginRequest(req)) {
+      markAdminRequest(req);
+      return next();
     }
-    next();
+    if (req.path === '/config' && req.method === 'GET') return res.set('Cache-Control', 'no-store').sendFile('login.html', { root: opts.liveUiDir });
+    res.status(404).type('text/plain').send('Not found');
   };
-  app.get('/config', hostOnly, (_req, res) => res.sendFile('index.html', { root: panelUiDir! }));
-  app.use(hostOnly, (req, res, next) => panel!(req, res, next));
+  app.get('/config', adminOnly, (_req, res) => res.set('Cache-Control', 'no-store').sendFile('index.html', { root: panelUiDir! }));
+  app.use(adminOnly, (req, res, next) => panel!(req, res, next));
   let panelUiDir: string | null = null;
 
   /** Set after creation: the provider needs the MatchState this app owns. */
@@ -332,6 +408,13 @@ export function createLiveApp(opts: LiveServerOptions) {
   return { app, match, setServerInfo, setPanel, setHooks, getVeto, recordResult, setResult, vetoHost, teamNames, setKnife, setKnifeStart };
 }
 
+/** The name in a Host header ("lan", "lan.local"), or null for IPs, localhost and odd values. */
+export function hostNameOf(header: string | undefined): string | null {
+  const host = (header ?? '').toLowerCase().replace(/:\d+$/, '');
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(host) || /^[\d.]+$/.test(host) || host === 'localhost') return null;
+  return host;
+}
+
 /** Non-virtual LAN IPv4 addresses of this PC. */
 export function lanAddresses(): string[] {
   const out: string[] = [];
@@ -353,12 +436,16 @@ export function liveUrls(port: number): string[] {
 /** Listens on the first free port of the list (0.0.0.0, LAN-visible). Null when none is free. */
 export async function listenOnFirstFreePort(app: Express, ports: number[]): Promise<{ server: Server; port: number } | null> {
   for (const port of ports) {
+    // Not app.listen(): Express 5 calls its callback on errors too, so a refused port (EACCES on 80 without
+    // root on Linux, EADDRINUSE anywhere) looked "listening" and the fallback port was never tried.
     const server = await new Promise<Server | null>((resolve) => {
-      const s = app.listen(port, '0.0.0.0', () => resolve(s));
+      const s = createServer(app);
+      s.once('listening', () => resolve(s));
       s.once('error', (err: NodeJS.ErrnoException) => {
         console.error(`Join page: port ${port} unavailable (${err.code ?? err.message})`);
         resolve(null);
       });
+      s.listen(port, '0.0.0.0');
     });
     if (server) return { server, port };
   }

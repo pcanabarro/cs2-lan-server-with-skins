@@ -78,6 +78,15 @@ h3 { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.12em; colo
 }
 .mini-join:hover { background: #82a86c; }
 .mini-join.disabled { background: var(--panel2); color: var(--muted); pointer-events: none; }
+/* Skins site and the gear (control panel, password-protected for other PCs). */
+.skin-btn, .icon-btn {
+    display: inline-flex; align-items: center; justify-content: center; flex: none; height: 36px;
+    border: 1px solid var(--line2); border-radius: 9px; background: var(--bg2); color: var(--text);
+    text-decoration: none; font-weight: 700; font-size: 0.9rem; transition: background 0.15s, border-color 0.15s;
+}
+.skin-btn { padding: 0 14px; }
+.icon-btn { width: 36px; color: var(--muted); }
+.skin-btn:hover, .icon-btn:hover { background: var(--panel2); border-color: rgba(255, 255, 255, 0.25); color: var(--text); }
 
 .view { width: 100%; max-width: 1500px; margin: 0 auto; padding: clamp(12px, 2.5vw, 24px); display: flex; flex-direction: column; gap: 16px; flex: 1; }
 .view-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
@@ -447,7 +456,7 @@ table.mini tr.sep td.t { color: var(--t); }
 div.map-tile { cursor: default; }
 
 /* Embedded in the host app: scoreboard, stats and veto only. */
-.embed .mini-join, .embed #join { display: none !important; }
+.embed .mini-join, .embed .skin-btn, .embed .icon-btn, .embed #join { display: none !important; }
 
 /* Host option off (default): no health bars or money column. */
 .hide-econ .money, .hide-econ .hp { display: none !important; }

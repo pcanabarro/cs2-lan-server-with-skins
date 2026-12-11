@@ -6,14 +6,18 @@
   "license": "MIT",
   "private": true,
   "description": "Host a CS2 LAN/Internet server with skins in one click: installs, updates and repairs itself.",
+  "homepage": "https://github.com/pcanabarro/cs2-lan-server-with-skins",
   "main": "dist/electron/main.js",
+  "desktopName": "cs2-lan-host.desktop",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "npm run build && electron .",
     "serve": "npm run build && node dist/server/standalone.js",
     "test": "vitest run",
     "dist": "npm run build && electron-builder --win nsis --publish never",
+    "dist:linux": "npm run build && electron-builder --linux AppImage deb --publish never",
     "release": "npm run build && electron-builder --win nsis --publish always",
+    "release:linux": "npm run build && electron-builder --linux AppImage deb --publish always",
     "icon": "node scripts/make-icon.mjs"
   },
   "dependencies": {
@@ -71,6 +75,31 @@
       "artifactName": "CS2-LAN-Host-Setup-${version}.${ext}",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "build/icon.png",
+      "category": "Game",
+      "executableName": "cs2-lan-host",
+      "synopsis": "Host a CS2 LAN server with skins",
+      "artifactName": "CS2-LAN-Host-${version}-${arch}.${ext}",
+      "maintainer": "pcanabarro"
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0"
+      ]
     },
     "publish": [
       {

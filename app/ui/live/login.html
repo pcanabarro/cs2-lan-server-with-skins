@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b0d0b">
+    <meta name="robots" content="noindex">
+    <title>Settings · CS2 LAN</title>
+    <link rel="stylesheet" href="/live-assets/live.css">
+    <script src="/live-assets/i18n.js"></script>
+    <style>
+        .login-wrap { flex: 1; display: grid; place-items: center; padding: 24px 16px; }
+        .login { width: 100%; max-width: 360px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+        .login h1 { font-size: 1.2rem; margin-bottom: 6px; }
+        .login p { color: var(--muted); font-size: 0.9rem; margin-bottom: 18px; }
+        .login input { width: 100%; height: 42px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line2); background: var(--bg2); color: var(--text); font: inherit; font-size: 1rem; }
+        .login input:focus { outline: 2px solid var(--accent-d); outline-offset: 1px; }
+        .login button { width: 100%; height: 42px; margin-top: 12px; border: 0; border-radius: 9px; background: var(--accent-d); color: #fff; font: inherit; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
+        .login button:hover { background: #82a86c; }
+        .login button:disabled { opacity: 0.6; cursor: wait; }
+        .login .err { color: var(--bad); font-size: 0.85rem; margin: 10px 0 0; min-height: 1.2em; }
+        .login .back { display: inline-block; margin-top: 16px; color: var(--muted); font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+    <main class="login-wrap">
+        <form class="login" id="loginForm">
+            <h1>Host settings</h1>
+            <p>Enter the admin password to open the control panel.</p>
+            <input type="password" id="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required autofocus>
+            <button type="submit" id="submit">Enter</button>
+            <p class="err" id="err" role="alert"></p>
+            <a class="back" href="/">← Back to the scoreboard</a>
+        </form>
+    </main>
+    <script>
+        'use strict';
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('submit');
+            const err = document.getElementById('err');
+            btn.disabled = true;
+            err.textContent = '';
+            try {
+                const res = await fetch('/api/admin/login', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password: document.getElementById('password').value }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.success) return location.replace('/config');
+                err.textContent = data.error || 'Could not log in.';
+            } catch {
+                err.textContent = 'Could not reach the host.';
+            }
+            btn.disabled = false;
+        });
+    </script>
+</body>
+</html>

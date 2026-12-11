@@ -3,7 +3,7 @@ import path from 'node:path';
 import { setFollowServerGuidelines, stripRconPassword, stripRconPasswordInFile } from './cfg.js';
 import { readMetamodEnabled, setMetamodEnabledFile } from './gameinfo.js';
 import type { PluginManifest } from './manifest.js';
-import type { ServerPaths } from './paths.js';
+import { HOST_PLATFORM, IS_LINUX, type HostPlatform, type ServerPaths } from './paths.js';
 import { disableLegacyPlugins, isSkinsPluginActive, LEGACY_PLUGINS, readInstallMarker, setSkinsEnabled, type InstallMarker } from './plugins.js';
 import { findDedicatedServers, isFaceitRunning } from './processes.js';
 import type { Settings } from './settings.js';
@@ -15,6 +15,8 @@ import {
   compareVersions,
   firewallAllowsProgram,
   freeDiskBytes,
+  hasSteamcmdLibs,
+  installSteamcmdLibsElevated,
   portOwners,
   stopFaceitElevated,
   type PortOwner,
@@ -50,6 +52,8 @@ export interface DoctorInput {
   port?: number;
   /** The process serving the live scoreboard (electron.exe / node.exe) and its port. */
   live?: { exe: string; port: number };
+  /** Defaults to the OS the app runs on. */
+  platform?: HostPlatform;
 }
 
 /** Everything the doctor reads from the machine. Swappable in tests. */
@@ -68,6 +72,8 @@ export interface DoctorProbes {
   followsGuidelines(coreJson: string): Promise<boolean | null>;
   activeLegacyPlugins(paths: ServerPaths): Promise<string[]>;
   isSkinsPluginActive(paths: ServerPaths): Promise<boolean>;
+  /** Linux only: steamcmd's 32-bit libraries. null = not applicable (Windows). */
+  steamcmdLibs?(): Promise<boolean | null>;
 }
 
 const GB = 1024 ** 3;
@@ -112,6 +118,7 @@ export const realProbes: DoctorProbes = {
     return active;
   },
   isSkinsPluginActive,
+  steamcmdLibs: async () => (IS_LINUX ? hasSteamcmdLibs() : null),
 };
 
 /** cfg/*.cfg plus one level of sub folders (cfg/InventorySimulator/config.cfg). */
@@ -154,6 +161,7 @@ export async function runDoctor(input: DoctorInput, probes: DoctorProbes = realP
       safe(probes.firewallAllowsProgram(paths.gameBin), null),
       safe(probes.serverVersion(paths), null),
     ]);
+  const steamLibs = probes.steamcmdLibs ? await safe(probes.steamcmdLibs(), null) : null;
   const liveFirewall = input.live ? await safe(probes.firewallAllowsProgram(input.live.exe, 'TCP', input.live.port), null) : null;
   const upToDate = cs2.installed && serverVersion ? await safe(probes.checkCs2UpToDate(serverVersion), null) : null;
 
@@ -175,7 +183,18 @@ export async function runDoctor(input: DoctorInput, probes: DoctorProbes = realP
     });
   }
 
-  add(faceit
+  if (steamLibs === false) {
+    add({
+      id: 'steamcmd-libs', title: 'steamcmd (32-bit libraries)', status: cs2.installed ? 'warn' : 'error',
+      message: 'steamcmd needs the 32-bit libgcc (Debian/Ubuntu: lib32gcc-s1) to install and update the CS2 server.',
+      fix: { kind: 'elevated', label: 'Install lib32gcc-s1 (admin)' },
+    });
+  } else if (steamLibs === true) {
+    add({ id: 'steamcmd-libs', title: 'steamcmd (32-bit libraries)', status: 'ok', message: 'Installed.' });
+  }
+
+  // FACEIT does not exist on Linux.
+  if ((input.platform ?? HOST_PLATFORM) !== 'linux') add(faceit
     ? {
         id: 'faceit', title: 'FACEIT Anti-Cheat', status: 'error', blocksStart: true,
         message: 'FACEIT is running and blocks the dedicated server ("Access denied").',
@@ -347,6 +366,9 @@ export async function applyFix(id: string, ctx: FixContext): Promise<string> {
     case 'legacy':
       await disableLegacyPlugins(paths, () => undefined);
       return 'Legacy plugins moved to plugins/disabled.';
+    case 'steamcmd-libs':
+      if (!(await installSteamcmdLibsElevated())) throw new Error('Administrator permission was refused (or apt-get failed).');
+      return '32-bit libraries installed.';
     case 'faceit':
       if (!(await stopFaceitElevated())) throw new Error('Administrator permission was refused.');
       return 'FACEIT stopped.';

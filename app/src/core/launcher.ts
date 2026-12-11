@@ -1,5 +1,8 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
-import type { ServerPaths } from './paths.js';
+import path from 'node:path';
+import { HOST_PLATFORM, type HostPlatform, type ServerPaths } from './paths.js';
+import { ensureSteamclientSdk } from './steamcmd.js';
 import { runPowerShell } from './exec.js';
 
 export type GameMode = 'competitive' | 'wingman' | 'casual' | 'deathmatch';
@@ -48,7 +51,7 @@ export function validateLaunchOptions(o: LaunchOptions): void {
  * Order matters: commands run left to right and cfg files override earlier
  * values, so hostname / rcon_password / sv_lan go AFTER the +exec calls.
  */
-export function buildLaunchArgs(o: LaunchOptions): string[] {
+export function buildLaunchArgs(o: LaunchOptions, platform: HostPlatform = HOST_PLATFORM): string[] {
   validateLaunchOptions(o);
   const mode = GAME_MODES[o.mode];
   const args = [
@@ -71,14 +74,27 @@ export function buildLaunchArgs(o: LaunchOptions): string[] {
   }
   args.push('+map', o.map, '+exec', 'server.cfg');
   if (o.skinsEnabled) args.push('+exec', 'InventorySimulator/config.cfg');
-  args.push('+hostname', o.hostname, '+rcon_password', o.rconPassword);
+  // Linux: the engine rebuilds its command line from argv without our quotes, so values with spaces or ':'
+  // (hostname, log URL) would be split. They go in a generated cfg instead (see buildLaunchCfg).
+  if (platform === 'linux') args.push('+exec', LAUNCH_CFG, '+rcon_password', o.rconPassword);
+  else args.push('+hostname', o.hostname, '+rcon_password', o.rconPassword);
   if (o.gslt) args.push('+sv_setsteamaccount', o.gslt);
   args.push('+sv_lan', o.network === 'lan' ? '1' : '0');
-  if (o.logUrl) {
+  if (o.logUrl && platform !== 'linux') {
     // mp_logdetail 3 logs every hit: needed for ADR on the live scoreboard.
     args.push('+log', 'on', '+mp_logdetail', '3', '+mp_logmoney', '1', '+logaddress_delall_http', '+logaddress_add_http', o.logUrl);
   }
   return args;
+}
+
+/** Linux only: cfg (in game/csgo/cfg) with the launch values that cannot travel in argv. No secrets. */
+export const LAUNCH_CFG = 'lanhost_launch.cfg';
+
+export function buildLaunchCfg(o: LaunchOptions): string {
+  validateLaunchOptions(o);
+  const lines = ['// Written by CS2 LAN Host at every start. Edits are overwritten.', `hostname "${o.hostname}"`];
+  if (o.logUrl) lines.push('log on', 'mp_logdetail 3', 'mp_logmoney 1', 'logaddress_delall_http', `logaddress_add_http "${o.logUrl}"`);
+  return lines.join('\n') + '\n';
 }
 
 /**
@@ -103,12 +119,49 @@ try {
   if ($_.Exception.NativeErrorCode -eq 5) { Write-Output 'ACCESS_DENIED' }
 }`;
 
+/** Linux: the server's console output (no console window there). */
+export function consoleLogFile(paths: ServerPaths): string {
+  return path.join(paths.serverDir, 'lan-host', 'cs2-console.log');
+}
+
+/** Linux: start the native server detached (own session), output to lan-host/cs2-console.log. */
+async function launchLinux(paths: ServerPaths, options: LaunchOptions): Promise<number> {
+  const args = buildLaunchArgs(options, 'linux');
+  await fs.mkdir(paths.cfgDir, { recursive: true });
+  await fs.writeFile(path.join(paths.cfgDir, LAUNCH_CFG), buildLaunchCfg(options), 'utf8');
+  await ensureSteamclientSdk(paths).catch(() => false);
+  const logFile = consoleLogFile(paths);
+  await fs.mkdir(path.dirname(logFile), { recursive: true });
+  // Keep the previous run's output for troubleshooting a crash.
+  await fs.rename(logFile, `${logFile}.1`).catch(() => undefined);
+  const out = await fs.open(logFile, 'a');
+  const binDir = path.dirname(paths.gameBin);
+  try {
+    const child = spawn(paths.gameBin, args, {
+      cwd: binDir,
+      detached: true, // survives the app quitting, like the console window on Windows
+      stdio: ['ignore', out.fd, out.fd],
+      env: { ...process.env, LD_LIBRARY_PATH: [binDir, process.env.LD_LIBRARY_PATH].filter(Boolean).join(':') },
+    });
+    const pid = await new Promise<number>((resolve, reject) => {
+      child.once('error', (err: NodeJS.ErrnoException) => reject(new Error(err.code === 'EACCES' ? `Could not start ${paths.gameBin}: permission denied (is it executable?).` : `Could not start cs2: ${err.message}`)));
+      child.once('spawn', () => resolve(child.pid ?? 0));
+    });
+    child.unref();
+    if (!pid) throw new Error('Could not start cs2: no process id.');
+    return pid;
+  } finally {
+    await out.close();
+  }
+}
+
 /** Start the dedicated server in its own console window, detached from the app. */
 export async function launchServer(paths: ServerPaths, options: LaunchOptions): Promise<number> {
   await fs.access(paths.gameBin).catch(() => {
     throw new Error(`CS2 server not installed (${paths.gameBin} not found). Run Setup first.`);
   });
-  const args = buildLaunchArgs(options);
+  if (paths.gameBin.startsWith('/')) return launchLinux(paths, options);
+  const args = buildLaunchArgs(options, 'win32');
   const res = await runPowerShell(START_SCRIPT, 30_000, {
     CS2_EXE: paths.gameBin,
     CS2_ARGS: toCommandLine(args),

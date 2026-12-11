@@ -82,7 +82,8 @@ function wzSummary() {
 
 function wzValidate() {
     if (wz.step === 1) {
-        if (!/^[a-z]:\\/i.test($('wzDir').value.trim())) return 'Use a full Windows path, e.g. C:\\cs2server';
+        const dir = $('wzDir').value.trim();
+        if (!/^[a-z]:\\/i.test(dir) && !dir.startsWith('/')) return 'Use a full path, e.g. C:\\cs2server or /home/you/cs2server';
         if (wz.disk && !wz.disk.installed && wz.disk.free !== null && wz.disk.free < wz.disk.required) return 'Not enough free space on this drive.';
     }
     if (wz.step === 3) {

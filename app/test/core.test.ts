@@ -83,13 +83,13 @@ describe('launcher', () => {
   };
 
   it('binds all interfaces and enables TCP RCON', () => {
-    const args = buildLaunchArgs(base);
+    const args = buildLaunchArgs(base, 'win32');
     expect(args.slice(0, 3)).toEqual(['-dedicated', '-usercon', '-allow_round_backup_files']);
     expect(args.join(' ')).toContain('+ip 0.0.0.0');
   });
 
   it('puts hostname, rcon_password and sv_lan after every +exec (cfg cannot override them)', () => {
-    const args = buildLaunchArgs({ ...base, gslt: 'A'.repeat(32) });
+    const args = buildLaunchArgs({ ...base, gslt: 'A'.repeat(32) }, 'win32');
     const lastExec = args.lastIndexOf('+exec');
     for (const key of ['+hostname', '+rcon_password', '+sv_setsteamaccount', '+sv_lan']) {
       expect(args.indexOf(key)).toBeGreaterThan(lastExec);
@@ -121,7 +121,7 @@ describe('manifest', () => {
   const good = { metamod: '2.0.0-git1494', counterstrikesharp: '1.0.381', inventorySimulator: '3.8.3', verifiedAt: '2026-12-01' };
 
   it('validates and builds the same URLs the .bat used', () => {
-    const urls = pluginDownloads(validateManifest(good));
+    const urls = pluginDownloads(validateManifest(good), 'win32');
     expect(urls.metamod).toBe('https://mms.alliedmods.net/mmsdrop/2.0/mmsource-2.0.0-git1494-windows.zip');
     expect(urls.counterstrikesharp).toBe(
       'https://github.com/roflmuffin/CounterStrikeSharp/releases/download/v1.0.381/counterstrikesharp-with-runtime-windows-1.0.381.zip',

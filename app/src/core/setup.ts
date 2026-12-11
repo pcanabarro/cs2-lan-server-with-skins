@@ -1,11 +1,12 @@
 import fs from 'node:fs/promises';
 import { setFollowServerGuidelines, syncCfgTemplates } from './cfg.js';
 import { setMetamodEnabledFile } from './gameinfo.js';
-import type { PluginManifest } from './manifest.js';
-import type { ServerPaths } from './paths.js';
+import { packageHashes, type PluginManifest } from './manifest.js';
+import { IS_LINUX, type ServerPaths } from './paths.js';
+import { hasSteamcmdLibs, STEAMCMD_LIBS_HELP } from './system.js';
 import { disableLegacyPlugins, installPlugins, setSkinsEnabled, writeInstallMarker } from './plugins.js';
 import { stopDedicatedServers } from './processes.js';
-import { ensureSteamcmd, readInstalledCs2, updateCs2, type SteamcmdProgress } from './steamcmd.js';
+import { ensureSteamclientSdk, ensureSteamcmd, readInstalledCs2, updateCs2, type SteamcmdProgress } from './steamcmd.js';
 import { restoreHostCfgs, withSetupTransaction } from './setupTransaction.js';
 import type { BackupPolicy } from './setupTransaction.js';
 
@@ -33,7 +34,7 @@ export interface SetupReporter {
 /** Same steps as repair_skins_plugin.bat, as testable code. */
 export async function runSetup(ctx: SetupContext, opts: SetupOptions, report: SetupReporter): Promise<void> {
   const { paths, manifest } = ctx;
-  if (!manifest.sha256) throw new Error('Setup refused: plugin integrity hashes are missing.');
+  if (!packageHashes(manifest)) throw new Error('Setup refused: plugin integrity hashes are missing for this OS.');
   const total = 8;
   const log = (m: string) => report.log(m);
 
@@ -46,8 +47,10 @@ export async function runSetup(ctx: SetupContext, opts: SetupOptions, report: Se
     const installed = await readInstalledCs2(paths);
     if (opts.updateCs2 || !installed.installed) {
       report.step(2, total, installed.installed ? 'Updating CS2 server (steamcmd)' : 'Installing CS2 server (steamcmd, ~70 GB)');
+      if (IS_LINUX && !(await hasSteamcmdLibs())) throw new Error(STEAMCMD_LIBS_HELP);
       await ensureSteamcmd(paths, log);
       await updateCs2(paths, { log, onProgress: report.progress });
+      if (await ensureSteamclientSdk(paths)) log('Copied steamclient.so to ~/.steam/sdk64.');
       const after = await readInstalledCs2(paths);
       log(`CS2 server ${after.patchVersion ?? 'unknown version'} (${after.versionDate ?? '?'}).`);
     } else {

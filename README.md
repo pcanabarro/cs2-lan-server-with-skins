@@ -6,16 +6,17 @@
 
 ### Free one-click CS2 dedicated server for LAN parties and friends, with skins, map veto, knife round, live scoreboard and stats
 
-**Host a Counter-Strike 2 server on your Windows PC in a few clicks.** No console commands, no config files, no
+**Host a Counter-Strike 2 server on your Windows or Linux PC in a few clicks.** No console commands, no config files, no
 SteamCMD by hand: the app installs the CS2 dedicated server, MetaMod, CounterStrikeSharp and Inventory Simulator
 (skins with `!ws`), keeps them updated after every CS2 patch, and gives your friends a web page to join, follow the
 scoreboard on a TV and see the stats.
 
 [![Download](https://img.shields.io/github/v/release/pcanabarro/cs2-lan-server-with-skins?label=download&color=6f8f5c&style=for-the-badge)](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-5b9bd5?style=for-the-badge&logo=windows)
+![Linux](https://img.shields.io/badge/Linux-x64%20(GUI)-c98a3d?style=for-the-badge&logo=linux&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/license-MIT-e0a84a?style=for-the-badge)](LICENSE)
 
-[**Download for Windows**](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest) · [Website](https://pcanabarro.com/) · [Features](#features) · [How to host](#how-to-host-a-cs2-server-for-your-friends) · [FAQ](#faq) · [Em português](#em-português)
+[**Download for Windows or Linux**](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest) · [Website](https://pcanabarro.com/) · [Features](#features) · [How to host](#how-to-host-a-cs2-server-for-your-friends) · [FAQ](#faq) · [Em português](#em-português)
 
 <img src="docs/images/friends-scoreboard.png" alt="CS2 live scoreboard on a web page: team names, score, round history, kill feed, ADR, HS% and HLTV rating" width="900">
 
@@ -83,6 +84,18 @@ scoreboard on a TV and see the stats.
 [steamcommunity.com/dev/managegameservers](https://steamcommunity.com/dev/managegameservers), App ID 730) and
 forward port `27015` TCP+UDP on your router.
 
+### Linux
+
+Linux (x64) is supported with the **native Linux CS2 dedicated server**, no Wine. Download
+`CS2-LAN-Host-<version>-x86_64.AppImage` (auto-updates) or `CS2-LAN-Host-<version>-amd64.deb` from
+[Releases](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest); the server goes to `~/cs2server`.
+On Debian/Ubuntu, SteamCMD needs `lib32gcc-s1` (the Doctor offers to install it).
+
+**For now the Linux version is graphical only:** you set up and control the server from the desktop app, or, on a
+machine without a desktop, from the same panel in a browser (`npm run serve`). A command-line interface is planned.
+Optional: `sudo bash scripts/linux/setup-lan-name.sh` lets the friends page use port 80 and lets friends reach this PC
+as `lan` (`http://lan/`, `connect lan`). Details: [app/README.md](app/README.md#linux).
+
 ## FAQ
 
 <details>
@@ -141,13 +154,16 @@ with automatic results and the next map loaded after each game over.
 
 ## Em português
 
-**Servidor de CS2 para LAN e amigos, com skins, em um clique.** O CS2 LAN Host é um app gratuito para Windows que cria
+**Servidor de CS2 para LAN e amigos, com skins, em um clique.** O CS2 LAN Host é um app gratuito para Windows e Linux que cria
 e mantém um **servidor dedicado de Counter-Strike 2** no seu PC: instala o servidor, o MetaMod, o CounterStrikeSharp e o
 Inventory Simulator (**skins com `!ws`**), atualiza tudo depois de cada patch do CS2 e corrige os problemas comuns
 (FACEIT, firewall, `gameinfo.gi`).
 
 - **Como criar um servidor de CS2 com skins:** baixe o instalador em [Releases](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest),
   siga o assistente e clique em **Start server**.
+- **Linux (x64):** baixe o `.AppImage` ou o `.deb` em Releases; usa o servidor dedicado nativo do CS2 para Linux (sem Wine).
+  **Por enquanto só com interface gráfica** (o app ou o mesmo painel no navegador); uma interface de linha de comando
+  está planejada.
 - **Jogar CS2 com amigos na LAN ou pela internet:** os amigos abrem `http://<seu-pc>.local/` no celular e clicam em **Join**.
 - **Interface em português (pt-BR):** escolha em Configurações → App → Idioma; a página dos amigos também tem EN/PT no rodapé.
 - **Veto de mapas (MD1, MD3, MD5)**, **round faca** com escolha de lado, **placar ao vivo para a TV**, **estatísticas**

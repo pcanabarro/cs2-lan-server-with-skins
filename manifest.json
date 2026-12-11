@@ -8,5 +8,10 @@
     "metamod": "ee8d163a67aa17b524f50b3b747d65865ca3337bd1d08ea14634e4556ca13f10",
     "counterstrikesharp": "df2167c937686b7f7e9612924f5ecf669be33a666dd7e4c690be6954d40944ac",
     "inventorySimulator": "a85ec87aad9465d53514ed161e08a8d232b0634abd56be142fd05847776649a3"
+  },
+  "sha256Linux": {
+    "metamod": "5f9bd83abd8a3188e048c1c6ff6c4e8fee50ec2e982f6dd277262c3e8c5b7881",
+    "counterstrikesharp": "3de07c58ebc152dc4121e45c6cd58622566df2146ae6ccf134f6b44aa339782a",
+    "inventorySimulator": "a85ec87aad9465d53514ed161e08a8d232b0634abd56be142fd05847776649a3"
   }
 }

@@ -7,7 +7,7 @@ import { findDemo, listDemos } from '../core/demos.js';
 import { applyAutoFixes, applyFix, runDoctor, type CheckResult } from '../core/doctor.js';
 import { GAME_MODES, isGameMode, launchServer, type GameMode, type NetworkMode } from '../core/launcher.js';
 import { loadManifest, type LoadedManifest } from '../core/manifest.js';
-import { serverPaths } from '../core/paths.js';
+import { IS_LINUX, isAbsoluteServerDir, serverPaths } from '../core/paths.js';
 import { isSkinsPluginActive, readInstallMarker } from '../core/plugins.js';
 import { findDedicatedServers, forgetServerLookup, isFaceitRunning, rememberServer, stopDedicatedServers } from '../core/processes.js';
 import { parseStatusMap, parseStatusPlayers, RconCommandError, sendRcon as sendRconCommand, type RconTarget } from '../core/rcon.js';
@@ -21,7 +21,7 @@ import { archivedRoundPath, deleteMatch, dropDuplicateLogMatches, isMatchId, lis
 import { deleteStatsFor, loadStats, saveMatchStats } from '../core/stats.js';
 import type { PublicHooks, SavedVeto } from './live.js';
 import { seriesProgress, type TeamIndex, type VetoState } from '../core/veto.js';
-import { isTrustedHostRequest } from './security.js';
+import { isPanelRequest } from './security.js';
 import { KnifeController, type KnifeChoice, type KnifeState } from '../core/knife.js';
 import { makeMatchId } from '../core/matches.js';
 import { statsDir } from '../core/stats.js';
@@ -113,9 +113,9 @@ export function createApp(ctx: AppContext) {
     return manifestCache;
   };
 
-  // Local peer + configured host + same origin: shared authority boundary for the panel.
+  // Local peer + configured host + same origin (or a logged-in admin session): authority boundary for the panel.
   app.use((req: Request, res: Response, next: NextFunction) => {
-    if (isTrustedHostRequest(req)) return next();
+    if (isPanelRequest(req)) return next();
     res.status(403).json({ success: false, error: 'Forbidden host' });
   });
   app.use(express.json({ limit: '64kb' }));
@@ -169,8 +169,9 @@ export function createApp(ctx: AppContext) {
     if (b.spectatorDelaySeconds !== undefined) patch.spectatorDelaySeconds = b.spectatorDelaySeconds;
     if (b.setupBackupKeepCount !== undefined) patch.setupBackupKeepCount = b.setupBackupKeepCount;
     if (b.setupBackupMaxMB !== undefined) patch.setupBackupMaxMB = b.setupBackupMaxMB;
+    if (typeof b.adminPassword === 'string' && b.adminPassword.trim()) patch.adminPassword = b.adminPassword.trim().slice(0, 128);
     if (typeof b.map === 'string') patch.map = b.map;
-    if (typeof b.serverDir === 'string' && /^[a-z]:\\/i.test(b.serverDir)) patch.serverDir = b.serverDir;
+    if (typeof b.serverDir === 'string' && isAbsoluteServerDir(b.serverDir)) patch.serverDir = b.serverDir;
     await ctx.settings.update(patch);
     if (b.gslt !== undefined) await ctx.settings.setGslt(typeof b.gslt === 'string' ? b.gslt : null);
     res.json({ success: true, settings: await ctx.settings.toPublic() });
@@ -395,7 +396,7 @@ export function createApp(ctx: AppContext) {
   /** Wizard: free space and existing install for a candidate server folder. */
   app.get('/api/system/disk', wrap(async (req, res) => {
     const dir = typeof req.query.dir === 'string' ? req.query.dir : '';
-    if (!/^[a-z]:\\/i.test(dir)) return res.status(400).json({ success: false, error: 'Use a full Windows path, e.g. C:\\cs2server' });
+    if (!isAbsoluteServerDir(dir)) return res.status(400).json({ success: false, error: IS_LINUX ? 'Use a full path, e.g. /home/you/cs2server' : 'Use a full Windows path, e.g. C:\\cs2server' });
     const [free, cs2] = await Promise.all([freeDiskBytes(dir), readInstalledCs2(serverPaths(dir))]);
     res.json({ success: true, free, required: FULL_INSTALL_BYTES, installed: cs2.installed, patchVersion: cs2.patchVersion });
   }));

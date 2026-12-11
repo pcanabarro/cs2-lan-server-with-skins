@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import AdmZip from 'adm-zip';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 
 export async function downloadFile(url: string, dest: string, fetchImpl: typeof fetch = fetch, opts: { sha256?: string; maxBytes?: number; timeoutMs?: number } = {}): Promise<void> {
   const max = opts.maxBytes ?? 512 * 1024 * 1024;
@@ -52,5 +53,31 @@ export function extractZip(zipFile: string, destDir: string): void {
     size += entry.header.size;
     if (!isSafeZipPath(entry.entryName) || ((entry.attr >>> 16) & 0o170000) === 0o120000 || size > 2 * 1024 ** 3) throw new Error('Unsafe or oversized ZIP package.');
   }
-  zip.extractAllTo(destDir, true);
+  // keepOriginalPermission: Linux packages carry executables (steamcmd, .NET host) that must stay +x.
+  zip.extractAllTo(destDir, true, process.platform !== 'win32');
+}
+
+/**
+ * Lines of `tar -tvzf`: only regular files and folders with safe relative names are accepted
+ * (no links, devices or paths that climb out of the destination).
+ */
+export function validateTarListing(verbose: string, names: string): void {
+  const types = verbose.split('\n').filter((l) => l.trim()).map((l) => l[0]);
+  const list = names.split('\n').filter((l) => l.trim()).map((l) => l.replace(/\/$/, ''));
+  if (!list.length || list.length > 100_000 || types.length !== list.length) throw new Error('Invalid package entry count.');
+  if (types.some((t) => t !== '-' && t !== 'd')) throw new Error('Unsafe TAR package (links or special files).');
+  if (list.some((n) => !isSafeZipPath(n))) throw new Error('Unsafe TAR package path.');
+}
+
+/** Extract a .tar.gz over destDir with the system tar (Linux packages: MetaMod, steamcmd). */
+export function extractTarGz(file: string, destDir: string): void {
+  const run = (args: string[]) => execFileSync('tar', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  validateTarListing(run(['-tvzf', file]), run(['-tzf', file]));
+  execFileSync('tar', ['-xzf', file, '-C', destDir, '--no-same-owner'], { stdio: 'ignore' });
+}
+
+/** Extracts a downloaded package by its extension. */
+export function extractArchive(file: string, destDir: string): void {
+  if (/\.tar\.gz$|\.tgz$/i.test(file)) extractTarGz(file, destDir);
+  else extractZip(file, destDir);
 }

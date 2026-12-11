@@ -77,6 +77,9 @@ code { background: rgba(255, 255, 255, 0.06); padding: 1px 5px; border-radius: 4
 .nav-badge { margin-left: auto; min-width: 20px; padding: 1px 6px; border-radius: 10px; background: var(--danger); color: #fff; font-size: 11px; text-align: center; }
 .nav-badge.warn { background: var(--warning); color: #1a1405; }
 .sidebar-foot { padding: 12px 8px 0; font-size: 11px; color: var(--text-muted); }
+.admin-foot { display: flex; gap: 12px; align-items: center; padding: 12px 8px 0; font-size: 12px; }
+.admin-foot[hidden] { display: none; }
+.admin-foot a, .admin-foot button { color: var(--text-muted); background: none; border: 0; font: inherit; cursor: pointer; padding: 0; text-decoration: underline; }
 
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .topbar {

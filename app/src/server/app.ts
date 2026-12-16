@@ -23,6 +23,7 @@ import type { PublicHooks, SavedVeto } from './live.js';
 import { seriesProgress, type TeamIndex, type VetoState } from '../core/veto.js';
 import { isPanelRequest } from './security.js';
 import { MATCH_RULE_CVARS, matchRulesCommand, parseMatchRules } from '../core/matchRules.js';
+import { syncCfgTemplates } from '../core/cfg.js';
 import { KnifeController, type KnifeChoice, type KnifeState } from '../core/knife.js';
 import { makeMatchId } from '../core/matches.js';
 import { statsDir } from '../core/stats.js';
@@ -284,6 +285,8 @@ export function createApp(ctx: AppContext) {
     const skins = s.skinsEnabled && s.pluginsEnabled;
     // Save the rounds of a crashed match before the new server can overwrite them.
     await syncArchive();
+    // New or missing cfgs (presets, server.cfg) reach servers installed by an older version without a Setup run.
+    await syncCfgTemplates(ctx.cfgTemplatesDir, input.paths.cfgDir).catch((err: Error) => log(`Server cfgs: ${err.message}`));
     const pid = await launchServer(input.paths, {
       ...req, hostname: s.hostname, rconPassword: s.rconPassword, gslt, skinsEnabled: skins,
       maxPlayers: req.mode === 'deathmatch' ? 16 : undefined,

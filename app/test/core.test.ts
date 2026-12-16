@@ -75,6 +75,14 @@ describe('cfg', () => {
     expect(await fs.readFile(path.join(dest, 'server.cfg'), 'utf8')).toBe('// mine\nmp_overtime_enable 0\n');
   });
 
+  it('ships a cfg for every preset button of the panel', async () => {
+    const root = path.resolve(import.meta.dirname, '..');
+    const html = await fs.readFile(path.join(root, 'ui', 'index.html'), 'utf8');
+    const presets = [...html.matchAll(/data-rcon="exec (\w+)"/g)].map((m) => m[1]);
+    expect(presets).toEqual(['lan', 'nades', 'warmup']);
+    for (const name of presets) await expect(fs.access(path.join(root, '..', 'cfg', `${name}.cfg`))).resolves.toBeUndefined();
+  });
+
   it('carries match rules to the next map, not practice cvars', () => {
     const rules = parseMatchRules('mp_maxrounds = 2\nmp_overtime_enable = true\nmp_roundtime = 1.92\nsv_cheats = true\nmp_freezetime = 1; quit\n');
     expect(rules).toEqual({ mp_maxrounds: '2', mp_overtime_enable: 'true', mp_roundtime: '1.92' });

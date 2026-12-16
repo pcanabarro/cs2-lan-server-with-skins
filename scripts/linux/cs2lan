@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# cs2lan: CS2 LAN Host from the terminal. "cs2lan install" links this script into ~/.local/bin.
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+app="$(cd "$(dirname "$self")/../../app" && pwd)"
+if [[ ! -f "$app/dist/cli/cli.js" ]]; then
+  echo "Building the app (first run)..." >&2
+  (cd "$app" && { [[ -d node_modules ]] || npm ci; } && npm run build) >&2
+fi
+exec node "$app/dist/cli/cli.js" "$@"

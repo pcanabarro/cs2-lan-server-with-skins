@@ -13,7 +13,7 @@ scoreboard on a TV and see the stats.
 
 [![Download](https://img.shields.io/github/v/release/pcanabarro/cs2-lan-server-with-skins?label=download&color=6f8f5c&style=for-the-badge)](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-5b9bd5?style=for-the-badge&logo=windows)
-![Linux](https://img.shields.io/badge/Linux-x64%20(GUI)-c98a3d?style=for-the-badge&logo=linux&logoColor=white)
+![Linux](https://img.shields.io/badge/Linux-x64-c98a3d?style=for-the-badge&logo=linux&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/license-MIT-e0a84a?style=for-the-badge)](LICENSE)
 
 [**Download for Windows or Linux**](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest) · [Website](https://pcanabarro.com/) · [Features](#features) · [How to host](#how-to-host-a-cs2-server-for-your-friends) · [FAQ](#faq) · [Em português](#em-português)
@@ -36,6 +36,7 @@ scoreboard on a TV and see the stats.
 | **Stats and leaderboard** | K/D, **ADR, HS%, HLTV 1.0 rating**, entry kills, clutches, aces, records, maps and weapons, across every match played on your server. |
 | **Match history, demos, round restore** | Every match is saved round by round with its demo. Restore any round after a crash or a mistake. |
 | **Doctor: auto-fix after CS2 updates** | Checks CS2 and plugin versions, `gameinfo.gi`, FACEIT, Windows Firewall and ports, and fixes them with one click. |
+| **Server commands and console** | Buttons for warmup, bots, training and nade practice, and a console for any other server command, all from the app. |
 | **Custom match length** | Reads `mp_maxrounds` from the server: MR12, MR8 or a quick MR2 all show correctly. |
 | **English and Portuguese** | The app and the friends page are in English by default, with full **Brazilian Portuguese (pt-BR)** support: pick it in Settings; each visitor of the friends page can switch EN/PT in its footer. |
 | **Light on the TV** | The friends page uses little CPU (about 2% of one core on a PC during a match), so it runs on smart TVs and old phones. |
@@ -46,6 +47,11 @@ scoreboard on a TV and see the stats.
 ### The app (host PC)
 
 <p align="center"><img src="docs/images/app-live-match.png" alt="CS2 LAN Host live match: score, round history, team names per side, pause, resume, restart" width="90%"></p>
+
+<p align="center">
+  <img src="docs/images/app-controls.png" alt="CS2 server commands in one click: warmup, bots, training and nade practice, plus an RCON console" width="49%">
+  <img src="docs/images/app-restore-round.png" alt="Restore any round of the CS2 match being played, with its score and time" width="49%">
+</p>
 
 <p align="center">
   <img src="docs/images/app-home.png" alt="Start a CS2 server: map, game mode, LAN or internet, next map of the series preselected" width="49%">
@@ -91,8 +97,15 @@ Linux (x64) is supported with the **native Linux CS2 dedicated server**, no Wine
 [Releases](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest); the server goes to `~/cs2server`.
 On Debian/Ubuntu, SteamCMD needs `lib32gcc-s1` (the Doctor offers to install it).
 
-**For now the Linux version is graphical only:** you set up and control the server from the desktop app, or, on a
-machine without a desktop, from the same panel in a browser (`npm run serve`). A command-line interface is planned.
+You can control it from the desktop app, from the panel in a browser, or from a terminal, including over SSH,
+with the `cs2lan` command:
+
+```bash
+git clone https://github.com/pcanabarro/cs2-lan-server-with-skins && cd cs2-lan-server-with-skins
+scripts/linux/cs2lan install   # builds the app, adds a systemd user service and ~/.local/bin/cs2lan
+cs2lan up de_mirage            # starts the app and the server, waits until players can join
+cs2lan status                  # also: setup, doctor, config set, live, rcon, console, down... (cs2lan help)
+```
 Optional: `sudo bash scripts/linux/setup-lan-name.sh` lets the friends page use port 80 and lets friends reach this PC
 as `lan` (`http://lan/`, `connect lan`). Details: [app/README.md](app/README.md#linux).
 
@@ -149,7 +162,8 @@ The friends page follows the host's language, and each visitor can switch EN/PT 
 <summary><b>Can I run competitive matches with a short format, overtime, BO3 series?</b></summary>
 
 Yes. Change `mp_maxrounds` in the console and the scoreboards follow it. Series (BO1/BO3/BO5) come from the map veto,
-with automatic results and the next map loaded after each game over.
+with automatic results and the next map loaded after each game over. Overtime (MR3) is on by default in `server.cfg`,
+and match rules changed in the console (rounds, overtime, freeze time...) carry over to the next map of the series.
 </details>
 
 ## Em português
@@ -162,8 +176,7 @@ Inventory Simulator (**skins com `!ws`**), atualiza tudo depois de cada patch do
 - **Como criar um servidor de CS2 com skins:** baixe o instalador em [Releases](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest),
   siga o assistente e clique em **Start server**.
 - **Linux (x64):** baixe o `.AppImage` ou o `.deb` em Releases; usa o servidor dedicado nativo do CS2 para Linux (sem Wine).
-  **Por enquanto só com interface gráfica** (o app ou o mesmo painel no navegador); uma interface de linha de comando
-  está planejada.
+  Controle pelo app, pelo painel no navegador ou pelo terminal (também por SSH) com o comando `cs2lan`.
 - **Jogar CS2 com amigos na LAN ou pela internet:** os amigos abrem `http://<seu-pc>.local/` no celular e clicam em **Join**.
 - **Interface em português (pt-BR):** escolha em Configurações → App → Idioma; a página dos amigos também tem EN/PT no rodapé.
 - **Veto de mapas (MD1, MD3, MD5)**, **round faca** com escolha de lado, **placar ao vivo para a TV**, **estatísticas**

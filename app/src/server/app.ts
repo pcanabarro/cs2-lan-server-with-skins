@@ -22,6 +22,7 @@ import { deleteStatsFor, loadStats, saveMatchStats } from '../core/stats.js';
 import type { PublicHooks, SavedVeto } from './live.js';
 import { seriesProgress, type TeamIndex, type VetoState } from '../core/veto.js';
 import { isPanelRequest } from './security.js';
+import { MATCH_RULE_CVARS, matchRulesCommand, parseMatchRules } from '../core/matchRules.js';
 import { KnifeController, type KnifeChoice, type KnifeState } from '../core/knife.js';
 import { makeMatchId } from '../core/matches.js';
 import { statsDir } from '../core/stats.js';
@@ -526,10 +527,13 @@ export function createApp(ctx: AppContext) {
    */
   let mapSetupTimer: NodeJS.Timeout | null = null;
   let nextMapTimer: NodeJS.Timeout | null = null;
+  /** Match rules of the previous map, to set again once `map` has loaded (changelevel resets them). */
+  let carriedRules: { map: string; rules: Record<string, string> } | null = null;
   function cancelMapTimers(): void {
     if (mapSetupTimer) clearTimeout(mapSetupTimer);
     if (nextMapTimer) clearTimeout(nextMapTimer);
     mapSetupTimer = nextMapTimer = null;
+    carriedRules = null; // server stopped or restarted: it starts from its cfg files
   }
   let lastMapSetupAt = 0;
   function scheduleMapSetup(): void {
@@ -545,8 +549,10 @@ export function createApp(ctx: AppContext) {
         // Server started from Home on the series' next map: the team names were not set by "Load on server".
         const names = next && next.names && next.map === ctx.live?.match.snapshot().map ? `mp_teamname_1 "${next.names.ct}"; mp_teamname_2 "${next.names.t}"; ` : '';
         // mp_logmoney: money changes in the log (scoreboard $). Also on the launch line; set here for servers started before.
-        const cmd = `${names}mp_logmoney 1; mp_warmuptime ${WARMUP_SECONDS}; mp_warmup_pausetimer 0; mp_warmup_start; mp_endmatch_votenextmap ${next ? 0 : 1}`;
+        const carried = carriedRules?.map === ctx.live?.match.snapshot().map ? carriedRules : null;
+        const cmd = `${names}${matchRulesCommand(carried?.rules ?? {})}mp_logmoney 1; mp_warmuptime ${WARMUP_SECONDS}; mp_warmup_pausetimer 0; mp_warmup_start; mp_endmatch_votenextmap ${next ? 0 : 1}`;
         await sendRcon(cmd, { password, timeoutMs: 3000 });
+        if (carried && carriedRules === carried) carriedRules = null;
         await refreshRoundLimits();
       })().catch((err: Error) => console.error(`Map setup: ${err.message}`));
     }, 3000);
@@ -598,6 +604,9 @@ export function createApp(ctx: AppContext) {
     const password = (await ctx.settings.load()).rconPassword;
     // Team 1 starts as CT. Names were cleaned by the veto (no quotes or semicolons).
     if (names) await sendRcon(`mp_teamname_1 "${names.ct}"; mp_teamname_2 "${names.t}"`, { password, timeoutMs: 3000 });
+    const rules = parseMatchRules(await sendRcon(MATCH_RULE_CVARS.join('; '), { password, timeoutMs: 3000 }).catch(() => ''));
+    carriedRules = { map, rules };
+    lastMapSetupAt = 0; // the new map always gets its setup, even right after the previous one
     await sendRcon(`changelevel ${map}`, { password, timeoutMs: 5000 });
     return `Changing to ${map}${names ? ` (${names.ct} starts CT)` : ''}.`;
   }

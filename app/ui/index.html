@@ -162,6 +162,8 @@
                     <button class="btn btn-sm btn-danger" id="mhRestartYes" type="button">Restart match</button>
                     <button class="btn btn-sm btn-secondary" id="mhRestartNo" type="button">Cancel</button>
                 </div>
+                <!-- Current mode + practice settings that are on (cheats.js) -->
+                <div class="practice-bar" id="mhPractice" hidden></div>
                 <div class="knife-bar" id="mhKnifeBar" hidden></div>
                 <div class="round-strip" id="mhRounds"></div>
                 <div class="series-banner" id="mhSeriesBanner" hidden></div>
@@ -193,8 +195,7 @@
                         <div class="button-grid">
                             <button class="btn btn-secondary" data-rcon="mp_warmup_start">Start warmup</button>
                             <button class="btn btn-secondary" data-rcon="mp_warmup_end">End warmup</button>
-                            <button class="btn btn-secondary" data-rcon="mp_warmup_pausetimer 1">Pause timer</button>
-                            <button class="btn btn-secondary" data-rcon="mp_warmup_pausetimer 0">Resume timer</button>
+                            <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="mp_warmup_pausetimer" data-on="1" disabled>Pause timer</button>
                             <button class="btn btn-secondary" data-rcon="mp_warmuptime 3600; mp_warmup_start">60 min warmup</button>
                         </div>
                     </div>
@@ -202,25 +203,49 @@
                         <h2>Bots</h2>
                         <div class="button-grid">
                             <button class="btn btn-secondary" data-rcon="bot_add">Add bot</button>
+                            <button class="btn btn-secondary" data-rcon="bot_add_ct">Add CT bot</button>
+                            <button class="btn btn-secondary" data-rcon="bot_add_t">Add T bot</button>
                             <button class="btn btn-secondary" data-rcon="bot_kick">Kick all bots</button>
-                            <button class="btn btn-secondary" data-rcon="bot_stop 1">Freeze bots</button>
-                            <button class="btn btn-secondary" data-rcon="bot_stop 0">Resume bots</button>
+                            <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="bot_stop" data-on="1" title="needs cheats" disabled>Freeze bots</button>
+                            <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="bot_dont_shoot" data-on="1" title="needs cheats" disabled>Bots do not shoot</button>
+                            <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="bot_crouch" data-on="1" title="needs cheats" disabled>Bots crouch</button>
+                            <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="bot_mimic" data-on="1" title="needs cheats" disabled>Bots copy you</button>
                         </div>
+                    </div>
+                </div>
+                <div class="card">
+                    <h2>Match rules</h2>
+                    <div class="button-grid">
+                        <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="mp_overtime_enable" data-on="1" disabled>Overtime</button>
+                        <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="mp_friendlyfire" data-on="1" disabled>Friendly fire</button>
+                        <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="mp_autoteambalance" data-on="1" disabled>Auto balance teams</button>
+                        <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="sv_alltalk" data-on="1" disabled>Voice between teams</button>
+                        <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="sv_deadtalk" data-on="1" disabled>Dead players can talk</button>
+                        <button class="btn btn-secondary" data-rcon="mp_swapteams" data-confirm="This restarts the match: score, money and stats go back to zero. Continue?">Swap teams</button>
+                        <button class="btn btn-secondary" data-rcon="mp_scrambleteams" data-confirm="This restarts the match: score, money and stats go back to zero. Continue?">Scramble teams</button>
+                    </div>
+                </div>
+                <div class="card">
+                    <h2>Buying</h2>
+                    <div class="button-grid">
+                        <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="mp_buy_anywhere" data-on="1" disabled>Buy anywhere</button>
+                        <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="mp_warmup_items_nocost" data-on="1" disabled>Free buy (warmup only)</button>
+                        <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="mp_free_armor" data-on="2" disabled>Free armor and helmet</button>
                     </div>
                 </div>
                 <div class="card">
                     <h2>Training <span class="tag">needs cheats</span></h2>
                     <div class="button-grid">
-                        <button class="btn btn-warning" data-rcon="sv_cheats 1">Enable cheats</button>
-                        <button class="btn btn-warning" data-rcon="sv_cheats 0">Disable cheats</button>
-                        <button class="btn btn-secondary" data-rcon="sv_infinite_ammo 1">Infinite ammo</button>
-                        <button class="btn btn-secondary" data-rcon="sv_infinite_ammo 0">Normal ammo</button>
-                        <button class="btn btn-secondary" data-rcon="sv_showimpacts 1">Show impacts</button>
-                        <button class="btn btn-secondary" data-rcon="sv_showimpacts 0">Hide impacts</button>
-                        <button class="btn btn-secondary" data-rcon="sv_grenade_trajectory_prac_pipreview 1">Nade preview on</button>
-                        <button class="btn btn-secondary" data-rcon="sv_grenade_trajectory_prac_pipreview 0">Nade preview off</button>
-                        <button class="btn btn-secondary" data-rcon="sv_grenade_trajectory_prac_trailtime 3">Nade trail on</button>
-                        <button class="btn btn-secondary" data-rcon="sv_grenade_trajectory_prac_trailtime 0">Nade trail off</button>
+                        <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="sv_cheats" data-on="1" disabled>Cheats</button>
+                        <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="sv_infinite_ammo" data-on="1" disabled>Infinite ammo</button>
+                        <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="sv_showimpacts" data-on="1" disabled>Bullet impacts</button>
+                        <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="sv_grenade_trajectory_prac_pipreview" data-on="1" disabled>Nade preview</button>
+                        <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="sv_grenade_trajectory_prac_trailtime" data-on="3" disabled>Nade trail</button>
+                        <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="sv_autobunnyhopping" data-on="1" data-with="sv_enablebunnyhopping" title="Hold jump to keep hopping, with no speed limit" disabled>Bunny hop</button>
+                        <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="sv_regeneration_force_on" data-on="1" disabled>Health regeneration</button>
+                        <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="mp_respawn_on_death_ct" data-on="1" disabled>CT respawn</button>
+                        <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="mp_respawn_on_death_t" data-on="1" disabled>T respawn</button>
+                        <button class="switch" type="button" role="switch" aria-checked="false" data-toggle="mp_ignore_round_win_conditions" data-on="1" disabled>Rounds never end</button>
                     </div>
                 </div>
                 <div class="card">
@@ -579,6 +604,7 @@
     <script src="app.js"></script>
     <script src="matches.js"></script>
     <script src="live-match.js"></script>
+    <script src="cheats.js"></script>
     <script src="veto.js"></script>
     <script src="wizard.js"></script>
 </body>

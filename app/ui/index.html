@@ -80,6 +80,7 @@
                                     <option value="de_anubis">Anubis</option>
                                     <option value="de_train">Train</option>
                                     <option value="de_cbble">Cobblestone</option>
+                                    <option value="de_cache">Cache</option>
                                 </select>
                             </div>
                             <div class="form-group">
@@ -99,6 +100,7 @@
                                 </select>
                             </div>
                         </div>
+                        <p class="hint home-password" id="homePassword" hidden><span id="homePasswordText"></span> <button class="link-btn" id="homePasswordSet" type="button">Change password</button></p>
                         <div class="home-series" id="homeSeries" hidden></div>
                     </div>
                     <div class="home-actions">
@@ -141,12 +143,18 @@
                     <div class="mh-score">
                         <span class="side ct">CT</span><strong class="ct" id="mhCt">0</strong><span class="colon">:</span><strong class="t" id="mhT">0</strong><span class="side t">T</span>
                     </div>
-                    <div class="mh-actions">
-                        <button class="btn btn-secondary" id="mhKnife" hidden title="Knives only, one round: the winners choose their starting side here">Knife round</button>
-                        <button class="btn btn-primary" id="mhEndWarmup" hidden>End warmup · start match</button>
-                        <button class="btn btn-secondary" id="mhPause" title="Pauses at the next freeze time (mp_pause_match)">Pause</button>
-                        <button class="btn btn-secondary" id="mhResume" title="mp_unpause_match">Resume</button>
-                        <button class="btn btn-secondary" id="mhRestart" title="mp_restartgame 1: score, money and stats go back to zero">Restart</button>
+                    <!-- Only what makes sense in the current phase (see renderActions) -->
+                    <div class="mh-bar" id="mhBar" hidden>
+                        <p class="mh-hint" id="mhHint"></p>
+                        <div class="mh-actions">
+                            <button class="btn btn-secondary" id="mhKnife" hidden title="Knives only, one round: the winners choose their starting side here">Knife round</button>
+                            <button class="btn btn-primary" id="mhEndWarmup" hidden>End warmup · start match</button>
+                            <div class="btn-pair" id="mhPausePair" hidden>
+                                <button class="btn btn-secondary" id="mhPause" title="Pauses at the next freeze time (mp_pause_match)">Pause</button>
+                                <button class="btn btn-secondary" id="mhResume" title="mp_unpause_match">Resume</button>
+                            </div>
+                            <button class="btn btn-danger-outline" id="mhRestart" hidden title="mp_restartgame 1: score, money and stats go back to zero">Restart match</button>
+                        </div>
                     </div>
                 </div>
                 <div class="confirm-bar standalone" id="mhConfirm" hidden>
@@ -320,7 +328,7 @@
                     <h2>Map pool <span class="count" id="vetoPoolCount">0</span></h2>
                     <div class="veto-grid" id="vetoPool"></div>
                     <form class="row-inline veto-custom" id="vetoCustom">
-                        <input type="text" id="vetoCustomInput" placeholder="Other map, e.g. de_cache" maxlength="40" autocomplete="off">
+                        <input type="text" id="vetoCustomInput" placeholder="Other map, e.g. de_debris" maxlength="40" autocomplete="off">
                         <button type="submit" class="btn btn-secondary">Add map</button>
                     </form>
                     <div class="veto-foot">
@@ -451,7 +459,12 @@
                         </div>
                     </div>
                     <div class="card">
-                        <h2>Steam token</h2>
+                        <h2>Internet mode</h2>
+                        <div class="form-group">
+                            <label for="serverPasswordInput">Server password</label>
+                            <input type="text" id="serverPasswordInput" maxlength="32" placeholder="Empty: anyone can join" autocomplete="off" spellcheck="false">
+                            <p class="hint">Friends need it to join in internet mode; the invite message includes it. Letters, digits, ".", "_" and "-". LAN mode never asks for it. Saving changes it right away; players already in the server stay.</p>
+                        </div>
                         <div class="form-group">
                             <label for="gsltInput">Game Server Login Token <span id="gsltState"></span></label>
                             <input type="password" id="gsltInput" placeholder="32 characters - empty keeps the current one" autocomplete="off">

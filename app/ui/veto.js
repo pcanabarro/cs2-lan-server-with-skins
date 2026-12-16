@@ -3,7 +3,7 @@
 // (GET /api/veto there). Uses $, api, el, log, openTab, tabLoaders (app.js), mapName (matches.js),
 // mapHue, seriesRow (live-match.js). Team names go through textContent only.
 
-const VETO_ALL_MAPS = ['de_ancient', 'de_anubis', 'de_dust2', 'de_inferno', 'de_mirage', 'de_nuke', 'de_overpass', 'de_train', 'de_vertigo', 'de_cbble'];
+const VETO_ALL_MAPS = ['de_ancient', 'de_anubis', 'de_dust2', 'de_inferno', 'de_mirage', 'de_nuke', 'de_overpass', 'de_train', 'de_vertigo', 'de_cbble', 'de_cache'];
 const VETO_DEFAULT_POOL = ['de_ancient', 'de_anubis', 'de_dust2', 'de_inferno', 'de_mirage', 'de_nuke', 'de_train'];
 const VETO_NEED = { bo1: 1, bo3: 3, bo5: 5 };
 

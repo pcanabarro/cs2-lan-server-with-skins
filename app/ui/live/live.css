@@ -136,6 +136,11 @@ h3 { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.12em; colo
 }
 .copy code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 0.88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .copy span { font-size: 0.72rem; font-weight: 800; color: var(--accent); text-transform: uppercase; letter-spacing: 0.08em; }
+/* 16px: iPhones zoom the page when a smaller field gets the focus. */
+.join-password input { width: 100%; padding: 9px 12px; margin-bottom: 4px; border-radius: 8px; border: 1px solid rgba(152, 194, 122, 0.45); background: rgba(0, 0, 0, 0.35); color: var(--text); font: inherit; font-size: 16px; }
+.join-password input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.join-password input.bad { border-color: var(--t); }
+.join-password[hidden] { display: none; }
 .join-hint { color: var(--muted); font-size: 0.76rem; line-height: 1.45; }
 .join-hint code { font-family: Consolas, monospace; color: var(--text); user-select: all; }
 .join-hint.warn { color: var(--t); }

@@ -51,7 +51,7 @@
             { "@type": "Question", "name": "Is CS2 LAN Host free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. It is open source under the MIT license, and the CS2 dedicated server is free from Steam." } },
             { "@type": "Question", "name": "Do my friends need to install anything?", "acceptedAnswer": { "@type": "Answer", "text": "No. They play with their normal CS2 and open the friends page in a browser to join and follow the match." } },
             { "@type": "Question", "name": "Do the skins change my Steam inventory?", "acceptedAnswer": { "@type": "Answer", "text": "No. Inventory Simulator shows the skins only on your server. Nothing changes in anyone's Steam inventory." } },
-            { "@type": "Question", "name": "Can I play over the internet?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Choose Internet mode, add a Steam game server login token (App ID 730) and forward port 27015 TCP and UDP on your router." } },
+            { "@type": "Question", "name": "Can I play over the internet?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Choose Internet mode, add a Steam game server login token (App ID 730) and forward port 27015 TCP and UDP on your router. Set a server password in Settings to keep strangers out." } },
             { "@type": "Question", "name": "Is it available in Portuguese?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. English is the default and Brazilian Portuguese can be chosen in Settings. The friends page has an EN/PT switch." } }
         ]
     }
@@ -201,7 +201,7 @@
                 <p class="sub">A dedicated server with plugins, a control panel for the host and a web page for everyone else.</p>
                 <div class="features">
                     <article class="feature"><h3><span class="ic">▶</span>One-click CS2 server</h3>
-                        <p>First-run wizard, Start/Stop, LAN or internet mode. Competitive 5v5, Wingman, Casual and Deathmatch with bots on Mirage, Inferno, Dust II, Nuke, Ancient, Anubis, Train, Overpass, Vertigo, Cobblestone and more.</p></article>
+                        <p>First-run wizard, Start/Stop, LAN or internet mode. Competitive 5v5, Wingman, Casual and Deathmatch with bots on Mirage, Inferno, Dust II, Nuke, Ancient, Anubis, Train, Overpass, Vertigo, Cobblestone, Cache and more.</p></article>
                     <article class="feature"><h3><span class="ic">✦</span>Skins on your server</h3>
                         <p>Inventory Simulator: pick knives, gloves and skins at inventory.cstrike.app and type <code>!ws</code> in game. Only on your server; can be turned off.</p></article>
                     <article class="feature"><h3><span class="ic">⇄</span>Map veto BO1 / BO3 / BO5</h3>
@@ -227,13 +227,13 @@
                 <div class="gallery">
                     <figure class="wide"><img src="images/app-live-match.png" width="1440" height="900" loading="lazy" alt="CS2 LAN Host live match: score, round history, team names per side, pause, resume and restart">
                         <figcaption><strong>Live match.</strong> Score, round history, team names on each side, pause, restart and console.</figcaption></figure>
-                    <figure><img src="images/app-controls.png" width="1440" height="1180" loading="lazy" alt="CS2 server commands in the app: warmup, bots, training, nade practice and RCON console">
+                    <figure><img src="images/app-controls.png" width="1440" height="1240" loading="lazy" alt="CS2 server commands in the app: warmup, bots, training, nade practice and RCON console">
                         <figcaption><strong>Commands and console.</strong> Warmup, bots and training in one click, or any server command.</figcaption></figure>
                     <figure><img src="images/app-restore-round.png" width="1440" height="900" loading="lazy" alt="Restore any round of the CS2 match being played, with its score and time">
                         <figcaption><strong>Restore a round.</strong> Go back to any round after a crash or a mistake.</figcaption></figure>
                     <figure><img src="images/app-veto.png" width="1440" height="900" loading="lazy" alt="CS2 map veto BO3 in the app: ban and pick for both teams and side choice">
                         <figcaption><strong>Map veto.</strong> Ban and pick for both teams; the series plays out map after map.</figcaption></figure>
-                    <figure><img src="images/app-knife-round.png" width="1440" height="560" loading="lazy" alt="CS2 knife round: the winners choose stay or switch in the app">
+                    <figure><img src="images/app-knife-round.png" width="1440" height="620" loading="lazy" alt="CS2 knife round: the winners choose stay or switch in the app">
                         <figcaption><strong>Knife round.</strong> The winners choose their side; only the host can confirm it.</figcaption></figure>
                     <figure><img src="images/app-home.png" width="1440" height="900" loading="lazy" alt="Start a CS2 server: map, game mode, LAN or internet">
                         <figcaption><strong>Start a match.</strong> Map, mode, LAN or internet; the next map of a series is preselected.</figcaption></figure>
@@ -247,6 +247,10 @@
                     </div>
                     <figure><img src="images/app-health.png" width="1440" height="900" loading="lazy" alt="Doctor health checks for the CS2 server: version, plugins, FACEIT, firewall, port 27015">
                         <figcaption><strong>Health &amp; updates.</strong> Ten checks with one-click fixes.</figcaption></figure>
+                    <figure><img src="images/app-server-password.png" width="1440" height="900" loading="lazy" alt="Server password and Steam token settings for internet mode">
+                        <figcaption><strong>Server password.</strong> In internet mode, only friends with the password get in.</figcaption></figure>
+                    <figure><img src="images/friends-password.png" width="1440" height="402" loading="lazy" alt="Friends page with the server password field under the connect command">
+                        <figcaption><strong>Joining with a password.</strong> Friends type it once; the Join button and the command include it.</figcaption></figure>
                     <figure><img src="images/friends-veto.png" width="1440" height="1000" loading="lazy" alt="CS2 map veto followed live on the friends page">
                         <figcaption><strong>Veto on the friends page.</strong> Everyone watches the bans and picks live.</figcaption></figure>
                 </div>
@@ -263,7 +267,7 @@
                     <div class="step"><h3>Start the server</h3><p>Pick the map and mode and click <strong>Start server</strong>.</p></div>
                     <div class="step"><h3>Friends join</h3><p>They open <code>http://your-pc.local/</code> and press <strong>Join</strong>, or paste <code>connect</code> in the CS2 console.</p></div>
                 </div>
-                <p class="note">Playing over the internet: choose Internet mode, add a Steam game server login token (GSLT, App ID 730) and forward port 27015 TCP and UDP on your router.</p>
+                <p class="note">Playing over the internet: choose Internet mode, add a Steam game server login token (GSLT, App ID 730) and forward port 27015 TCP and UDP on your router. Set a server password in Settings to keep strangers out.</p>
             </div>
         </section>
 
@@ -276,7 +280,7 @@
                     <details><summary>Do the skins change my Steam inventory?</summary><p>No. Inventory Simulator shows the skins only on your server. Valve's server guidelines do not allow them on public servers: this project is meant for LAN parties and private games, and skins can be turned off.</p></details>
                     <details><summary>The server stopped working after a CS2 update</summary><p>Open <strong>Health &amp; updates</strong> and click <strong>Fix everything</strong>. If the plugins are not updated yet, turn plugins off to play vanilla until they catch up.</p></details>
                     <details><summary>"Access denied" when starting the server</summary><p>FACEIT Anti-Cheat blocks the dedicated <code>cs2.exe</code>. Close FACEIT; the Doctor offers to stop its service.</p></details>
-                    <details><summary>Can I play over the internet?</summary><p>Yes. Choose Internet mode, add a Steam game server login token (App ID 730) and forward port 27015 TCP and UDP on your router.</p></details>
+                    <details><summary>Can I play over the internet?</summary><p>Yes. Choose Internet mode, add a Steam game server login token (App ID 730) and forward port 27015 TCP and UDP on your router. Set a server password in Settings to keep strangers out.</p></details>
                     <details><summary>Is it available in Portuguese?</summary><p>Yes. English is the default; choose Português (Brasil) in Settings or in the first-run wizard. The friends page has an EN/PT switch in its footer.</p></details>
                 </div>
             </div>

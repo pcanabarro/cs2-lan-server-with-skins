@@ -326,6 +326,8 @@ export async function runDoctor(input: DoctorInput, probes: DoctorProbes = realP
     if (!input.hasGslt) {
       add({ id: 'gslt', title: 'Steam token', status: 'warn', message: 'Internet mode without a Steam token: players outside your LAN will be rejected. Add it in Settings.' });
     }
+    if (settings.serverPassword) add({ id: 'server-password', title: 'Server password', status: 'ok', message: 'Friends need the password to join.' });
+    else add({ id: 'server-password', title: 'Server password', status: 'warn', message: 'No server password: anyone on the internet can join. Set one in Settings.' });
     if (settings.skinsEnabled && settings.pluginsEnabled) {
       add({
         id: 'internet-skins', title: 'Skins on the internet', status: 'warn',

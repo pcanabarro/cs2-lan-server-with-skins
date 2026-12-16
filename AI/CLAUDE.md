@@ -8,7 +8,7 @@ Contexto e instruções para IA ficam em `AI/` (este arquivo, plano, checklist d
 este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code procura skills).
 
 ## Estado (2026-12-15)
-- App 1.1.2 (Release `v1.1.2`); 1.1.0 foi o merge de `fix/live-after-stop` em `master`. Tags de release: `v<version>` (o electron-builder publica nelas).
+- App 1.1.3 (Release `v1.1.3`); 1.1.0 foi o merge de `fix/live-after-stop` em `master`. Tags de release: `v<version>` (o electron-builder publica nelas).
 - 1.1.0 trouxe: painel reorganizado (Home, Live match só com servidor ligado, Public page com Share, Veto, Matches,
   Health & updates, Settings); veto só no app (a página pública só assiste); séries com resultado automático, próximo
   mapa automático e Home pré-selecionando o próximo mapa; round faca com escolha só no app; nomes dos times no placar;
@@ -20,6 +20,10 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
   que vem com o CS2 pelo nosso, e `core/matchRules.ts` leva as regras da partida (rounds, OT, freezetime...) para o
   próximo mapa (changelevel zera os cvars). `server.cfg` não define `hostname` (roda de novo a cada mapa).
   Presets do painel em `cfg/lan.cfg`, `nades.cfg`, `warmup.cfg`; cfgs que faltam são copiados a cada Start do servidor.
+- 1.1.3: senha do servidor (só modo internet), barra de ações por fase em Live match (`renderActions`), mapa Cache.
+- Pendente: reiniciar o app no meio da partida perde o estado ao vivo (volta no próximo Match_Start).
+- Release: criar antes com `gh release create vX.Y.Z --target <sha> --notes-file ...` (a tag dispara o build). Se o
+  electron-builder criar a release, ele pode criar duas e dividir os arquivos.
 - Fase 4 (descoberta A2S) segue pendente.
 - Branch `feat/linux` (2026-12-07): app roda no Linux nativo (servidor CS2 Linux, AppImage/.deb via `npm run dist:linux`,
   modo headless `npm run serve` + `scripts/linux/cs2-lan-host.service`). Detalhes em `app/README.md` (seção Linux).

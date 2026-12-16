@@ -1,3 +1,4 @@
+import { activeServerPassword, SERVER_PASSWORD, SERVER_PASSWORD_HELP } from '../core/settings.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
@@ -172,11 +173,22 @@ export function createApp(ctx: AppContext) {
     if (b.setupBackupKeepCount !== undefined) patch.setupBackupKeepCount = b.setupBackupKeepCount;
     if (b.setupBackupMaxMB !== undefined) patch.setupBackupMaxMB = b.setupBackupMaxMB;
     if (typeof b.adminPassword === 'string' && b.adminPassword.trim()) patch.adminPassword = b.adminPassword.trim().slice(0, 128);
+    if (b.serverPassword !== undefined) {
+      const value = typeof b.serverPassword === 'string' ? b.serverPassword.trim() : null;
+      if (value === null || !SERVER_PASSWORD.test(value)) return res.status(400).json({ success: false, error: SERVER_PASSWORD_HELP });
+      patch.serverPassword = value;
+    }
     if (typeof b.map === 'string') patch.map = b.map;
     if (typeof b.serverDir === 'string' && isAbsoluteServerDir(b.serverDir)) patch.serverDir = b.serverDir;
-    await ctx.settings.update(patch);
+    const passwordBefore = current.serverPassword; // update() changes `current` in place
+    const saved = await ctx.settings.update(patch);
     if (b.gslt !== undefined) await ctx.settings.setGslt(typeof b.gslt === 'string' ? b.gslt : null);
-    res.json({ success: true, settings: await ctx.settings.toPublic() });
+    // A new server password works right away on a running internet server; players already in stay.
+    let passwordApplied: boolean | undefined;
+    if (saved.serverPassword !== passwordBefore && saved.network === 'internet' && (await findDedicatedServers(await paths())).length > 0) {
+      passwordApplied = await sendRcon(`sv_password "${saved.serverPassword}"`, { password: saved.rconPassword, timeoutMs: 3000 }).then(() => true, () => false);
+    }
+    res.json({ success: true, settings: await ctx.settings.toPublic(), ...(passwordApplied === undefined ? {} : { passwordApplied }) });
   }));
 
   app.get('/api/manifest', wrap(async (req, res) => {
@@ -288,7 +300,7 @@ export function createApp(ctx: AppContext) {
     // New or missing cfgs (presets, server.cfg) reach servers installed by an older version without a Setup run.
     await syncCfgTemplates(ctx.cfgTemplatesDir, input.paths.cfgDir).catch((err: Error) => log(`Server cfgs: ${err.message}`));
     const pid = await launchServer(input.paths, {
-      ...req, hostname: s.hostname, rconPassword: s.rconPassword, gslt, skinsEnabled: skins,
+      ...req, hostname: s.hostname, rconPassword: s.rconPassword, gslt, serverPassword: activeServerPassword(s), skinsEnabled: skins,
       maxPlayers: req.mode === 'deathmatch' ? 16 : undefined,
       logUrl: ctx.live ? `http://127.0.0.1:${ctx.live.port}/log/${s.liveToken}` : undefined,
     });
@@ -423,10 +435,13 @@ export function createApp(ctx: AppContext) {
     const s = await ctx.settings.load();
     const internet = s.network === 'internet';
     const publicIp = internet && ctx.publicIp ? await ctx.publicIp().catch(() => null) : null;
+    // Only here (host panel): the public page says there is a password, never which one.
+    const password = activeServerPassword(s);
+    const withPassword = (address: string) => `connect ${address}:27015${password ? `; password ${password}` : ''}`;
     res.json({
       enabled: true, port: ctx.live.port, localUrl: `http://127.0.0.1:${ctx.live.port}/`, urls: urls.map((url, i) => ({ url, qr: qr[i] })),
-      network: s.network, publicConnect: publicIp ? `connect ${publicIp}:27015` : null,
-      lanConnect: lanAddresses()[0] ? `connect ${lanAddresses()[0]}:27015` : null,
+      network: s.network, publicConnect: publicIp ? withPassword(publicIp) : null,
+      lanConnect: lanAddresses()[0] ? withPassword(lanAddresses()[0]) : null,
     });
   }));
 

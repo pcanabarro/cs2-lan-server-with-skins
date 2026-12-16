@@ -28,7 +28,7 @@ scoreboard on a TV and see the stats.
 
 | | |
 |---|---|
-| **One-click CS2 server** | First-run wizard, Start/Stop, **LAN or internet** mode, the CS2 map pool and more (Mirage, Inferno, Dust II, Nuke, Ancient, Anubis, Train, Overpass, Vertigo, Cobblestone, any other installed map) and game modes: Competitive 5v5, Wingman 2v2, Casual, Deathmatch with bots. |
+| **One-click CS2 server** | First-run wizard, Start/Stop, **LAN or internet** mode, the CS2 map pool and more (Mirage, Inferno, Dust II, Nuke, Ancient, Anubis, Train, Overpass, Vertigo, Cobblestone, Cache, any other installed map) and game modes: Competitive 5v5, Wingman 2v2, Casual, Deathmatch with bots. |
 | **CS2 skins on your server** | [Inventory Simulator](https://github.com/ianlucas/cs2-inventory-simulator-plugin): pick knives, gloves and skins at [inventory.cstrike.app](https://inventory.cstrike.app) and type `!ws` in game. Can be turned off. |
 | **Map veto (BO1 / BO3 / BO5)** | Ban & pick or random draw, run by the host in the app. Everyone watches it live on their phone. The series then **loads the next map by itself** after each game over and records the results. |
 | **Knife round** | Knives-only round to decide sides. The server pauses and the host enters **stay or switch** in the app. |
@@ -37,6 +37,7 @@ scoreboard on a TV and see the stats.
 | **Match history, demos, round restore** | Every match is saved round by round with its demo. Restore any round after a crash or a mistake. |
 | **Doctor: auto-fix after CS2 updates** | Checks CS2 and plugin versions, `gameinfo.gi`, FACEIT, Windows Firewall and ports, and fixes them with one click. |
 | **Server commands and console** | Buttons for warmup, bots, training and nade practice, and a console for any other server command, all from the app. |
+| **Server password (internet mode)** | Keeps strangers out. The invite message includes it; on the friends page each friend types it once and **Join** uses it. Change it while the server runs. |
 | **Custom match length** | Reads `mp_maxrounds` from the server: MR12, MR8 or a quick MR2 all show correctly. |
 | **English and Portuguese** | The app and the friends page are in English by default, with full **Brazilian Portuguese (pt-BR)** support: pick it in Settings; each visitor of the friends page can switch EN/PT in its footer. |
 | **Light on the TV** | The friends page uses little CPU (about 2% of one core on a PC during a match), so it runs on smart TVs and old phones. |
@@ -68,12 +69,17 @@ scoreboard on a TV and see the stats.
   <img src="docs/images/app-health.png" alt="Doctor health checks: CS2 server version, plugins, FACEIT, firewall, port 27015" width="49%">
 </p>
 
+<p align="center">
+  <img src="docs/images/app-server-password.png" alt="Settings of the CS2 server app: server password and Steam token for internet mode" width="49%">
+</p>
+
 ### The friends page (any phone, PC or TV on your network)
 
 <p align="center">
   <img src="docs/images/friends-stats.png" alt="CS2 stats leaderboard: ADR, HS%, HLTV rating, entry kills, clutches and records" width="68%">
   <img src="docs/images/friends-phone.png" alt="CS2 scoreboard and join button on a phone" width="25%">
 </p>
+<p align="center"><img src="docs/images/friends-password.png" alt="Join a password-protected CS2 server: the password typed on the page goes into the Join button and the connect command" width="90%"></p>
 <p align="center"><img src="docs/images/friends-veto.png" alt="CS2 map veto followed live on the friends page" width="90%"></p>
 
 ## How to host a CS2 server for your friends
@@ -88,7 +94,7 @@ scoreboard on a TV and see the stats.
 
 **Playing over the internet:** choose **Internet** mode, add a Steam game server login token (GSLT,
 [steamcommunity.com/dev/managegameservers](https://steamcommunity.com/dev/managegameservers), App ID 730) and
-forward port `27015` TCP+UDP on your router.
+forward port `27015` TCP+UDP on your router. Set a **server password** in Settings, or anyone can join.
 
 ### Linux
 

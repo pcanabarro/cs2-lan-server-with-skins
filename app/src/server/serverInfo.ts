@@ -2,7 +2,7 @@ import { GAME_MODES, type GameMode } from '../core/launcher.js';
 import type { MatchState } from '../core/live/match.js';
 import { findDedicatedServers } from '../core/processes.js';
 import { parseStatusMap, parseStatusRoster, sendRcon } from '../core/rcon.js';
-import type { SettingsStore } from '../core/settings.js';
+import { activeServerPassword, type SettingsStore } from '../core/settings.js';
 import { serverPaths } from '../core/paths.js';
 import { queryA2S } from '../core/a2s.js';
 
@@ -22,6 +22,8 @@ export interface PublicServerInfo {
   port: number;
   players: number;
   bots: number;
+  /** Internet mode with a server password: the page tells visitors to ask the host for it. */
+  passwordRequired?: boolean;
   /** Player names currently connected (humans only). */
   names: string[];
 }
@@ -47,6 +49,7 @@ export function createServerInfoProvider(settings: SettingsStore, match?: MatchS
       players: 0,
       bots: 0,
       names: [],
+      passwordRequired: activeServerPassword(s) !== '',
     };
     const running = (await findDedicatedServers(serverPaths(s.serverDir))).length > 0;
     if (!running) { firstSeenAt = 0; return base; }

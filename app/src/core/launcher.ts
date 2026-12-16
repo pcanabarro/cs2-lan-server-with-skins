@@ -22,6 +22,8 @@ export interface LaunchOptions {
   hostname: string;
   rconPassword: string;
   gslt?: string | null;
+  /** sv_password: what friends type to join. Empty = open server. */
+  serverPassword?: string;
   skinsEnabled: boolean;
   port?: number;
   tvPort?: number;
@@ -42,6 +44,7 @@ export function validateLaunchOptions(o: LaunchOptions): void {
   if (!isGameMode(o.mode)) throw new Error(`Invalid game mode: ${o.mode}`);
   if (o.network !== 'lan' && o.network !== 'internet') throw new Error(`Invalid network mode: ${o.network}`);
   if (!o.rconPassword) throw new Error('RCON password is empty.');
+  if (o.serverPassword && !/^[A-Za-z0-9_.-]{1,32}$/.test(o.serverPassword)) throw new Error('Invalid server password.');
   if (o.logUrl !== undefined && !/^http:\/\/127\.0\.0\.1:\d+\/log\/[a-f0-9]+$/.test(o.logUrl)) throw new Error('Invalid log URL.');
   if (/["\r\n]/.test(o.hostname) || /["\r\n]/.test(o.rconPassword)) throw new Error('Hostname and RCON password cannot contain quotes or line breaks.');
 }
@@ -79,6 +82,7 @@ export function buildLaunchArgs(o: LaunchOptions, platform: HostPlatform = HOST_
   if (platform === 'linux') args.push('+exec', LAUNCH_CFG, '+rcon_password', o.rconPassword);
   else args.push('+hostname', o.hostname, '+rcon_password', o.rconPassword);
   if (o.gslt) args.push('+sv_setsteamaccount', o.gslt);
+  if (o.serverPassword) args.push('+sv_password', o.serverPassword);
   args.push('+sv_lan', o.network === 'lan' ? '1' : '0');
   if (o.logUrl && platform !== 'linux') {
     // mp_logdetail 3 logs every hit: needed for ADR on the live scoreboard.

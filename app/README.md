@@ -79,6 +79,10 @@ when it is 27015). The top bar has a **Skins** button (`https://skin.canabarro.m
 panel on the same port. The host PC opens it directly; other PCs get a password page (`ui/live/login.html`, setting
 `adminPassword`, default `nitron`, changed in Settings) and then an HttpOnly/SameSite=Strict session cookie (12 h, in
 memory; 10 wrong passwords per IP lock logins for 5 min).
+**Server password** (`serverPassword`, Settings > Internet mode): `sv_password`, internet mode only, sent by RCON when changed
+on a running server. The panel's invite includes it; the public page only knows that there is one (`passwordRequired`) and
+has a field whose value goes into `steam://connect/<ip>/<password>` and `connect ...; password ...` (kept in the visitor's
+browser). Letters, digits, `.`, `_` and `-` only, so it is safe in the launch line, console and link.
 In internet mode the Join uses the **public IP** (`src/core/publicIp.ts`: ipify, AWS checkip, icanhazip; cached 10 min);
 visitors on the host's network also see the LAN `connect`, since many routers have no NAT hairpin. The Public page tab (Share drawer)
 shows the public `connect` command for the host to send to friends outside the house. The CS2 server POSTs its log to `http://127.0.0.1:<port>/log/<token>`.

@@ -20,6 +20,8 @@ describe('cli config', () => {
     expect(settingPatch('spectator-delay', '90')).toEqual({ spectatorDelaySeconds: 90 });
     expect(settingPatch('hostname', ' My LAN ')).toEqual({ hostname: 'My LAN' });
     expect(settingPatch('gslt', 'none')).toEqual({ gslt: null });
+    expect(settingPatch('server-password', 'none')).toEqual({ serverPassword: '' });
+    expect(settingPatch('server-password', 'abc')).toEqual({ serverPassword: 'abc' });
   });
   it('rejects unknown keys and bad values', () => {
     expect(() => settingPatch('nope', 'x')).toThrow(/Unknown setting/);

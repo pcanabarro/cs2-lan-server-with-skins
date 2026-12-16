@@ -3,7 +3,7 @@
 // Shown in the sidebar only while the server runs. Uses $, el, api, log, openTab from app.js and
 // mapName, restoreRound from matches.js. Player names go through textContent only.
 
-const MAP_HUES = { de_ancient: 140, de_anubis: 38, de_dust2: 32, de_inferno: 12, de_mirage: 45, de_nuke: 200, de_overpass: 160, de_train: 220, de_vertigo: 190, de_cbble: 75 };
+const MAP_HUES = { de_ancient: 140, de_anubis: 38, de_dust2: 32, de_inferno: 12, de_mirage: 45, de_nuke: 200, de_overpass: 160, de_train: 220, de_vertigo: 190, de_cbble: 75, de_cache: 90 };
 const mapHue = (map) => MAP_HUES[map] ?? [...String(map)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 const PHASE_LABELS = { idle: 'Waiting for the map', warmup: 'Warmup', live: 'Live', over: 'Match over' };
 const REASON_ICONS = { 'bomb exploded': '✹', 'bomb defused': '✂', elimination: '☠', 'time ran out': '⏱' };
@@ -44,11 +44,7 @@ function renderLiveMatch(data) {
     $('mhRound').textContent = snap.phase === 'live' ? `Round ${snap.round}` : snap.phase === 'warmup' ? 'Nothing counts until the warmup ends' : '';
     $('mhCt').textContent = snap.score.ct;
     $('mhT').textContent = snap.score.t;
-    $('mhEndWarmup').hidden = snap.phase !== 'warmup' || Boolean(data.knife);
-    // Knife round: offered in warmup; the main action when this series map was set to "knife round" in the veto.
-    $('mhKnife').hidden = snap.phase !== 'warmup' || Boolean(data.knife);
-    $('mhKnife').className = `btn ${data.knifeSeries ? 'btn-primary' : 'btn-secondary'}`;
-    $('mhEndWarmup').className = `btn ${data.knifeSeries ? 'btn-secondary' : 'btn-primary'}`;
+    renderActions(data, snap);
     if (data.knife) $('mhRound').textContent = data.knife.phase === 'choose' ? 'Knife round over' : 'Knife round';
     renderKnife(data);
     for (const id of ['mhEndWarmup', 'mhKnife', 'mhPause', 'mhResume', 'mhRestart']) $(id).disabled = data.readiness?.rconAvailable === false;
@@ -58,6 +54,25 @@ function renderLiveMatch(data) {
     renderTeams(snap);
     renderRestore(data);
     renderSeries(data);
+}
+
+/** Action bar under the score: warmup = how to start; live = pause/resume and restart; over = play again. */
+function renderActions(data, snap) {
+    // During a knife round its own bar has the choices.
+    const phase = data.knife ? 'knife' : snap.phase;
+    const warmup = phase === 'warmup';
+    $('mhBar').hidden = !['warmup', 'live', 'over'].includes(phase);
+    $('mhEndWarmup').hidden = !warmup;
+    $('mhKnife').hidden = !warmup;
+    $('mhPausePair').hidden = phase !== 'live';
+    $('mhRestart').hidden = phase !== 'live' && phase !== 'over';
+    if (phase !== 'live' && phase !== 'over') $('mhConfirm').hidden = true;
+    // The knife round is the main action when this series map was set to "knife round" in the veto.
+    $('mhKnife').className = `btn ${data.knifeSeries ? 'btn-primary' : 'btn-secondary'}`;
+    $('mhEndWarmup').className = `btn ${data.knifeSeries ? 'btn-secondary' : 'btn-primary'}`;
+    $('mhHint').textContent = warmup
+        ? (data.knifeSeries ? 'This map starts with a knife round to decide the sides.' : 'Everyone in? Start the match, or play a knife round for the sides first.')
+        : phase === 'live' ? 'A pause starts at the next freeze time.' : 'Match over. Restart plays this map again from 0:0.';
 }
 
 function renderRoundStrip(snap) {

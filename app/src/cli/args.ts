@@ -48,6 +48,7 @@ export const CONFIG_KEYS: Record<string, { field: string; kind: Kind; help: stri
   'backup-keep': { field: 'setupBackupKeepCount', kind: 'number', help: 'setup backups to keep' },
   'backup-max-mb': { field: 'setupBackupMaxMB', kind: 'number', help: 'setup backups size limit (MB)' },
   'admin-password': { field: 'adminPassword', kind: 'secret', help: 'password of http://<pc>/config (asked when omitted)' },
+  'server-password': { field: 'serverPassword', kind: 'string', help: 'password to join in internet mode, "none" to remove' },
   gslt: { field: 'gslt', kind: 'secret', help: 'Steam game server token, "none" to remove (asked when omitted)' },
 };
 
@@ -76,6 +77,7 @@ export function settingPatch(key: string, raw: string): Record<string, unknown> 
     return { [spec.field]: match };
   }
   if (key === 'gslt' && /^(none|off|-)$/i.test(value)) return { gslt: null };
+  if (key === 'server-password' && /^none$/i.test(value)) return { serverPassword: '' };
   if (!value) throw new Error(`${key}: empty value.`);
   return { [spec.field]: value };
 }

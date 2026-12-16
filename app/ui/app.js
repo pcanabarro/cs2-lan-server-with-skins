@@ -235,10 +235,24 @@ async function loadSettings() {
     if (typeof syncHomeSeries === 'function') syncHomeSeries(true);
     $('modeSelect').value = settings.mode;
     $('networkSelect').value = settings.network;
+    $('serverPasswordInput').value = settings.serverPassword ?? '';
+    state.serverPassword = settings.serverPassword ?? '';
+    renderHomePassword();
     $('gsltState').textContent = settings.hasGslt ? '(saved ✔)' : '(not set)';
     $('gsltInput').value = '';
     $('adminPasswordInput').value = '';
 }
+
+/** Home, internet mode: says whether friends need a password (strangers find open servers fast). */
+function renderHomePassword() {
+    const open = !state.serverPassword;
+    $('homePassword').hidden = $('networkSelect').value !== 'internet';
+    $('homePassword').classList.toggle('warn-text', open);
+    $('homePasswordText').textContent = open ? 'No server password: anyone on the internet can join.' : 'Friends need the server password to join.';
+    $('homePasswordSet').textContent = open ? 'Set a password' : 'Change password';
+}
+$('networkSelect').addEventListener('change', renderHomePassword);
+$('homePasswordSet').addEventListener('click', () => { openTab('tab-settings'); $('serverPasswordInput').focus(); });
 
 async function saveSettings(extra = {}) {
     const body = {
@@ -251,6 +265,7 @@ async function saveSettings(extra = {}) {
         setupBackupKeepCount: Number($('backupKeepInput').value),
         setupBackupMaxMB: Number($('backupBudgetInput').value),
         language: $('languageSelect').value,
+        serverPassword: $('serverPasswordInput').value.trim(),
         ...extra,
     };
     const adminPassword = $('adminPasswordInput').value.trim();
@@ -260,6 +275,8 @@ async function saveSettings(extra = {}) {
     const data = await api('PUT', '/api/settings', body);
     if (data.success) {
         log('Settings saved.', 'success');
+        if (data.passwordApplied === true) log('Server password changed on the running server.', 'success');
+        if (data.passwordApplied === false) log('The server did not answer: the new password applies on the next start.', 'error');
         await loadSettings();
         loadLiveInfo();
         refreshDoctor();

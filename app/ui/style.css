@@ -219,6 +219,9 @@ select option { background: var(--surface); }
 .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
 .btn-danger { background: var(--danger); color: #fff; }
 .btn-danger:hover:not(:disabled) { background: var(--danger-hover); }
+/* Destructive but not the main action: red only as outline until hovered. */
+.btn-danger-outline { background: transparent; color: var(--danger-text); border-color: rgba(156, 68, 68, 0.55); }
+.btn-danger-outline:hover:not(:disabled) { background: rgba(156, 68, 68, 0.2); border-color: var(--danger-hover); }
 .btn-secondary { background: var(--surface-2); color: var(--text); border-color: var(--border); }
 .btn-secondary:hover:not(:disabled) { border-color: var(--border-strong); background: #252b24; }
 .btn-warning { background: rgba(176, 141, 67, 0.12); color: var(--warning-text); border-color: rgba(176, 141, 67, 0.3); }
@@ -513,7 +516,20 @@ li.confirming { border-color: rgba(214, 84, 70, 0.5) !important; }
 .mh-score .t { color: var(--t); }
 .mh-score .side { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; }
 .mh-score .colon { font-size: 30px; color: var(--text-muted); }
-.mh-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.mh-bar {
+    grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px 20px;
+    margin: 0 -24px -20px; padding: 12px 24px; border-top: 1px solid hsl(var(--h) 30% 24%); background: rgba(0, 0, 0, 0.22);
+    border-radius: 0 0 var(--radius) var(--radius);
+}
+.mh-bar[hidden], .btn-pair[hidden] { display: none; }
+.mh-hint { margin: 0; font-size: 13px; color: var(--text-muted); text-align: left; }
+.mh-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: none; }
+.mh-actions .btn-primary { order: 1; }
+.btn-pair { display: flex; }
+.btn-pair .btn { min-width: 92px; }
+.btn-pair .btn:first-child { border-radius: 8px 0 0 8px; }
+.btn-pair .btn:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.btn-pair .btn:hover:not(:disabled) { position: relative; z-index: 1; }
 .confirm-bar.standalone { border: 1px solid rgba(214, 84, 70, 0.35); border-radius: var(--radius); }
 .round-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; }
 .round-strip .slot { width: 22px; height: 22px; border-radius: 4px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 900; color: rgba(0, 0, 0, 0.7); }
@@ -552,7 +568,16 @@ li.confirming { border-color: rgba(214, 84, 70, 0.5) !important; }
 .series-row.now { box-shadow: 0 0 0 1px rgba(224, 96, 78, 0.5); }
 @media (max-width: 980px) {
     .match-hero { grid-template-columns: 1fr; text-align: center; }
-    .mh-meta, .mh-score, .mh-actions { justify-content: center; }
+    .mh-meta, .mh-score { justify-content: center; }
+}
+
+@media (max-width: 720px) {
+    .mh-bar { flex-direction: column; align-items: stretch; }
+    .mh-hint { text-align: center; }
+    .mh-actions { flex-direction: column; align-items: stretch; }
+    .mh-actions .btn { padding: 12px 14px; white-space: normal; }
+    .mh-actions .btn-primary { order: -1; }
+    .btn-pair .btn { flex: 1; }
 }
 
 /* home, server on: name + map on the left, actions on the right */
@@ -666,6 +691,7 @@ li.confirming { border-color: rgba(214, 84, 70, 0.5) !important; }
 
 .home-series { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; padding: 9px 12px; border-radius: 8px;
     background: rgba(152, 194, 122, 0.08); border: 1px solid rgba(152, 194, 122, 0.35); font-size: 13px; color: var(--text-muted); }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--accent); cursor: pointer; text-decoration: underline; }
 .home-series strong { color: var(--text); }
 
 /* ---------- knife round (Live match) ---------- */

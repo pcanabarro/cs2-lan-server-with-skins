@@ -105,6 +105,8 @@ describe('doctor', () => {
     const c = byId(await runDoctor(input({ network: 'internet' }), probes()));
     expect(c.gslt.status).toBe('warn');
     expect(c['internet-skins'].fix?.kind).toBe('setting');
+    expect(c['server-password'].status).toBe('warn');
+    expect(byId(await runDoctor(input({ network: 'internet', serverPassword: 'friends' }), probes()))['server-password'].status).toBe('ok');
   });
 
   it('turns a failing probe into a skip instead of throwing', async () => {

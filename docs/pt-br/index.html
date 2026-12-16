@@ -51,7 +51,7 @@
             { "@type": "Question", "name": "O CS2 LAN Host é grátis?", "acceptedAnswer": { "@type": "Answer", "text": "Sim. É código aberto sob a licença MIT, e o servidor dedicado do CS2 é gratuito na Steam." } },
             { "@type": "Question", "name": "Meus amigos precisam instalar alguma coisa?", "acceptedAnswer": { "@type": "Answer", "text": "Não. Eles jogam com o CS2 normal e abrem a página dos amigos no navegador para entrar e acompanhar a partida." } },
             { "@type": "Question", "name": "As skins mudam meu inventário da Steam?", "acceptedAnswer": { "@type": "Answer", "text": "Não. O Inventory Simulator mostra as skins só no seu servidor. Nada muda no inventário da Steam de ninguém." } },
-            { "@type": "Question", "name": "Dá para jogar pela internet?", "acceptedAnswer": { "@type": "Answer", "text": "Sim. Escolha o modo Internet, adicione um token de servidor da Steam (App ID 730) e redirecione a porta 27015 TCP e UDP no roteador." } },
+            { "@type": "Question", "name": "Dá para jogar pela internet?", "acceptedAnswer": { "@type": "Answer", "text": "Sim. Escolha o modo Internet, adicione um token de servidor da Steam (App ID 730) e redirecione a porta 27015 TCP e UDP no roteador. Defina uma senha do servidor em Configurações para barrar desconhecidos." } },
             { "@type": "Question", "name": "Tem em português?", "acceptedAnswer": { "@type": "Answer", "text": "Sim. O inglês é o padrão e o português do Brasil pode ser escolhido nas Configurações. A página dos amigos tem a troca EN/PT." } }
         ]
     }
@@ -201,7 +201,7 @@
                 <p class="sub">Um servidor dedicado com plugins, um painel de controle para o host e uma página web para todo mundo.</p>
                 <div class="features">
                     <article class="feature"><h3><span class="ic">▶</span>Servidor de CS2 em um clique</h3>
-                        <p>Assistente inicial, ligar/desligar, modo LAN ou internet. Competitivo 5v5, Wingman, Casual e Deathmatch com bots em Mirage, Inferno, Dust II, Nuke, Ancient, Anubis, Train, Overpass, Vertigo, Cobblestone e outros.</p></article>
+                        <p>Assistente inicial, ligar/desligar, modo LAN ou internet. Competitivo 5v5, Wingman, Casual e Deathmatch com bots em Mirage, Inferno, Dust II, Nuke, Ancient, Anubis, Train, Overpass, Vertigo, Cobblestone, Cache e outros.</p></article>
                     <article class="feature"><h3><span class="ic">✦</span>Skins no seu servidor</h3>
                         <p>Inventory Simulator: escolha facas, luvas e skins em inventory.cstrike.app e digite <code>!ws</code> no jogo. Só no seu servidor; dá para desligar.</p></article>
                     <article class="feature"><h3><span class="ic">⇄</span>Veto de mapas MD1 / MD3 / MD5</h3>
@@ -227,13 +227,13 @@
                 <div class="gallery">
                     <figure class="wide"><img src="../images/app-live-match.png" width="1440" height="900" loading="lazy" alt="CS2 LAN Host, partida ao vivo: placar, histórico de rounds, nomes dos times por lado, pausar, retomar e reiniciar">
                         <figcaption><strong>Partida ao vivo.</strong> Placar, histórico de rounds, nomes dos times em cada lado, pausa, reinício e console.</figcaption></figure>
-                    <figure><img src="../images/app-controls.png" width="1440" height="1180" loading="lazy" alt="Comandos do servidor de CS2 no app: aquecimento, bots, treino, granadas e console RCON">
+                    <figure><img src="../images/app-controls.png" width="1440" height="1240" loading="lazy" alt="Comandos do servidor de CS2 no app: aquecimento, bots, treino, granadas e console RCON">
                         <figcaption><strong>Comandos e console.</strong> Aquecimento, bots e treino em um clique, ou qualquer comando do servidor.</figcaption></figure>
                     <figure><img src="../images/app-restore-round.png" width="1440" height="900" loading="lazy" alt="Restaurar qualquer round da partida de CS2 em andamento, com placar e horário">
                         <figcaption><strong>Restaurar um round.</strong> Volte a qualquer round depois de uma queda ou de um erro.</figcaption></figure>
                     <figure><img src="../images/app-veto.png" width="1440" height="900" loading="lazy" alt="Veto de mapas MD3 do CS2 no app: ban e pick pelos dois times e escolha de lado">
                         <figcaption><strong>Veto de mapas.</strong> Ban e pick pelos dois times; a série segue mapa após mapa.</figcaption></figure>
-                    <figure><img src="../images/app-knife-round.png" width="1440" height="560" loading="lazy" alt="Round faca do CS2: os vencedores escolhem ficar ou trocar no app">
+                    <figure><img src="../images/app-knife-round.png" width="1440" height="620" loading="lazy" alt="Round faca do CS2: os vencedores escolhem ficar ou trocar no app">
                         <figcaption><strong>Round faca.</strong> Os vencedores escolhem o lado; só o host confirma.</figcaption></figure>
                     <figure><img src="../images/app-home.png" width="1440" height="900" loading="lazy" alt="Ligar um servidor de CS2: mapa, modo de jogo, LAN ou internet">
                         <figcaption><strong>Começar uma partida.</strong> Mapa, modo, LAN ou internet; o próximo mapa da série já vem selecionado.</figcaption></figure>
@@ -247,6 +247,10 @@
                     </div>
                     <figure><img src="../images/app-health.png" width="1440" height="900" loading="lazy" alt="Verificações do servidor CS2: versão, plugins, FACEIT, firewall, porta 27015">
                         <figcaption><strong>Saúde e atualizações.</strong> Dez verificações com correção em um clique.</figcaption></figure>
+                    <figure><img src="../images/app-server-password.png" width="1440" height="900" loading="lazy" alt="Configurações de senha do servidor e token Steam para o modo internet">
+                        <figcaption><strong>Senha do servidor.</strong> No modo internet, só entra quem tem a senha.</figcaption></figure>
+                    <figure><img src="../images/friends-password.png" width="1440" height="402" loading="lazy" alt="Página dos amigos com o campo de senha abaixo do comando connect">
+                        <figcaption><strong>Entrar com senha.</strong> Os amigos digitam uma vez; o botão Entrar e o comando já incluem.</figcaption></figure>
                     <figure><img src="../images/friends-veto.png" width="1440" height="1000" loading="lazy" alt="Veto de mapas do CS2 acompanhado ao vivo na página dos amigos">
                         <figcaption><strong>Veto na página dos amigos.</strong> Todos veem os bans e picks ao vivo.</figcaption></figure>
                 </div>
@@ -263,7 +267,7 @@
                     <div class="step"><h3>Ligue o servidor</h3><p>Escolha o mapa e o modo e clique em <strong>Ligar servidor</strong>.</p></div>
                     <div class="step"><h3>Os amigos entram</h3><p>Eles abrem <code>http://seu-pc.local/</code> e clicam em <strong>Entrar</strong>, ou colam o <code>connect</code> no console do CS2.</p></div>
                 </div>
-                <p class="note">Jogando pela internet: escolha o modo Internet, adicione um token de servidor da Steam (GSLT, App ID 730) e redirecione a porta 27015 TCP e UDP no roteador.</p>
+                <p class="note">Jogando pela internet: escolha o modo Internet, adicione um token de servidor da Steam (GSLT, App ID 730) e redirecione a porta 27015 TCP e UDP no roteador. Defina uma senha do servidor em Configurações para barrar desconhecidos.</p>
             </div>
         </section>
 
@@ -276,7 +280,7 @@
                     <details><summary>As skins mudam meu inventário da Steam?</summary><p>Não. O Inventory Simulator mostra as skins só no seu servidor. As regras de servidor da Valve não permitem skins em servidores públicos: este projeto é para LANs e jogos privados, e as skins podem ser desligadas.</p></details>
                     <details><summary>O servidor parou de funcionar depois de um update do CS2</summary><p>Abra <strong>Saúde e atualizações</strong> e clique em <strong>Corrigir tudo</strong>. Se os plugins ainda não foram atualizados, desligue-os para jogar vanilla até eles saírem.</p></details>
                     <details><summary>"Access denied" ao ligar o servidor</summary><p>O FACEIT Anti-Cheat bloqueia o <code>cs2.exe</code> dedicado. Feche o FACEIT; o app oferece parar o serviço dele.</p></details>
-                    <details><summary>Dá para jogar pela internet?</summary><p>Sim. Escolha o modo Internet, adicione um token de servidor da Steam (App ID 730) e redirecione a porta 27015 TCP e UDP no roteador.</p></details>
+                    <details><summary>Dá para jogar pela internet?</summary><p>Sim. Escolha o modo Internet, adicione um token de servidor da Steam (App ID 730) e redirecione a porta 27015 TCP e UDP no roteador. Defina uma senha do servidor em Configurações para barrar desconhecidos.</p></details>
                     <details><summary>O app tem português?</summary><p>Sim. O inglês é o padrão; escolha Português (Brasil) nas Configurações ou no assistente inicial. A página dos amigos tem a troca EN/PT no rodapé.</p></details>
                 </div>
             </div>

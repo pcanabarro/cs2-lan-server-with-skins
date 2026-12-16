@@ -40,6 +40,10 @@
             <div class="join-actions">
                 <a class="join-btn disabled" id="joinBtn" href="#" aria-disabled="true">Join server</a>
                 <button class="copy" id="copyBtn" type="button" hidden><code id="connectCmd"></code><span id="copyLabel">Copy</span></button>
+                <div class="join-password" id="joinPassword" hidden>
+                    <input type="text" id="joinPasswordInput" maxlength="32" placeholder="Server password" aria-label="Server password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+                    <p class="join-hint" id="joinPasswordHint"></p>
+                </div>
                 <p class="join-hint" id="joinLan" hidden>Same network as the host? Use <code id="joinLanCmd"></code> instead.</p>
                 <p class="join-hint warn" id="joinPublicWarn" hidden>Could not find the host's public IP: this address only works on the host's network.</p>
                 <p class="join-hint" id="joinHint">Opens Steam and CS2 on this device. No Steam here? Paste the command in the CS2 console (~).</p>

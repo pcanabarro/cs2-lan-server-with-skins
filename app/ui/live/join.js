@@ -3,6 +3,35 @@
 
 let joinInfo = null;
 
+// Server password (internet mode): typed by the visitor, added to the Join link and the copied commands, and
+// remembered on this device only. The page never knows the right one.
+const PASSWORD_KEY = 'lanhost-server-password';
+const PASSWORD_OK = /^[A-Za-z0-9_.-]{0,32}$/;
+try { $('joinPasswordInput').value = localStorage.getItem(PASSWORD_KEY) ?? ''; } catch { /* storage blocked */ }
+const typedPassword = () => (joinInfo?.passwordRequired ? $('joinPasswordInput').value.trim() : '');
+const passwordMissing = () => Boolean(joinInfo?.passwordRequired) && (!typedPassword() || !PASSWORD_OK.test(typedPassword()));
+
+/** Join link, connect command and LAN command, with the typed password. */
+function renderConnect() {
+    const info = joinInfo;
+    const online = Boolean(info && info.available && info.online && info.ready !== false);
+    const invalid = !PASSWORD_OK.test(typedPassword());
+    const password = invalid ? '' : typedPassword();
+    const suffix = password ? `; password ${password}` : '';
+    for (const btn of [$('joinBtn'), $('miniJoin')]) btn.href = online ? info.steamUrl + (password ? `/${password}` : '') : '#';
+    $('connectCmd').textContent = online ? info.console + suffix : '';
+    $('joinLanCmd').textContent = online && info.lanAddress ? `connect ${info.lanAddress}${suffix}` : '';
+    $('joinPassword').hidden = !(online && info.passwordRequired);
+    $('joinPasswordInput').classList.toggle('bad', invalid);
+    $('joinPasswordHint').classList.toggle('warn', invalid);
+    $('joinPasswordHint').textContent = invalid ? 'Only letters, digits, ".", "_" and "-".'
+        : password ? 'Added to the Join button and to the command above.' : 'This server has a password. Ask the host and type it here.';
+}
+$('joinPasswordInput').addEventListener('input', () => {
+    try { localStorage.setItem(PASSWORD_KEY, $('joinPasswordInput').value.trim()); } catch { /* storage blocked */ }
+    renderConnect();
+});
+
 function renderJoin(info) {
     joinInfo = info;
     const online = Boolean(info && info.available && info.online && info.ready !== false);
@@ -37,13 +66,11 @@ function renderJoin(info) {
     for (const btn of [$('joinBtn'), $('miniJoin')]) {
         btn.classList.toggle('disabled', !online);
         btn.setAttribute('aria-disabled', String(!online));
-        btn.href = online ? info.steamUrl : '#';
     }
     $('copyBtn').hidden = !online;
-    if (online) $('connectCmd').textContent = info.console;
     $('joinHint').hidden = !online;
     $('joinLan').hidden = !(online && info.lanAddress);
-    $('joinLanCmd').textContent = online && info.lanAddress ? `connect ${info.lanAddress}` : '';
+    renderConnect();
     $('joinPublicWarn').hidden = !(online && info.publicUnavailable);
 }
 
@@ -73,7 +100,14 @@ $('copyBtn').addEventListener('click', () => {
         .finally(() => setTimeout(() => ($('copyLabel').textContent = 'Copy'), 2000));
 });
 for (const btn of [$('joinBtn'), $('miniJoin')]) {
-    btn.addEventListener('click', (e) => { if (btn.classList.contains('disabled')) e.preventDefault(); });
+    btn.addEventListener('click', (e) => {
+        if (btn.classList.contains('disabled')) return e.preventDefault();
+        if (!passwordMissing()) return;
+        // CS2 would only answer "bad password": ask for it first.
+        e.preventDefault();
+        location.hash = '#score';
+        setTimeout(() => { $('joinPasswordInput').scrollIntoView({ block: 'center' }); $('joinPasswordInput').focus(); }, 50);
+    });
 }
 
 pollServer();

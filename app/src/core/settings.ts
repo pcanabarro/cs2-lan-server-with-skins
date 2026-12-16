@@ -34,6 +34,17 @@ export interface Settings {
   setupBackupMaxMB: number;
   /** Opens the control panel (http://<pc>/config) from other PCs on the LAN. Never sent to the UI. */
   adminPassword: string;
+  /** Password friends type to join (sv_password), used in internet mode only. '' = anyone can join. */
+  serverPassword: string;
+}
+
+/** Safe in the launch line, in a console command and in a steam:// link, and easy to type in the CS2 console. */
+export const SERVER_PASSWORD = /^[A-Za-z0-9_.-]{0,32}$/;
+export const SERVER_PASSWORD_HELP = 'Server password: up to 32 letters, digits, ".", "_" or "-", no spaces.';
+
+/** The password the server runs with: LAN mode never asks for one. */
+export function activeServerPassword(s: Pick<Settings, 'network' | 'serverPassword'>): string {
+  return s.network === 'internet' ? s.serverPassword : '';
 }
 
 /** Public view of the settings: secrets replaced by flags. */
@@ -77,6 +88,7 @@ export function defaultSettings(): Settings {
     setupBackupKeepCount: 5,
     setupBackupMaxMB: 2048,
     adminPassword: DEFAULT_ADMIN_PASSWORD,
+    serverPassword: '',
   };
 }
 
@@ -98,6 +110,7 @@ export function validSettingsData(v: unknown): v is Partial<Settings> {
   if (v.setupBackupKeepCount !== undefined && !integer(v.setupBackupKeepCount, 0, 50)) return false;
   if (v.setupBackupMaxMB !== undefined && !integer(v.setupBackupMaxMB, 128, 32768)) return false;
   if (v.adminPassword !== undefined && !text(v.adminPassword, 128)) return false;
+  if (v.serverPassword !== undefined && (typeof v.serverPassword !== 'string' || !SERVER_PASSWORD.test(v.serverPassword))) return false;
   return true;
 }
 
@@ -187,10 +200,11 @@ export class SettingsStore {
     if (patch.setupBackupKeepCount !== undefined && !integer(patch.setupBackupKeepCount, 0, 50)) throw new Error('Backup count must be 0–50 (0 disables automatic cleanup).');
     if (patch.setupBackupMaxMB !== undefined && !integer(patch.setupBackupMaxMB, 128, 32768)) throw new Error('Backup budget must be 128–32768 MB.');
     if (patch.adminPassword !== undefined && (typeof patch.adminPassword !== 'string' || patch.adminPassword.length > 128)) throw new Error('Admin password must be at most 128 characters.');
+    if (patch.serverPassword !== undefined && (typeof patch.serverPassword !== 'string' || !SERVER_PASSWORD.test(patch.serverPassword))) throw new Error(SERVER_PASSWORD_HELP);
     return this.mutate(async () => {
       const current = await this.load();
       const next = { ...current };
-      const allowed: Array<keyof Settings> = ['serverDir', 'hostname', 'rconPassword', 'skinsEnabled', 'pluginsEnabled', 'onboarded', 'network', 'mode', 'map', 'eventMode', 'spectatorDelaySeconds', 'publicShowHealthMoney', 'language', 'setupBackupKeepCount', 'setupBackupMaxMB', 'adminPassword'];
+      const allowed: Array<keyof Settings> = ['serverDir', 'hostname', 'rconPassword', 'skinsEnabled', 'pluginsEnabled', 'onboarded', 'network', 'mode', 'map', 'eventMode', 'spectatorDelaySeconds', 'publicShowHealthMoney', 'language', 'setupBackupKeepCount', 'setupBackupMaxMB', 'adminPassword', 'serverPassword'];
       for (const key of allowed) {
         if (patch[key as keyof typeof patch] !== undefined) (next as unknown as Record<string, unknown>)[key] = patch[key as keyof typeof patch];
       }
@@ -226,7 +240,7 @@ export class SettingsStore {
     const s = await this.load();
     return { serverDir: s.serverDir, hostname: s.hostname, skinsEnabled: s.skinsEnabled, pluginsEnabled: s.pluginsEnabled, onboarded: s.onboarded,
       network: s.network, mode: s.mode, map: s.map, eventMode: s.eventMode, spectatorDelaySeconds: s.spectatorDelaySeconds, publicShowHealthMoney: s.publicShowHealthMoney, language: s.language,
-      setupBackupKeepCount: s.setupBackupKeepCount, setupBackupMaxMB: s.setupBackupMaxMB, hasGslt: Boolean(s.gsltEncrypted) };
+      setupBackupKeepCount: s.setupBackupKeepCount, setupBackupMaxMB: s.setupBackupMaxMB, hasGslt: Boolean(s.gsltEncrypted), serverPassword: s.serverPassword };
   }
 
   private async backupGood(settings: Settings): Promise<void> {

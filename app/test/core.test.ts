@@ -1,3 +1,4 @@
+import { activeServerPassword } from '../src/core/settings.js';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -109,6 +110,16 @@ describe('launcher', () => {
   const base: LaunchOptions = {
     map: 'de_mirage', mode: 'competitive', network: 'lan', hostname: 'My LAN', rconPassword: 'secret', skinsEnabled: true,
   };
+
+  it('uses the server password in internet mode only, after every +exec, and refuses unsafe ones', () => {
+    expect(activeServerPassword({ network: 'lan', serverPassword: 'friends' })).toBe('');
+    expect(activeServerPassword({ network: 'internet', serverPassword: 'friends' })).toBe('friends');
+    const args = buildLaunchArgs({ ...base, network: 'internet', serverPassword: 'friends' }, 'linux');
+    expect(args[args.indexOf('+sv_password') + 1]).toBe('friends');
+    expect(args.indexOf('+sv_password')).toBeGreaterThan(args.lastIndexOf('+exec'));
+    expect(buildLaunchArgs({ ...base, serverPassword: '' })).not.toContain('+sv_password');
+    expect(() => buildLaunchArgs({ ...base, serverPassword: 'a; quit' })).toThrow(/password/);
+  });
 
   it('binds all interfaces and enables TCP RCON', () => {
     const args = buildLaunchArgs(base, 'win32');

@@ -192,7 +192,7 @@ Inventory Simulator (**skins com `!ws`**), atualiza tudo depois de cada patch do
 │   ├── src/electron/    desktop shell, tray, auto-update
 │   ├── ui/              control panel; ui/live/ is the public friends page
 │   └── test/            vitest
-├── cfg/                 server configs copied into the CS2 server (server.cfg, Inventory Simulator)
+├── cfg/                 server configs copied into the CS2 server (server.cfg, presets, Inventory Simulator)
 ├── scripts/             manual alternative to the app (Windows .bat)
 ├── AI/                  project context and plan (for contributors and AI assistants)
 ├── docs/                project website (GitHub Pages) and screenshots in docs/images/

@@ -19,7 +19,7 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
 - 1.1.2: Linux nativo + CLI `cs2lan`, painel em `/config`; correção do OT: o Setup troca o `server.cfg` só de comentários
   que vem com o CS2 pelo nosso, e `core/matchRules.ts` leva as regras da partida (rounds, OT, freezetime...) para o
   próximo mapa (changelevel zera os cvars). `server.cfg` não define `hostname` (roda de novo a cada mapa).
-- Pendente: os presets `exec lan`/`nades`/`warmup` do painel não têm cfg no repositório (não fazem nada).
+  Presets do painel em `cfg/lan.cfg`, `nades.cfg`, `warmup.cfg`; cfgs que faltam são copiados a cada Start do servidor.
 - Fase 4 (descoberta A2S) segue pendente.
 - Branch `feat/linux` (2026-12-07): app roda no Linux nativo (servidor CS2 Linux, AppImage/.deb via `npm run dist:linux`,
   modo headless `npm run serve` + `scripts/linux/cs2-lan-host.service`). Detalhes em `app/README.md` (seção Linux).

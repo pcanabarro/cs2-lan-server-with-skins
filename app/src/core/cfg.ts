@@ -12,11 +12,22 @@ export function stripRconPassword(content: string): { content: string; changed: 
   return { content: stripped, changed: stripped !== content };
 }
 
-/** Install missing templates only; updates never overwrite the host's custom server/plugin cfg. */
+/** The server.cfg that comes with CS2 has only comments: nothing of the host's to keep. */
+export function isEmptyCfg(content: string): boolean {
+  return content.replace(/^\uFEFF/, '').split(/\r?\n/).every((l) => /^\s*(\/\/.*)?$/.test(l));
+}
+
+/**
+ * Install missing templates only; updates never overwrite the host's custom server/plugin cfg.
+ * Exception: CS2's own comment-only server.cfg, which would otherwise keep ours (overtime...) from ever installing.
+ */
 export async function syncCfgTemplates(templatesDir: string, serverCfgDir: string): Promise<void> {
   await fs.mkdir(serverCfgDir, { recursive: true });
+  const serverCfg = path.join(serverCfgDir, 'server.cfg');
+  const current = await fs.readFile(serverCfg, 'utf8').catch(() => null);
+  if (current !== null && isEmptyCfg(current)) await fs.rm(serverCfg);
   await fs.cp(templatesDir, serverCfgDir, { recursive: true, force: false, errorOnExist: false });
-  await stripRconPasswordInFile(path.join(serverCfgDir, 'server.cfg'));
+  await stripRconPasswordInFile(serverCfg);
 }
 
 export async function stripRconPasswordInFile(file: string): Promise<boolean> {

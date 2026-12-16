@@ -27,8 +27,8 @@ npm run icon      # regenerate build/icon.ico and assets/icon.ico
 The app also runs on Linux (x64) with the **native Linux CS2 dedicated server** (`game/bin/linuxsteamrt64/cs2`),
 not Wine. `src/core/paths.ts` picks the layout by OS (`HOST_PLATFORM`); default server folder `~/cs2server`.
 
-**Graphical only for now:** setup and control go through the panel, either in the Electron app or in a browser with
-`npm run serve` (headless machines). There is no command-line interface yet; one is planned.
+Control it from the panel (Electron app, or a browser with `npm run serve` on headless machines) or from a terminal
+with **`cs2lan`** (`src/cli/`, see below).
 
 ```bash
 cd app
@@ -54,6 +54,15 @@ npm run serve        # headless panel (servers without a desktop); see scripts/l
   `sudo bash scripts/linux/setup-lan-name.sh` once: it lowers `ip_unprivileged_port_start` to 80 and makes Windows PCs
   find this PC by name (`lan.local` via avahi/mDNS, `lan` via LLMNR in systemd-resolved and NetBIOS via nmbd; smbd stays
   off), then opens the ports in ufw when it is active. Friends type `lan/` in the browser and `connect lan` in CS2.
+- **CLI `cs2lan`** (`src/cli/cli.ts`, pure helpers in `src/cli/args.ts`): a client of the panel API on
+  `127.0.0.1:3000` (`CS2_LAN_HOST_PORT`), so it works over SSH and with the GUI open. `scripts/linux/cs2lan` (builds
+  on first run) is the entry point; `cs2lan install` writes `~/.config/systemd/user/cs2-lan-host.service` (absolute
+  node path, `KillMode=process`) and links `~/.local/bin/cs2lan` (`--no-enable`: not on boot). Without the service,
+  `cs2lan app start` runs `standalone.js` detached (pid/log in `~/.local/state/cs2-lan-host/`).
+  Commands: `app start|stop|restart|status|logs|enable|disable`, `up`/`down`, `status`, `start [map] [--mode]
+  [--lan|--internet]` (waits for setup and readiness), `stop`, `restart`, `setup [log]`, `doctor [fix id|all]`,
+  `config [set k v...]` (secrets asked hidden), `live [--watch]`, `players`, `map`, `exec`, `warmup-end`, `pause`,
+  `knife`, `matches`, `logs [-f]`, `rcon`, `console`. Full list: `cs2lan help`.
 - Releases: `.github/workflows/release-app.yml` also publishes the AppImage/.deb (`latest-linux.yml`), so the AppImage
   auto-updates like the Windows app.
 

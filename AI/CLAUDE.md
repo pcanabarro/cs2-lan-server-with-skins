@@ -7,8 +7,8 @@ Servidor CS2 de LAN com skins (MetaMod + CounterStrikeSharp + Inventory Simulato
 Contexto e instruções para IA ficam em `AI/` (este arquivo, plano, checklist de QA); o `CLAUDE.md` da raiz só importa
 este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code procura skills).
 
-## Estado (2026-12-04)
-- App 1.1.1 (Release `v1.1.1`); 1.1.0 foi o merge de `fix/live-after-stop` em `master`. Tags de release: `v<version>` (o electron-builder publica nelas).
+## Estado (2026-12-15)
+- App 1.1.2 (Release `v1.1.2`); 1.1.0 foi o merge de `fix/live-after-stop` em `master`. Tags de release: `v<version>` (o electron-builder publica nelas).
 - 1.1.0 trouxe: painel reorganizado (Home, Live match só com servidor ligado, Public page com Share, Veto, Matches,
   Health & updates, Settings); veto só no app (a página pública só assiste); séries com resultado automático, próximo
   mapa automático e Home pré-selecionando o próximo mapa; round faca com escolha só no app; nomes dos times no placar;
@@ -16,12 +16,17 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
 - 1.1.1: interface em pt-BR (inglês é o padrão; `ui/live/i18n.js`), otimizações (stats e ligação backup/log sem
   algoritmo quadrático, SSE com um frame compartilhado, animações só com transform/opacity) e correções de layout
   (placar no celular, botão Join, botões em PT). Textos do produto, README e release notes sempre em inglês.
+- 1.1.2: Linux nativo + CLI `cs2lan`, painel em `/config`; correção do OT: o Setup troca o `server.cfg` só de comentários
+  que vem com o CS2 pelo nosso, e `core/matchRules.ts` leva as regras da partida (rounds, OT, freezetime...) para o
+  próximo mapa (changelevel zera os cvars). `server.cfg` não define `hostname` (roda de novo a cada mapa).
+- Pendente: os presets `exec lan`/`nades`/`warmup` do painel não têm cfg no repositório (não fazem nada).
 - Fase 4 (descoberta A2S) segue pendente.
 - Branch `feat/linux` (2026-12-07): app roda no Linux nativo (servidor CS2 Linux, AppImage/.deb via `npm run dist:linux`,
   modo headless `npm run serve` + `scripts/linux/cs2-lan-host.service`). Detalhes em `app/README.md` (seção Linux).
   `manifest.json` ganhou `sha256Linux`. Clone de teste Linux: `/home/server/server/cs/cs2-lan-server-with-skins`
   (lá npm roda no próprio Linux; a regra "npm só pelo Windows" vale para o clone do Windows).
-  No Linux, por enquanto só interface gráfica (app ou painel no navegador); CLI planejada (README já diz isso).
+  CLI `cs2lan` (`app/src/cli/`, wrapper `scripts/linux/cs2lan`): cliente da API do painel (127.0.0.1:3000) + controle
+  do app via systemd user service (`cs2lan install`). Feito para controlar por SSH. Detalhes em `app/README.md`.
 - Mesmo branch: painel também na porta 80 em `/config` (engrenagem na página pública; outros PCs digitam a senha
   `adminPassword`, padrão `nitron`), botão Skins (`https://skin.canabarro.me`), `connect lan` quando a página foi aberta
   pelo nome. Nome `lan`/`lan.local` + porta 80 sem root no Linux: `sudo bash scripts/linux/setup-lan-name.sh`.

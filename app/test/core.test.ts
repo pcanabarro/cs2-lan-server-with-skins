@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createPublicIpProvider, fetchPublicIp, isPrivateIpv4 } from '../src/core/publicIp.js';
+import { matchRulesCommand, parseMatchRules } from '../src/core/matchRules.js';
 import { setFollowServerGuidelines, stripRconPassword, syncCfgTemplates } from '../src/core/cfg.js';
 import { createLineSplitter, encodePowerShell } from '../src/core/exec.js';
 import { ensureMetamodSearchPath, hasMetamodSearchPath } from '../src/core/gameinfo.js';
@@ -60,6 +61,25 @@ describe('cfg', () => {
     await syncCfgTemplates(src, dest);
     expect(await fs.readFile(path.join(dest, 'server.cfg'), 'utf8')).toBe('hostname "a"\n');
     expect(await fs.readFile(path.join(dest, 'InventorySimulator', 'config.cfg'), 'utf8')).toContain('invsim_ws_enabled');
+  });
+
+  it('replaces the comment-only server.cfg of CS2 but keeps a customized one', async () => {
+    const src = await tmpDir();
+    const dest = await tmpDir();
+    await fs.writeFile(path.join(src, 'server.cfg'), 'mp_overtime_enable 1\n');
+    await fs.writeFile(path.join(dest, 'server.cfg'), '// Defaults in server_default.cfg');
+    await syncCfgTemplates(src, dest);
+    expect(await fs.readFile(path.join(dest, 'server.cfg'), 'utf8')).toBe('mp_overtime_enable 1\n');
+    await fs.writeFile(path.join(dest, 'server.cfg'), '// mine\nmp_overtime_enable 0\n');
+    await syncCfgTemplates(src, dest);
+    expect(await fs.readFile(path.join(dest, 'server.cfg'), 'utf8')).toBe('// mine\nmp_overtime_enable 0\n');
+  });
+
+  it('carries match rules to the next map, not practice cvars', () => {
+    const rules = parseMatchRules('mp_maxrounds = 2\nmp_overtime_enable = true\nmp_roundtime = 1.92\nsv_cheats = true\nmp_freezetime = 1; quit\n');
+    expect(rules).toEqual({ mp_maxrounds: '2', mp_overtime_enable: 'true', mp_roundtime: '1.92' });
+    expect(matchRulesCommand(rules)).toBe('mp_maxrounds 2; mp_overtime_enable true; mp_roundtime 1.92; ');
+    expect(matchRulesCommand({})).toBe('');
   });
 
   it('sets FollowCS2ServerGuidelines even if missing, tolerating a BOM', async () => {

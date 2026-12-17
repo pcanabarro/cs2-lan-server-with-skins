@@ -11,6 +11,7 @@ const SMOKE_SECONDS = 20;
 const FLAME_RADIUS = 45;
 const POP_MS = 700;
 const TRAIL_MS = 1200;
+const ASSETS_RETRY_MS = 5000;
 const NADE_COLORS = { smoke: '#cfd3d6', fire: '#ff8a3c', flash: '#ffffff', he: '#ff5a3c', decoy: '#9aa39a' };
 const RADAR_COLORS = { CT: '#5b9bd5', T: '#e0a84a', bomb: '#ff4d3d', text: '#f1efe6', grid: 'rgba(255,255,255,.06)' };
 
@@ -19,6 +20,7 @@ const radar = {
     cur: null,
     interval: 250,
     map: null,
+    assetsRetryAt: 0, // no map image yet: when to ask again (Infinity while a request is on its way)
     assets: null, // { posX, posY, scale, levels: [{ name, altitudeMin, altitudeMax, image }] }
     images: new Map(), // level name -> HTMLImageElement
     panes: new Map(), // level name -> { pane, canvas, label }
@@ -97,8 +99,9 @@ function renderRadarFrame(frame) {
     }
     card.hidden = false;
     showRadarWait(false);
-    if (frame.map !== radar.map) loadRadarMap(frame.map);
     const now = performance.now();
+    if (frame.map !== radar.map) loadRadarMap(frame.map);
+    else if (!radar.assets && now >= radar.assetsRetryAt) loadRadarAssets(frame.map);
     if (radar.cur) {
         // Track deaths for the short-lived X mark.
         const before = new Map(radar.cur.players.map((p) => [p.id, p]));
@@ -113,7 +116,7 @@ function renderRadarFrame(frame) {
     startRadarLoop();
 }
 
-async function loadRadarMap(map) {
+function loadRadarMap(map) {
     radar.map = map;
     radar.assets = null;
     radar.bounds = null;
@@ -122,6 +125,12 @@ async function loadRadarMap(map) {
     radar.trails.clear();
     radar.pops.clear();
     buildRadarPanes([{ name: 'default', altitudeMin: -1e9, altitudeMax: 1e9, image: null }]);
+    loadRadarAssets(map);
+}
+
+/** The host may still be extracting the images (first time, CS2 update): asked again until they are there. */
+async function loadRadarAssets(map) {
+    radar.assetsRetryAt = Infinity;
     try {
         const res = await fetch(`/api/radar/maps/${encodeURIComponent(map)}`, { cache: 'no-store' });
         const data = await res.json();
@@ -137,6 +146,8 @@ async function loadRadarMap(map) {
         }
     } catch {
         // No assets: grid fallback.
+    } finally {
+        if (radar.map === map) radar.assetsRetryAt = performance.now() + ASSETS_RETRY_MS;
     }
 }
 

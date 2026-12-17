@@ -194,19 +194,39 @@ describe('radar endpoints', () => {
     const post = (token: string, body: unknown) => fetch(`${base}/radar/${token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     try {
       expect((await post('wrong', payload())).status).toBe(403);
-      expect((await post('tok', { v: 1 })).status).toBe(400);
-      expect((await post('tok', payload({ players: [{ u: 2, tm: 3, a: true, x: 5, y: 6, z: 7, yaw: 90 }], bomb: null }))).status).toBe(204);
+      const alice = payload({ players: [{ u: 2, tm: 3, a: true, x: 5, y: 6, z: 7, yaw: 90 }], bomb: null });
+      const off = await post('tok', alice);
+      expect(off.status).toBe(204);
+      expect(off.headers.get('x-radar')).toBe('off'); // the plugin pauses
 
       expect((await fetch(`${base}/api/radar`)).status).toBe(404);
       expect((await fetch(`${base}/api/radar/maps/de_nuke`)).status).toBe(404);
       expect((await (await fetch(`${base}/api/live`)).json()).showRadar).toBe(false);
 
+      const stream = await fetch(`${base}/api/live/stream`);
+      const reader = stream.body!.getReader();
+      await post('tok', alice);
+      const text = new TextDecoder().decode((await reader.read()).value);
+      expect(text).toContain('"showRadar":false');
+      expect(text).not.toContain('event: radar');
+      await reader.cancel();
+
       show = true;
+      expect((await (await fetch(`${base}/api/radar`)).json()).frame).toBeNull(); // nothing kept from while it was off
+      expect((await post('tok', { v: 1 })).status).toBe(400);
+      const sent = await post('tok', alice);
+      expect(sent.status).toBe(204);
+      expect(sent.headers.get('x-radar')).toBeNull();
       const on = await (await fetch(`${base}/api/radar`)).json();
       expect(on.frame.players).toEqual([{ id: 1, name: 'Alice', team: 'CT', alive: true, x: 5, y: 6, z: 7, yaw: 90 }]);
       expect(await (await fetch(`${base}/api/radar/maps/de_nuke`)).json()).toMatchObject({ available: true, posX: 1 });
       expect(await (await fetch(`${base}/api/radar/maps/de_dust2`)).json()).toEqual({ available: false, map: 'de_dust2' });
       expect((await fetch(`${base}/api/radar/images/..%2Fsecret.png`)).status).toBe(404);
+
+      show = false;
+      await post('tok', alice);
+      show = true;
+      expect((await (await fetch(`${base}/api/radar`)).json()).frame).toBeNull();
     } finally {
       server.close();
     }

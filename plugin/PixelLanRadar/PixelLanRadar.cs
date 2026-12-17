@@ -35,7 +35,7 @@ internal record FrameDto(int v, string map, List<PlayerDto> players, BombDto? bo
 public class PixelLanRadar : BasePlugin, IPluginConfig<RadarConfig>
 {
     public override string ModuleName => "PixelLanRadar";
-    public override string ModuleVersion => "1.1.1";
+    public override string ModuleVersion => "1.1.2";
     public override string ModuleAuthor => "PixelLan";
     public override string ModuleDescription => "Live radar for the PixelLan public scoreboard";
 
@@ -45,6 +45,10 @@ public class PixelLanRadar : BasePlugin, IPluginConfig<RadarConfig>
     private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
     private Uri? _url;
     private int _inFlight;
+
+    /// <summary>The host has the radar off (the app answers "X-Radar: off"): one frame every few seconds, to notice when it is back on.</summary>
+    private const int PausedMs = 3000;
+    private long _pausedUntil;
 
     /// <summary>Explosions last an instant: repeated for a second so no frame lost on the way hides them.</summary>
     private const float PopSeconds = 1f;
@@ -73,6 +77,8 @@ public class PixelLanRadar : BasePlugin, IPluginConfig<RadarConfig>
 
     private HookResult Pop(string kind, CCSPlayerController? thrower, float x, float y, float z)
     {
+        // Paused: nobody clears the list, so nothing goes in.
+        if (Environment.TickCount64 < Interlocked.Read(ref _pausedUntil)) return HookResult.Continue;
         var team = thrower is { IsValid: true } ? thrower.TeamNum : 0;
         _pops.Add((Server.CurrentTime, new EffectDto(++_popId, kind, "pop", team, x, y, z)));
         return HookResult.Continue;
@@ -88,7 +94,8 @@ public class PixelLanRadar : BasePlugin, IPluginConfig<RadarConfig>
 
     private void Tick()
     {
-        if (_url is null || Interlocked.CompareExchange(ref _inFlight, 1, 0) != 0) return;
+        if (_url is null || Environment.TickCount64 < Interlocked.Read(ref _pausedUntil)) return;
+        if (Interlocked.CompareExchange(ref _inFlight, 1, 0) != 0) return;
         string body;
         try
         {
@@ -107,7 +114,9 @@ public class PixelLanRadar : BasePlugin, IPluginConfig<RadarConfig>
             try
             {
                 using var content = new StringContent(body, Encoding.UTF8, "application/json");
-                using var _ = await Http.PostAsync(url, content);
+                using var response = await Http.PostAsync(url, content);
+                if (response.Headers.TryGetValues("X-Radar", out var state) && state.Contains("off"))
+                    Interlocked.Exchange(ref _pausedUntil, Environment.TickCount64 + PausedMs);
             }
             catch
             {

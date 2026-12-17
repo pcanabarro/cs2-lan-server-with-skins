@@ -162,6 +162,7 @@ export class RadarFeed {
   }
 
   clear(): void {
+    if (!this.frames.length) return;
     this.frames = [];
     for (const fn of this.listeners) fn();
   }

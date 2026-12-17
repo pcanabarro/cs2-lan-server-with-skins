@@ -128,7 +128,7 @@ export function createLiveApp(opts: LiveServerOptions) {
   };
   /**
    * Live radar (PixelLanRadar plugin, ~4 frames/s). Nothing leaves this PC unless the host turned it on:
-   * with the option off the stream sends `null` and /api/radar answers 404.
+   * with the option off frames are not even stored, the stream sends `null` and /api/radar answers 404.
    */
   const radar = new RadarFeed();
   const publicRadar = (): RadarFrame | null => (policy().showRadar === true ? radar.read(delay()) : null);
@@ -169,6 +169,11 @@ export function createLiveApp(opts: LiveServerOptions) {
       return;
     }
     next();
+  }, (_req, res, next) => {
+    if (policy().showRadar === true) return next();
+    // Off: positions are dropped unread (nothing kept for later either) and the plugin is told to pause.
+    radar.clear();
+    res.set('X-Radar', 'off').status(204).end();
   }, express.json({ limit: '64kb' }), (req: Request, res: Response) => {
     const payload = parseRadarPayload(req.body);
     if (!payload) return res.status(400).end();

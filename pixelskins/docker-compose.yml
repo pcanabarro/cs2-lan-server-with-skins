@@ -62,5 +62,17 @@ services:
     depends_on:
       rules: { condition: service_completed_successfully }
 
+  # Optional: publishes the site with HTTPS through Cloudflare Tunnel, with no open ports on the router.
+  # Starts only with COMPOSE_PROFILES=tunnel in .env. The tunnel's public hostname points to http://web:3000.
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.1
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      - web
+
 volumes:
   db:

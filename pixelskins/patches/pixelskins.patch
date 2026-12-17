@@ -565,13 +565,14 @@ index 1d6ca56..124d6ef 100644
            <InventoryShareButton path={profilePath} />
          )}
 diff --git a/app/components/inventory.tsx b/app/components/inventory.tsx
-index 41adf75..1688e92 100644
+index 41adf75..3278fc8 100644
 --- a/app/components/inventory.tsx
 +++ b/app/components/inventory.tsx
-@@ -53,6 +53,12 @@ import { RenamePet } from "./rename-pet";
+@@ -53,6 +53,13 @@ import { RenamePet } from "./rename-pet";
  import { RenameStorageUnit } from "./rename-storage-unit";
  import { ScrapeItemSticker } from "./scrape-item-sticker";
  import { SealItemSticker } from "./seal-item-sticker";
++import { SignInNotice } from "./sign-in-notice";
 +import {
 +  AddSkinCard,
 +  AddSkinLink,
@@ -581,7 +582,7 @@ index 41adf75..1688e92 100644
  import { SwapItemsStatTrak } from "./swap-items-stattrak";
  import { UnlockCase } from "./unlock-case";
  import { UnpackItem } from "./unpack-item";
-@@ -62,7 +68,7 @@ export function Inventory() {
+@@ -62,7 +69,7 @@ export function Inventory() {
    const translate = useTranslate();
    const sync = useSync();
    const items = useInventoryItems();
@@ -590,7 +591,7 @@ index 41adf75..1688e92 100644
    const { hideFilters } = usePreferences();
    const [inventory, setInventory] = useInventory();
    const [itemSelector, setItemSelector] = useItemSelector();
-@@ -299,6 +305,11 @@ export function Inventory() {
+@@ -299,6 +306,11 @@ export function Inventory() {
      : hideFilters
        ? items
        : items.filter(filterItems);
@@ -602,9 +603,15 @@ index 41adf75..1688e92 100644
  
    return (
      <>
-@@ -310,8 +321,14 @@ export function Inventory() {
+@@ -308,10 +320,19 @@ export function Inventory() {
+           onDismiss={dismissSelectItem}
+         />
        ) : (
-         <InventoryLoadoutNotice />
+-        <InventoryLoadoutNotice />
++        <>
++          <SignInNotice />
++          <InventoryLoadoutNotice />
++        </>
        )}
 -      <InventoryPageGrid items={displayedItems} layoutKey="inventory">
 -        {(item) => (
@@ -619,7 +626,7 @@ index 41adf75..1688e92 100644
            <InventoryItem
              {...item}
              {...(isSelectingAnItem
-@@ -351,7 +368,8 @@ export function Inventory() {
+@@ -351,7 +372,8 @@ export function Inventory() {
                    ownApplicableStickers
                  })}
            />
@@ -629,7 +636,7 @@ index 41adf75..1688e92 100644
        </InventoryPageGrid>
        {displayedItems.length === 0 && (
          <div className="m-auto flex justify-center select-none lg:w-5xl">
-@@ -361,6 +379,9 @@ export function Inventory() {
+@@ -361,6 +383,9 @@ export function Inventory() {
            </div>
          </div>
        )}
@@ -639,6 +646,55 @@ index 41adf75..1688e92 100644
        {isUnlockingCase(unlockCase) && (
          <UnlockCase
            {...unlockCase}
+diff --git a/app/components/item-picker-filter-mobile.tsx b/app/components/item-picker-filter-mobile.tsx
+index 33de49c..61d0535 100644
+--- a/app/components/item-picker-filter-mobile.tsx
++++ b/app/components/item-picker-filter-mobile.tsx
+@@ -25,7 +25,7 @@ export function ItemPickerFilterMobile({
+   }
+ 
+   return (
+-    <div className="flex flex-wrap gap-1 px-2">
++    <div className="px-chips flex flex-wrap gap-1 px-2">
+       {categories.map((filter, index) => (
+         <ChipMenuItem
+           isActive={
+diff --git a/app/components/sign-in-notice.tsx b/app/components/sign-in-notice.tsx
+new file mode 100644
+index 0000000..34d7ba9
+--- /dev/null
++++ b/app/components/sign-in-notice.tsx
+@@ -0,0 +1,30 @@
++import { faSteam } from "@fortawesome/free-brands-svg-icons";
++import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
++import { Link } from "react-router";
++import { useRules, useTranslate, useUser } from "./app-context";
++import { InfoIcon } from "./info-icon";
++
++/** PixelSkins: game servers only know the skins of players who signed in, so say it and offer the button again. */
++export function SignInNotice() {
++  const translate = useTranslate();
++  const user = useUser();
++  const { appHideAuth } = useRules();
++
++  if (user !== undefined || appHideAuth) {
++    return null;
++  }
++
++  return (
++    <div className="px-sign-in font-display" role="note">
++      <InfoIcon className="px-sign-in-icon h-5" />
++      <p>
++        <strong>{translate("SignInNoticeTitle")}</strong>
++        {translate("SignInNoticeText")}
++      </p>
++      <Link className="px-sign-in-button" reloadDocument to="/sign-in">
++        <FontAwesomeIcon className="h-5" icon={faSteam} />
++        {translate("SignInNoticeButton")}
++      </Link>
++    </div>
++  );
++}
 diff --git a/app/components/skin-change-link.tsx b/app/components/skin-change-link.tsx
 new file mode 100644
 index 0000000..203f8a8
@@ -886,7 +942,7 @@ index 2b1eeca..011a561 100644
    { value: "equipped", label: "Equipped" as const },
    { value: "newest", label: "Newest" as const },
 diff --git a/app/translations/brazilian.ts b/app/translations/brazilian.ts
-index 3c95fb2..68414ff 100644
+index 3c95fb2..f7f8d0f 100644
 --- a/app/translations/brazilian.ts
 +++ b/app/translations/brazilian.ts
 @@ -172,7 +172,7 @@ export const brazilian = {
@@ -915,8 +971,18 @@ index 3c95fb2..68414ff 100644
    SettingsHideNewLabel: "Ocultar indicador de \"Novo!\" ao criar um item",
    SettingsHideUnlockFeed: "Ocultar notificações de itens raros",
    SettingsInventory: /* csgo_brazilian.txt */"Inventário",
+@@ -533,6 +534,9 @@ export const brazilian = {
+   StickerPickerRemoveConfirm: "Tem certeza de que deseja remover este adesivo?",
+   StickerPickerSearchPlaceholder: "Procurar adesivo...",
+   StickerScrapeLevel: /* csgo_brazilian.txt */"Nível de raspagem do adesivo",
++  SignInNoticeButton: "Entrar com a Steam",
++  SignInNoticeText: "Enquanto você não entrar com a Steam, as skins escolhidas aqui não aparecem no servidor.",
++  SignInNoticeTitle: "Entre para ver suas skins no jogo.",
+   SyncErrorContinue: "Tentar novamente",
+   SyncErrorDesc: "Não foi possível sincronizar as suas mudanças.",
+   SyncErrorTitle: "Erro de sincronização",
 diff --git a/app/translations/english.ts b/app/translations/english.ts
-index 2a2845c..5190792 100644
+index 2a2845c..933c0b6 100644
 --- a/app/translations/english.ts
 +++ b/app/translations/english.ts
 @@ -175,7 +175,7 @@ export const english = {
@@ -936,8 +1002,18 @@ index 2a2845c..5190792 100644
    InventoryFilterAgents: /* csgo_english.txt */"Agents",
    InventoryFilterAll: /* csgo_english.txt */"All",
    InventoryFilterAllEquipment: /* csgo_english.txt */"All Equipment",
+@@ -566,6 +567,9 @@ export const english = {
+   StickerPickerReorder: "Drag to reorder",
+   StickerPickerSearchPlaceholder: "Search sticker...",
+   StickerScrapeLevel: /* csgo_english.txt */"Sticker Scrape Level",
++  SignInNoticeButton: "Sign in with Steam",
++  SignInNoticeText: "Until you sign in with Steam, the skins you pick here will not appear on the server.",
++  SignInNoticeTitle: "Sign in to see your skins in game.",
+   SyncErrorContinue: "Try again",
+   SyncErrorDesc: "An error occurred while syncing your changes.",
+   SyncErrorTitle: "Sync Error",
 diff --git a/app/translations/portuguese.ts b/app/translations/portuguese.ts
-index 7e26099..0b0d12a 100644
+index 7e26099..1b24a5b 100644
 --- a/app/translations/portuguese.ts
 +++ b/app/translations/portuguese.ts
 @@ -172,7 +172,7 @@ export const portuguese = {
@@ -966,3 +1042,13 @@ index 7e26099..0b0d12a 100644
    SettingsHideNewLabel: "Ocultar etiqueta \"Novo!\" ao criar um item",
    SettingsHideUnlockFeed: "Ocultar notificações de itens raros",
    SettingsInventory: /* csgo_portuguese.txt */"Inventário",
+@@ -533,6 +534,9 @@ export const portuguese = {
+   StickerPickerRemoveConfirm: "Tens a certeza de que queres remover este autocolante?",
+   StickerPickerSearchPlaceholder: "Procurar autocolante...",
+   StickerScrapeLevel: /* csgo_portuguese.txt */"Nível de raspagem do autocolante",
++  SignInNoticeButton: "Iniciar sessão com a Steam",
++  SignInNoticeText: "Enquanto não iniciares sessão com a Steam, as skins escolhidas aqui não aparecem no servidor.",
++  SignInNoticeTitle: "Inicia sessão para veres as tuas skins no jogo.",
+   SyncErrorContinue: "Tentar novamente",
+   SyncErrorDesc: "Ocorreu um erro ao sincronizar as tuas alterações.",
+   SyncErrorTitle: "Erro de sincronização",

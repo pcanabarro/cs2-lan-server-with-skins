@@ -5,6 +5,7 @@ import { packageHashes, type PluginManifest } from './manifest.js';
 import { IS_LINUX, type ServerPaths } from './paths.js';
 import { hasSteamcmdLibs, STEAMCMD_LIBS_HELP } from './system.js';
 import { disableLegacyPlugins, installPlugins, setSkinsEnabled, writeInstallMarker } from './plugins.js';
+import { installSkinsPlugin } from './skinsPlugin.js';
 import { stopDedicatedServers } from './processes.js';
 import { ensureSteamclientSdk, ensureSteamcmd, readInstalledCs2, updateCs2, type SteamcmdProgress } from './steamcmd.js';
 import { restoreHostCfgs, withSetupTransaction } from './setupTransaction.js';
@@ -14,6 +15,8 @@ export interface SetupContext {
   paths: ServerPaths;
   manifest: PluginManifest;
   cfgTemplatesDir: string;
+  /** Built PixelSkins plugin shipped with the app. */
+  skinsPluginDir?: string;
 }
 
 export interface SetupOptions {
@@ -57,7 +60,7 @@ export async function runSetup(ctx: SetupContext, opts: SetupOptions, report: Se
       report.step(2, total, 'Skipping CS2 update');
     }
 
-    report.step(3, total, 'Installing MetaMod, CounterStrikeSharp and Inventory Simulator');
+    report.step(3, total, 'Installing MetaMod and CounterStrikeSharp');
     await installPlugins(paths, manifest, log);
 
     const pluginsOn = opts.pluginsEnabled !== false;
@@ -73,7 +76,10 @@ export async function runSetup(ctx: SetupContext, opts: SetupOptions, report: Se
     await syncCfgTemplates(ctx.cfgTemplatesDir, paths.cfgDir);
 
     report.step(7, total, `Skins ${opts.skinsEnabled ? 'ON' : 'OFF'}`);
-    await setSkinsEnabled(paths, opts.skinsEnabled);
+    if (!(await installSkinsPlugin(paths, ctx.skinsPluginDir, opts.skinsEnabled))) {
+      log('PixelSkins plugin not bundled with this build: no skins.');
+      await setSkinsEnabled(paths, opts.skinsEnabled);
+    }
     // Skins need CounterStrikeSharp to ignore Valve's server guidelines.
     if (!(await setFollowServerGuidelines(paths.cssCoreJson, !opts.skinsEnabled))) {
       log('core.json not found yet: it is created on the first server start. Run Setup again after that if skins do not load.');
@@ -81,6 +87,6 @@ export async function runSetup(ctx: SetupContext, opts: SetupOptions, report: Se
 
     report.step(8, total, 'Done');
     await writeInstallMarker(paths, manifest);
-    log(`Installed MetaMod ${manifest.metamod}, CounterStrikeSharp ${manifest.counterstrikesharp}, Inventory Simulator ${manifest.inventorySimulator}.`);
+    log(`Installed MetaMod ${manifest.metamod} and CounterStrikeSharp ${manifest.counterstrikesharp}.`);
   }, opts.backupPolicy);
 }

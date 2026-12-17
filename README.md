@@ -7,7 +7,7 @@
 ### Free one-click CS2 dedicated server for LAN parties and friends, with skins, map veto, knife round, live scoreboard and stats
 
 **Host a Counter-Strike 2 server on your Windows or Linux PC in a few clicks.** No console commands, no config files, no
-SteamCMD by hand: the app installs the CS2 dedicated server, MetaMod, CounterStrikeSharp and Inventory Simulator
+SteamCMD by hand: the app installs the CS2 dedicated server, MetaMod, CounterStrikeSharp and PixelSkins
 (skins with `!ws`), helps you update them after a CS2 patch, and gives your friends a web page to join, follow the
 scoreboard on a TV and see the stats.
 
@@ -174,8 +174,8 @@ include it.
 
 ## What else it does
 
-- **Skins:** [Inventory Simulator](https://github.com/ianlucas/cs2-inventory-simulator-plugin). Pick knives, gloves and
-  skins at [inventory.cstrike.app](https://inventory.cstrike.app) and type `!ws` in game. Only on your server.
+- **Skins:** PixelSkins ([its own repository](https://github.com/pcanabarro/pixelskins)). Pick knives, gloves and
+  skins on the site and type `!ws` in game. Only on your server.
 - **Maps:** Mirage, Inferno, Dust II, Nuke, Ancient, Anubis, Train, Overpass, Vertigo, Cobblestone, Cache and any other
   installed map.
 - **Match length:** read from the server (`mp_maxrounds`), so MR12, MR8 or a quick MR2 all show correctly.
@@ -207,7 +207,7 @@ You can control it from the desktop app, from the panel in a browser, or from a 
 with the `cs2lan` command:
 
 ```bash
-git clone https://github.com/pcanabarro/cs2-lan-server-with-skins && cd cs2-lan-server-with-skins
+git clone --recurse-submodules https://github.com/pcanabarro/cs2-lan-server-with-skins && cd cs2-lan-server-with-skins
 scripts/linux/cs2lan install   # builds the app, adds a systemd user service and ~/.local/bin/cs2lan
 cs2lan up de_mirage            # starts the app and the server, waits until players can join
 cs2lan status                  # also: setup, doctor, config set, live, rcon, console, down... (cs2lan help)
@@ -232,7 +232,7 @@ No. They play with their normal CS2 and open the public page in a browser to joi
 <details>
 <summary><b>Are the skins real? Do they change my Steam inventory?</b></summary>
 
-No. Inventory Simulator shows the skins only on your server; nothing changes in anyone's Steam inventory. Valve's
+No. PixelSkins shows the skins only on your server; nothing changes in anyone's Steam inventory. Valve's
 server guidelines do not allow them on public servers: this project is meant for LAN parties and private games.
 You can turn skins (or all plugins) off in Settings.
 </details>
@@ -278,7 +278,7 @@ and match rules changed in the console (rounds, overtime, freeze time...) carry 
 
 **Servidor de CS2 para LAN e amigos, com skins, em um clique.** O PixelLan é um app gratuito para Windows e Linux que cria
 e mantém um **servidor dedicado de Counter-Strike 2** no seu PC: instala o servidor, o MetaMod, o CounterStrikeSharp e o
-Inventory Simulator (**skins com `!ws`**), atualiza tudo depois de cada patch do CS2 e corrige os problemas comuns
+PixelSkins (**skins com `!ws`**), atualiza tudo depois de cada patch do CS2 e corrige os problemas comuns
 (FACEIT, firewall, `gameinfo.gi`).
 
 - **Como criar um servidor de CS2 com skins:** baixe o instalador em [Releases](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest),
@@ -300,7 +300,9 @@ Inventory Simulator (**skins com `!ws`**), atualiza tudo depois de cada patch do
 │   ├── src/electron/    desktop shell, tray, auto-update
 │   ├── ui/              control panel; ui/live/ is the public public page
 │   └── test/            vitest
-├── cfg/                 server configs copied into the CS2 server (server.cfg, presets, Inventory Simulator)
+├── cfg/                 server configs copied into the CS2 server (server.cfg, presets, PixelSkins)
+├── plugin/              our CounterStrikeSharp plugin: PixelLanRadar (live radar)
+├── pixelskins/          skins site and plugin, a submodule: github.com/pcanabarro/pixelskins
 ├── scripts/             manual alternative to the app (Windows .bat)
 ├── AI/                  project context and plan (for contributors and AI assistants)
 ├── docs/                project website (GitHub Pages) and screenshots in docs/images/
@@ -315,7 +317,7 @@ Run from a Command Prompt **as Administrator**, after `copy .env.example .env` a
 
 | Script | What it does |
 |---|---|
-| `scripts\setup-server.bat` | Updates the CS2 server (SteamCMD) and installs MetaMod, CounterStrikeSharp and Inventory Simulator. `--skip-cs2-update` reinstalls plugins only. |
+| `scripts\setup-server.bat` | Updates the CS2 server (SteamCMD) and installs MetaMod, CounterStrikeSharp and PixelSkins. `--skip-cs2-update` reinstalls plugins only. |
 | `scripts\start-competitive.bat [map] [sv_lan]` | Starts a competitive server. `sv_lan`: `1` LAN (default), `0` internet. |
 | `scripts\start-deathmatch-bots.bat [map] [sv_lan]` | Starts deathmatch with bots. |
 
@@ -338,7 +340,7 @@ There must be **no** `sv_lan` line in `cfg/server.cfg`; the launch argument cont
 <summary><b>Server crashes when someone types <code>!ws</code></b></summary>
 
 Reinstall the plugins (Doctor or `scripts\setup-server.bat --skip-cs2-update`). The repo ships stability-first
-Inventory Simulator settings in `cfg/InventorySimulator/config.cfg`.
+PixelSkins settings in `cfg/PixelSkins/config.cfg`.
 </details>
 
 ## Security
@@ -359,6 +361,7 @@ app saved your LAN party, a ⭐ helps other people find it.
 Made by **[pcanabarro](https://github.com/pcanabarro)**.
 
 Built on [MetaMod:Source](https://www.sourcemm.net/), [CounterStrikeSharp](https://github.com/roflmuffin/CounterStrikeSharp)
-and [CS2 Inventory Simulator](https://github.com/ianlucas/cs2-inventory-simulator-plugin). Thanks to their authors.
+and CS2 Inventory Simulator by Ian Lucas ([site](https://github.com/ianlucas/cs2-inventory-simulator),
+[plugin](https://github.com/ianlucas/cs2-css-inventory-simulator)), which PixelSkins is based on. Thanks to their authors.
 
 Released under the [MIT License](LICENSE). Not affiliated with Valve. Counter-Strike is a trademark of Valve Corporation.

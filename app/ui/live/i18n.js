@@ -142,7 +142,7 @@
         // ---------- health ----------
         'CS2 server': 'Servidor CS2', 'checking...': 'verificando...', 'Plugins': 'Plugins', 'Skins': 'Skins', 'Checks': 'Verificações',
         'Re-check': 'Verificar de novo', 'Fix everything': 'Corrigir tudo', 'Install / update / repair': 'Instalar / atualizar / reparar',
-        'Installs or updates the CS2 dedicated server (steamcmd), MetaMod, CounterStrikeSharp and Inventory Simulator, patches gameinfo.gi and copies the server cfgs. Run it after every CS2 update or whenever something breaks. Stops the server if it is running.': 'Instala ou atualiza o servidor dedicado do CS2 (steamcmd), MetaMod, CounterStrikeSharp e Inventory Simulator, ajusta o gameinfo.gi e copia as cfgs do servidor. Rode depois de cada atualização do CS2 ou quando algo quebrar. Desliga o servidor se estiver ligado.',
+        'Installs or updates the CS2 dedicated server (steamcmd), MetaMod, CounterStrikeSharp and PixelSkins, patches gameinfo.gi and copies the server cfgs. Run it after every CS2 update or whenever something breaks. Stops the server if it is running.': 'Instala ou atualiza o servidor dedicado do CS2 (steamcmd), MetaMod, CounterStrikeSharp e PixelSkins, ajusta o gameinfo.gi e copia as cfgs do servidor. Rode depois de cada atualização do CS2 ou quando algo quebrar. Desliga o servidor se estiver ligado.',
         'Also update the CS2 server (steamcmd validate, 10-30 min)': 'Atualizar também o servidor CS2 (steamcmd validate, 10-30 min)',
         'SETUP / UPDATE': 'INSTALAR / ATUALIZAR', 'Idle': 'Parado', 'not installed': 'não instalado', 'not installed by the app yet': 'ainda não instalado pelo app',
         'ON': 'LIGADO', 'OFF': 'DESLIGADO', 'Fixing...': 'Corrigindo...', 'Nothing to fix.': 'Nada para corrigir.',
@@ -166,7 +166,7 @@
 
         // ---------- settings ----------
         'Server': 'Servidor', 'Server name': 'Nome do servidor', 'Server folder': 'Pasta do servidor', 'Needs ~80 GB free.': 'Precisa de ~80 GB livres.',
-        'Skins (Inventory Simulator,': 'Skins (Inventory Simulator,', 'in chat)': 'no chat)',
+        'Skins (PixelSkins,': 'Skins (PixelSkins,', 'in chat)': 'no chat)',
         "Skins break Valve's server guidelines. Fine on LAN; in internet mode Valve may ban your Steam token. Applied on the next start.": 'Skins quebram as regras de servidor da Valve. Sem problema na LAN; no modo internet a Valve pode banir seu token Steam. Vale a partir do próximo início.',
         'Plugins (MetaMod + CounterStrikeSharp)': 'Plugins (MetaMod + CounterStrikeSharp)',
         'Turn off on CS2 patch day if the server crashes or plugins fail to load: the server runs vanilla (no skins) until the plugins catch up.': 'Desligue em dia de atualização do CS2 se o servidor cair ou os plugins não carregarem: o servidor roda vanilla (sem skins) até os plugins se atualizarem.',
@@ -234,6 +234,7 @@
         'The scoreboard shows up here when the server is running.': 'O placar aparece aqui quando o servidor estiver ligado.', 'Rating': 'Rating', 'Kill feed': 'Kill feed',
         'Local estimate inspired by HLTV Rating 3.0': 'Estimativa local inspirada no Rating 3.0 da HLTV',
         'No kills yet': 'Nenhum abate ainda', 'Top fragger': 'Top fragger', 'Every match played on this server.': 'Todas as partidas jogadas neste servidor.', 'Show bots': 'Mostrar bots',
+        'Hours played': 'Horas jogadas', 'All time': 'Sempre', '7 days': '7 dias', '30 days': '30 dias', 'Dates...': 'Datas...', 'All': 'Todas', 'Last': 'Última', 'Last 5': 'Últimas 5', 'Last 10': 'Últimas 10', 'Choose...': 'Escolher...', 'Clear filters': 'Limpar filtros', 'No matches in this period.': 'Nenhuma partida neste período.', 'No matches with these filters.': 'Nenhuma partida com esses filtros.',
         'Leaderboard': 'Ranking', 'Click a player for details. Click a column to sort.': 'Clique em um jogador para detalhes. Clique em uma coluna para ordenar.',
         'Form': 'Forma', 'Win%': 'Vit%', 'Entry': 'Entry', 'Clutch': 'Clutch', 'Records': 'Recordes', 'Maps': 'Mapas', 'Round wins by side': 'Rounds vencidos por lado',
         'Weapons': 'Armas', 'Kills, all players': 'Abates, todos os jogadores', 'Match history': 'Histórico de partidas',
@@ -351,6 +352,7 @@
         // friends' page
         ['Connected · {n}s spectator delay', 'Conectado · atraso de {n}s para espectadores'], ['{side} won the knife', '{side} venceu a faca'], ['Bomb planted · {site}', 'Bomba plantada · {site}'],
         ['Stats are unavailable: {e}', 'Estatísticas indisponíveis: {e}'], ['{n} match on this server. Updated {t}.', '{n} partida neste servidor. Atualizado às {t}.'],
+        ['Showing {n} of {m} matches. Updated {t}.', 'Mostrando {n} de {m} partidas. Atualizado às {t}.'],
         ['{n} matches on this server. Updated {t}.', '{n} partidas neste servidor. Atualizado às {t}.'], ['{p} planted · {d} defused', '{p} plantadas · {d} desarmadas'],
         ['{k} kills · {map}', '{k} abates · {map}'], ['{k} · {hs}% HS', '{k} · {hs}% HS'], ['{n} match · {r} rounds avg', '{n} partida · média de {r} rounds'],
         ['{n} matches · {r} rounds avg', '{n} partidas · média de {r} rounds'], ['{a} starts CT · {b} starts T', '{a} começa CT · {b} começa T'],

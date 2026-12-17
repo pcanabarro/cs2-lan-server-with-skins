@@ -32,7 +32,8 @@ export { isOwnHostName } from './security.js';
 import type { PublicServerInfo } from './serverInfo.js';
 import { recoverSetup } from '../core/setupTransaction.js';
 import { ensureRadarAssets } from '../core/radarAssets.js';
-import { syncRadarPlugin, writeRadarPluginConfig } from '../core/radarPlugin.js';
+import { installSkinsPlugin, skinsPluginVersion } from '../core/skinsPlugin.js';
+import { radarPluginVersion, syncRadarPlugin, writeRadarPluginConfig } from '../core/radarPlugin.js';
 
 /** "mp_maxrounds = 4" (CS2 may add flags/help after the value): the limits found in an RCON answer. */
 export function parseRoundLimits(out: string): { maxRounds?: number; otMaxRounds?: number } {
@@ -48,6 +49,8 @@ export interface AppContext {
   uiDir: string;
   /** Build of plugin/PixelLanRadar shipped with the app (missing in dev clones without `dotnet publish`). */
   radarPluginDir?: string;
+  /** Built PixelSkins plugin (pixelskins/plugin). */
+  skinsPluginDir?: string;
   /** Live scoreboard server (separate port, LAN-visible). */
   live?: {
     port: number;
@@ -141,11 +144,12 @@ export function createApp(ctx: AppContext) {
 
   app.get('/api/status', wrap(async (_req, res) => {
     const p = await paths();
-    const [servers, faceit, cs2, plugins, skinsActive] = await Promise.all([
+    const [servers, faceit, cs2, plugins, skinsActive, skins, radar] = await Promise.all([
       findDedicatedServers(p), isFaceitRunning(), readInstalledCs2(p), readInstallMarker(p), isSkinsPluginActive(p),
+      skinsPluginVersion(p), radarPluginVersion(p),
     ]);
     const readiness = ctx.serverInfo ? await ctx.serverInfo() : null;
-    res.json({ running: servers.length > 0, faceit, cs2, plugins, skinsActive, setupRunning: job.running, readiness });
+    res.json({ running: servers.length > 0, faceit, cs2, plugins, ownPlugins: { skins, radar }, skinsActive, setupRunning: job.running, readiness });
   }));
 
   app.get('/api/settings', wrap(async (_req, res) => {
@@ -226,6 +230,7 @@ export function createApp(ctx: AppContext) {
     paths: serverPaths(settings.serverDir),
     settings,
     live: ctx.live ? { exe: process.execPath, port: ctx.live.port } : undefined,
+    skinsPluginDir: ctx.skinsPluginDir,
     updateSettings: (patch: Partial<Settings>) => ctx.settings.update(patch),
   });
 
@@ -236,7 +241,7 @@ export function createApp(ctx: AppContext) {
     Object.assign(job, { running: true, step: 0, total: 8, title: 'Starting', logs: [], progress: null, error: null, startedAt: new Date().toISOString(), finishedAt: null, startAfter });
     log(`Plugin versions from ${source} manifest (verified ${manifest.verifiedAt}).`);
     runSetup(
-      { paths: serverPaths(settings.serverDir), manifest, cfgTemplatesDir: ctx.cfgTemplatesDir },
+      { paths: serverPaths(settings.serverDir), manifest, cfgTemplatesDir: ctx.cfgTemplatesDir, skinsPluginDir: ctx.skinsPluginDir },
       { updateCs2, skinsEnabled: settings.skinsEnabled, pluginsEnabled: settings.pluginsEnabled, backupPolicy: { keepCount: settings.setupBackupKeepCount, maxMB: settings.setupBackupMaxMB } },
       {
         log,
@@ -315,6 +320,12 @@ export function createApp(ctx: AppContext) {
     await syncArchive();
     // New or missing cfgs (presets, server.cfg) reach servers installed by an older version without a Setup run.
     await syncCfgTemplates(ctx.cfgTemplatesDir, input.paths.cfgDir).catch((err: Error) => log(`Server cfgs: ${err.message}`));
+    // Our own plugins are kept in step with the app at every start (no Setup needed).
+    if (s.pluginsEnabled) {
+      await installSkinsPlugin(input.paths, ctx.skinsPluginDir, skins)
+        .then((ok) => { if (!ok && skins) log('PixelSkins plugin not bundled with this build: no skins.'); })
+        .catch((err: Error) => log(`PixelSkins plugin: ${err.message}`));
+    }
     // Live radar plugin: kept in step with the app at every start (no Setup needed). Loads with CounterStrikeSharp.
     if (s.pluginsEnabled && ctx.live && ctx.radarPluginDir) {
       const radarDir = ctx.radarPluginDir;

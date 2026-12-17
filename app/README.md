@@ -44,7 +44,7 @@ npm run serve        # headless panel (servers without a desktop); see scripts/l
 - **steamcmd** (`steamcmd_linux.tar.gz`, `steamcmd.sh`) is 32-bit: it needs `lib32gcc-s1` (Debian/Ubuntu).
   The doctor checks it and its fix installs it through `pkexec` (password prompt).
 - **Plugins:** MetaMod `-linux.tar.gz` and CounterStrikeSharp `-with-runtime-linux-` zip, verified against
-  `sha256Linux` in `manifest.json` (Inventory Simulator is the same package on both OSes). `.tar.gz` is extracted
+  `sha256Linux` in `manifest.json`. `.tar.gz` is extracted
   with the system `tar` after the listing is checked (no links, no paths outside the folder).
 - **Start:** the server is spawned detached (own session, survives the app quitting) with
   `LD_LIBRARY_PATH=game/bin/linuxsteamrt64`; its console goes to `<serverDir>/lan-host/cs2-console.log`

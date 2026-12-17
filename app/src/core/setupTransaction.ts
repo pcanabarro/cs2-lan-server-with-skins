@@ -93,7 +93,7 @@ export async function recoverSetup(p: ServerPaths): Promise<void> {
 
 /** SteamCMD validate can reset these files too; restore the host's versions before applying settings. */
 export async function restoreHostCfgs(p: ServerPaths, backup: string): Promise<void> {
-  for (const name of ['server.cfg', 'InventorySimulator/config.cfg']) {
+  for (const name of ['server.cfg', 'PixelSkins/config.cfg']) {
     const src = path.join(backup, 'cfg', name);
     if (!(await exists(src))) continue;
     const dest = path.join(p.cfgDir, name);

@@ -17,17 +17,116 @@ const SORTERS = {
     aces: (p) => p.multiKills[4],
 };
 
+// ---------- filter: the server computes the whole page for a period and/or some matches ----------
+
+const statsFilter = { period: 'all', matches: 'all', from: '', to: '', picked: new Set() };
+
+/** Period as [from, to] in ms, in the visitor's own days. */
+function statsRange() {
+    const { period, from, to } = statsFilter;
+    const midnight = new Date().setHours(0, 0, 0, 0);
+    if (period === 'today') return [midnight, null];
+    if (period === '7' || period === '30') return [new Date(midnight).setDate(new Date(midnight).getDate() - Number(period) + 1), null];
+    if (period !== 'custom') return [null, null];
+    return [from ? new Date(`${from}T00:00:00`).getTime() : null, to ? new Date(`${to}T23:59:59.999`).getTime() : null];
+}
+
+function statsQuery() {
+    const query = new URLSearchParams();
+    const [from, to] = statsRange();
+    if (from) query.set('from', from);
+    if (to) query.set('to', to);
+    if (statsFilter.matches === 'pick') {
+        if (statsFilter.picked.size) query.set('ids', [...statsFilter.picked].join(','));
+    } else if (statsFilter.matches !== 'all') query.set('last', statsFilter.matches);
+    const text = query.toString();
+    return text && `?${text}`;
+}
+
+function applyStatsFilter() {
+    // Player ids belong to one report.
+    openPlayer = null;
+    renderStatsFilter();
+    loadStats(true);
+}
+
+function renderStatsFilter() {
+    const { period, matches } = statsFilter;
+    $('statsFilter').hidden = !stats?.choices.length;
+    document.querySelectorAll('#statsPeriod button').forEach((b) => b.classList.toggle('on', b.dataset.period === period));
+    document.querySelectorAll('#statsMatches button').forEach((b) => b.classList.toggle('on', b.dataset.matches === matches));
+    $('statsDates').hidden = period !== 'custom';
+    $('statsClear').hidden = period === 'all' && matches === 'all';
+    $('statsPicker').hidden = matches !== 'pick';
+    if (matches === 'pick') renderMatchPicker();
+}
+
+function renderMatchPicker() {
+    const [from, to] = statsRange();
+    const list = (stats?.choices ?? []).filter((m) => m.startedAt >= (from ?? 0) && m.startedAt <= (to ?? Infinity));
+    const box = $('statsPicker');
+    // Same list as before (30 s refresh): keep the scroll and the focus.
+    const key = list.map((m) => `${m.id}${m.score}`).join();
+    if (box.dataset.key !== key) {
+        box.dataset.key = key;
+        box.replaceChildren(...(list.length ? list.map((m) => {
+            const row = el('label', undefined, 'pick');
+            const input = document.createElement('input');
+            input.type = 'checkbox';
+            input.value = m.id;
+            row.append(input, el('strong', mapName(m.map)), el('span', `${m.score[0]}:${m.score[1]}`, 'pick-score'), el('span', fmtDateTime(m.startedAt), 'muted small'));
+            return row;
+        }) : [el('p', 'No matches in this period.', 'muted')]));
+    }
+    box.querySelectorAll('input').forEach((i) => { i.checked = statsFilter.picked.has(i.value); });
+}
+
+$('statsPeriod').addEventListener('click', (e) => {
+    const period = e.target.closest('button')?.dataset.period;
+    if (!period) return;
+    statsFilter.period = period;
+    statsFilter.picked.clear(); // may be outside the new period
+    applyStatsFilter();
+});
+$('statsMatches').addEventListener('click', (e) => {
+    const matches = e.target.closest('button')?.dataset.matches;
+    if (!matches) return;
+    statsFilter.matches = matches;
+    applyStatsFilter();
+});
+$('statsPicker').addEventListener('change', (e) => {
+    if (e.target.checked) statsFilter.picked.add(e.target.value);
+    else statsFilter.picked.delete(e.target.value);
+    applyStatsFilter();
+});
+for (const [id, key] of [['statsFrom', 'from'], ['statsTo', 'to']]) {
+    $(id).addEventListener('change', () => {
+        statsFilter[key] = $(id).value;
+        statsFilter.picked.clear();
+        applyStatsFilter();
+    });
+}
+$('statsClear').addEventListener('click', () => {
+    Object.assign(statsFilter, { period: 'all', matches: 'all', from: '', to: '' });
+    statsFilter.picked.clear();
+    $('statsFrom').value = $('statsTo').value = '';
+    applyStatsFilter();
+});
+
 async function loadStats(force) {
     if (!force && stats && Date.now() - statsLoadedAt < 20_000) return;
+    const query = statsQuery();
     try {
-        const res = await fetch('/api/stats', { cache: 'no-store' });
+        const res = await fetch(`/api/stats${query}`, { cache: 'no-store' });
         const data = await res.json();
+        if (query !== statsQuery()) return; // the filter changed meanwhile: a newer request is on its way
         statsLoadedAt = Date.now();
         if (!data.available) {
             showStatsEmpty(data.error ? `Stats are unavailable: ${data.error}` : 'Stats open when the host app is running.');
             return;
         }
         stats = data;
+        renderStatsFilter();
         renderStats();
     } catch {
         if (!stats) showStatsEmpty('Could not load the stats. Retrying...');
@@ -41,11 +140,17 @@ function showStatsEmpty(text) {
 }
 
 function renderStats() {
+    if (!stats.totals.matches && statsQuery()) {
+        $('statsSub').textContent = 'Every match played on this server.';
+        return showStatsEmpty('No matches with these filters.');
+    }
     if (!stats.totals.matches) return showStatsEmpty('No matches yet. Stats show up here after the first round of a match is played (after warmup).');
     $('statsEmpty').hidden = true;
     $('statsBody').hidden = false;
     const t = stats.totals;
-    $('statsSub').textContent = `${t.matches} match${t.matches === 1 ? '' : 'es'} on this server. Updated ${new Date(stats.generatedAt).toLocaleTimeString(I18N.locale())}.`;
+    $('statsSub').textContent = statsQuery()
+        ? `Showing ${t.matches} of ${stats.choices.length} matches. Updated ${new Date(stats.generatedAt).toLocaleTimeString(I18N.locale())}.`
+        : `${t.matches} match${t.matches === 1 ? '' : 'es'} on this server. Updated ${new Date(stats.generatedAt).toLocaleTimeString(I18N.locale())}.`;
 
     const tiles = [
         ['Matches', t.matches], ['Rounds', t.rounds], ['Kills', t.kills], ['Headshots', t.headshotPercent === null ? '-' : `${t.headshotPercent}%`],

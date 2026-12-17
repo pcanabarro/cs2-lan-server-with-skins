@@ -21,6 +21,8 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true # pixelskins/: the skins plugin
 
       - uses: actions/setup-node@v4
         with:
@@ -43,6 +45,9 @@ jobs:
       - name: Build radar plugin
         working-directory: plugin/PixelLanRadar
         run: dotnet publish -c Release -o bin/publish
+      - name: Build PixelSkins plugin
+        working-directory: pixelskins/plugin
+        run: dotnet publish -c Release -o bin/publish
       - run: npm ci
       - run: npm test
       - name: Build and publish installer
@@ -59,6 +64,8 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true # pixelskins/: the skins plugin
 
       - uses: actions/setup-node@v4
         with:
@@ -72,6 +79,9 @@ jobs:
       # Live radar plugin (CounterStrikeSharp): bundled with the app as plugins/PixelLanRadar.
       - name: Build radar plugin
         working-directory: plugin/PixelLanRadar
+        run: dotnet publish -c Release -o bin/publish
+      - name: Build PixelSkins plugin
+        working-directory: pixelskins/plugin
         run: dotnet publish -c Release -o bin/publish
       - run: npm ci
       - run: npm test

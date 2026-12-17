@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import { createServer, type Server } from 'node:http';
 import express, { type Express, type Request, type Response } from 'express';
+import { BoundedCache } from '../core/boundedCache.js';
 import { MatchState } from '../core/live/match.js';
 import { isPrivateIpv4 } from '../core/publicIp.js';
 import {
@@ -10,6 +11,7 @@ import {
 } from '../core/veto.js';
 import { PublicMatchView } from '../core/live/publicView.js';
 import { buildRadarFrame, parseRadarPayload, RadarFeed, type RadarFrame } from '../core/live/radar.js';
+import { parseStatsFilter, type StatsFilter } from '../core/stats.js';
 import { isTrustedHostRequest, markAdminRequest } from './security.js';
 import { validSavedVeto } from './vetoStorage.js';
 
@@ -23,6 +25,7 @@ import type { PublicServerInfo } from './serverInfo.js';
 /** Port 80 so friends just type http://<pc>.local; FALLBACK_LIVE_PORT when 80 is taken (IIS, Skype, ...). */
 export const DEFAULT_LIVE_PORT = 80;
 export const FALLBACK_LIVE_PORT = 3001;
+const SKINS_SITE_URL = 'https://skin.canabarro.me/';
 
 export interface LiveServerOptions {
   publicPolicy?: () => { eventMode: boolean; spectatorDelaySeconds: number; showHealthMoney?: boolean; showRadar?: boolean; language?: string };
@@ -71,8 +74,8 @@ function sameOriginRequest(req: Request): boolean {
 
 /** What the control panel lends the public page (it owns the paths and the RCON password). */
 export interface PublicHooks {
-  /** Stats report for the Stats tab (names only, no SteamIDs). */
-  stats?: (before?: number) => Promise<unknown>;
+  /** Reads the matches for the Stats tab; the function returned builds the report for a filter (names only, no SteamIDs). */
+  stats?: (before?: number) => Promise<(filter: StatsFilter) => unknown>;
   /** Persist the veto (null = none). */
   saveVeto?: (veto: SavedVeto | null) => Promise<void>;
   /** The veto saved before the app restarted. */
@@ -105,6 +108,11 @@ export function createLiveApp(opts: LiveServerOptions) {
   const match = opts.match ?? new MatchState();
   const app = express();
   app.disable('x-powered-by');
+  // Short address of the skins site on the LAN. Redirected, not proxied: the Steam sign-in needs its HTTPS address.
+  app.use((req, res, next) => {
+    if (isSkinsHost(req.headers.host)) res.set('Cache-Control', 'no-store').redirect(SKINS_SITE_URL);
+    else next();
+  });
   const policy = () => opts.publicPolicy?.() ?? { eventMode: false, spectatorDelaySeconds: 30 };
   const delay = () => policy().eventMode ? Math.max(15, Math.min(300, policy().spectatorDelaySeconds || 30)) : 0;
   const view = new PublicMatchView();
@@ -276,14 +284,22 @@ export function createLiveApp(opts: LiveServerOptions) {
 
   // ---------- stats ----------
   const hooks: PublicHooks = {};
-  let statsCache: { at: number; delay: number; value: Promise<unknown> } | null = null;
-  app.get('/api/stats', async (_req, res) => {
+  let statsCache: { at: number; delay: number; build: Promise<(filter: StatsFilter) => unknown>; reports: BoundedCache<string, unknown> } | null = null;
+  app.get('/api/stats', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     if (!hooks.stats) return res.json({ available: false });
     const seconds = delay();
-    if (!statsCache || statsCache.delay !== seconds || Date.now() - statsCache.at > 15_000) statsCache = { at: Date.now(), delay: seconds, value: hooks.stats(seconds ? Date.now() - seconds * 1000 : undefined) };
+    if (!statsCache || statsCache.delay !== seconds || Date.now() - statsCache.at > 15_000) {
+      statsCache = { at: Date.now(), delay: seconds, build: hooks.stats(seconds ? Date.now() - seconds * 1000 : undefined), reports: new BoundedCache(32) };
+    }
+    const cache = statsCache;
     try {
-      res.json({ available: true, ...((await statsCache.value) as object) });
+      const filter = parseStatsFilter(req.query);
+      const key = JSON.stringify(filter);
+      const build = await cache.build;
+      const report = cache.reports.get(key) ?? build(filter);
+      cache.reports.set(key, report);
+      res.json({ available: true, ...(report as object) });
     } catch (err) {
       statsCache = null;
       res.status(500).json({ available: false, error: (err as Error).message });
@@ -471,6 +487,11 @@ export function createLiveApp(opts: LiveServerOptions) {
     return true;
   };
   return { app, match, setServerInfo, setPanel, setHooks, getVeto, recordResult, setResult, vetoHost, teamNames, setKnife, setKnifeStart };
+}
+
+/** http://skin/ and http://skin.local (mDNS), or http://skin.lan (needs a DNS entry on the router). */
+export function isSkinsHost(header: string | undefined): boolean {
+  return /^skins?(\.(lan|local))?$/.test(hostNameOf(header) ?? '');
 }
 
 /** The name in a Host header ("lan", "lan.local"), or null for IPs, localhost and odd values. */

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Servidor CS2 de LAN com skins (MetaMod + CounterStrikeSharp + Inventory Simulator) e o app **PixelLan Host**
+Servidor CS2 de LAN com skins (MetaMod + CounterStrikeSharp + PixelSkins) e o app **PixelLan Host**
 (`app/`, Electron) que substitui os `.bat` (alternativa manual em `scripts/`: `setup-server.bat`, `start-competitive.bat`,
 `start-deathmatch-bots.bat`; `web-ui/`, `start_ui.bat` e `legacy/` foram removidos). Plano, decisões e o que já foi feito em cada fase:
 `AI/PLAN-lan-host-app.md`. Detalhes do app (comandos, módulos): `app/README.md`.
@@ -41,6 +41,13 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
   Copiar a DLL com o servidor ligado já recarrega o plugin sozinho; `css_plugins load` em seguida carrega em dobro.
   Armadilhas do CS2/CSSharp: linhas `money change` do log trazem o ID de conexão +1 (nunca usar como identidade);
   arrays de `Vector` (`CInferno.FirePositions`) lançam exceção, ler como `float` com `Schema.GetFixedArray<float>`.
+- Branch `feat/pixelskins` (2026-12-17, não mergeado, sai de `feat/live-radar`): **PixelSkins** substitui o Inventory Simulator.
+  Site (Docker) e plugin ficam no repositório próprio `pcanabarro/pixelskins` (`site/` e `plugin/`), aqui como submódulo em `pixelskins/`.
+  Mudou algo neles: commit e push lá, depois avance o submódulo aqui. Clone: `--recurse-submodules` (ou `git submodule update --init`).
+  Plugin: Inventory Simulator 3.8.4 modificado, cvars ainda `invsim_*`, embutido no app a partir de `pixelskins/plugin/bin/publish`:
+  `core/skinsPlugin.ts` copia no Setup e a cada Start e move o InventorySimulator para `plugins/disabled`. Cfg: `cfg/PixelSkins/`.
+  Site no ar: `https://skin.canabarro.me` (servidor Linux, Cloudflare Tunnel). O `Setup` não altera um `config.cfg` que já existe no servidor.
+  Assinaturas novas pós-update do CS2 agora exigem release do app. `manifest.json` mantém `inventorySimulator` para apps até 1.2.x.
 - Pendente: reiniciar o app no meio da partida perde o estado ao vivo (volta no próximo Match_Start).
 - Release: criar antes com `gh release create vX.Y.Z --target <sha> --notes-file ...` (a tag dispara o build). Se o
   electron-builder criar a release, ele pode criar duas e dividir os arquivos.

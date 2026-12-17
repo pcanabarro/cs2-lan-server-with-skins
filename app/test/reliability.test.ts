@@ -84,7 +84,7 @@ describe('package validation', () => {
     expect(isSafeZipPath('addons/counterstrikesharp/plugin.dll')).toBe(true);
   });
   it('rejects malformed hashes in the manifest', () => {
-    expect(() => validateManifest({ metamod: '2.0.0-git1494', counterstrikesharp: '1.0.381', inventorySimulator: '3.8.3', verifiedAt: '2026-12-01', sha256: { metamod: 'not-a-hash' } })).toThrow(/SHA-256/);
+    expect(() => validateManifest({ metamod: '2.0.0-git1494', counterstrikesharp: '1.0.381', verifiedAt: '2026-12-01', sha256: { metamod: 'not-a-hash' } })).toThrow(/SHA-256/);
   });
 });
 

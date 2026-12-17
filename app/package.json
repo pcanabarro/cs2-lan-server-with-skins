@@ -64,6 +64,10 @@
       {
         "from": "../plugin/PixelLanRadar/bin/publish",
         "to": "plugins/PixelLanRadar"
+      },
+      {
+        "from": "../plugin/PixelSkins/bin/publish",
+        "to": "plugins/PixelSkins"
       }
     ],
     "win": {

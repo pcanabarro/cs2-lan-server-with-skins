@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- PixelSkins: Inventory Simulator (MIT, Ian Lucas) with PixelLan changes. See README.md. Built by CI and shipped inside the app. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>PixelSkins</AssemblyName>
+    <RootNamespace>InventorySimulator</RootNamespace>
+    <Version>1.0.0</Version>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Same version as "counterstrikesharp" in manifest.json; the server provides the API at runtime. -->
+    <PackageReference Include="CounterStrikeSharp.API" Version="1.0.381">
+      <ExcludeAssets>runtime</ExcludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <None Include="source/InventorySimulator/lang/*.json" Link="lang/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="gamedata/*.json" Link="gamedata/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="License.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- The app compares this file with the installed copy to know when to update the plugin. -->
+  <Target Name="WriteVersionFile" AfterTargets="Publish">
+    <WriteLinesToFile File="$(PublishDir)VERSION" Lines="$(Version)" Overwrite="true" />
+  </Target>
+</Project>

@@ -1,18 +1,21 @@
 import fs from 'node:fs/promises';
 
-/** Plugin versions known to work together with a CS2 patch. Kept in /manifest.json. */
+/**
+ * Plugin versions known to work together with a CS2 patch. Kept in /manifest.json.
+ * The file still lists "inventorySimulator" for apps up to 1.2.x, which refuse a manifest without it. PixelSkins
+ * (plugin/PixelSkins) replaced it and ships inside the app.
+ */
 export interface PluginManifest {
   cs2PatchVersion?: string;
   metamod: string;
   counterstrikesharp: string;
-  inventorySimulator: string;
   verifiedAt: string;
-  sha256?: Record<'metamod' | 'counterstrikesharp' | 'inventorySimulator', string>;
+  sha256?: Record<'metamod' | 'counterstrikesharp', string>;
   /** Hashes of the Linux packages (MetaMod .tar.gz, CounterStrikeSharp linux zip). */
-  sha256Linux?: Record<'metamod' | 'counterstrikesharp' | 'inventorySimulator', string>;
+  sha256Linux?: Record<'metamod' | 'counterstrikesharp', string>;
 }
 
-export type PluginKey = 'metamod' | 'counterstrikesharp' | 'inventorySimulator';
+export type PluginKey = 'metamod' | 'counterstrikesharp';
 
 /** The hashes for the packages this OS downloads. */
 export function packageHashes(m: PluginManifest, platform: 'win32' | 'linux' = process.platform === 'linux' ? 'linux' : 'win32'): PluginManifest['sha256'] {
@@ -21,10 +24,9 @@ export function packageHashes(m: PluginManifest, platform: 'win32' | 'linux' = p
 
 export const REMOTE_MANIFEST_URL = 'https://raw.githubusercontent.com/pcanabarro/cs2-lan-server-with-skins/master/manifest.json';
 
-const VERSION_RULES: Record<'metamod' | 'counterstrikesharp' | 'inventorySimulator', RegExp> = {
+const VERSION_RULES: Record<'metamod' | 'counterstrikesharp', RegExp> = {
   metamod: /^2\.0\.0-git\d+$/,
   counterstrikesharp: /^1\.0\.\d+$/,
-  inventorySimulator: /^\d+\.\d+\.\d+$/,
 };
 
 export function validateManifest(value: unknown): PluginManifest {
@@ -48,7 +50,6 @@ export function validateManifest(value: unknown): PluginManifest {
     cs2PatchVersion: typeof m.cs2PatchVersion === 'string' ? m.cs2PatchVersion : undefined,
     metamod: m.metamod as string,
     counterstrikesharp: m.counterstrikesharp as string,
-    inventorySimulator: m.inventorySimulator as string,
     verifiedAt: m.verifiedAt,
     ...(sha256 ? { sha256 } : {}),
     ...(sha256Linux ? { sha256Linux } : {}),
@@ -58,7 +59,6 @@ export function validateManifest(value: unknown): PluginManifest {
 export interface PluginDownloads {
   metamod: string;
   counterstrikesharp: string;
-  inventorySimulator: string;
 }
 
 export function pluginDownloads(m: PluginManifest, platform: 'win32' | 'linux' = process.platform === 'linux' ? 'linux' : 'win32'): PluginDownloads {
@@ -66,7 +66,6 @@ export function pluginDownloads(m: PluginManifest, platform: 'win32' | 'linux' =
   return {
     metamod: `https://mms.alliedmods.net/mmsdrop/2.0/mmsource-${m.metamod}-${linux ? 'linux.tar.gz' : 'windows.zip'}`,
     counterstrikesharp: `https://github.com/roflmuffin/CounterStrikeSharp/releases/download/v${m.counterstrikesharp}/counterstrikesharp-with-runtime-${linux ? 'linux' : 'windows'}-${m.counterstrikesharp}.zip`,
-    inventorySimulator: `https://github.com/ianlucas/cs2-css-inventory-simulator/releases/download/${m.inventorySimulator}/InventorySimulator-v${m.inventorySimulator}.zip`,
   };
 }
 

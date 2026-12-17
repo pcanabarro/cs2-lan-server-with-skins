@@ -4,9 +4,9 @@ import { downloadFile, extractArchive } from './download.js';
 import { packageHashes, pluginDownloads, type PluginManifest } from './manifest.js';
 import type { ServerPaths } from './paths.js';
 
-export const SKINS_PLUGIN = 'InventorySimulator';
-/** Old plugins that crash with current CS2 builds. They are moved to plugins/disabled. */
-export const LEGACY_PLUGINS = ['MatchZy', 'MenuManagerCore', 'PlayerSettings', 'WeaponPaints'];
+export const SKINS_PLUGIN = 'PixelSkins';
+/** Plugins that crash with current CS2 builds, plus the one PixelSkins replaced. They are moved to plugins/disabled. */
+export const LEGACY_PLUGINS = ['MatchZy', 'MenuManagerCore', 'PlayerSettings', 'WeaponPaints', 'InventorySimulator'];
 
 export interface InstallMarker extends PluginManifest {
   installedAt: string;
@@ -19,7 +19,6 @@ export async function installPlugins(paths: ServerPaths, manifest: PluginManifes
   const packages: Array<[string, string, string]> = [
     ['MetaMod:Source', manifest.metamod, urls.metamod],
     ['CounterStrikeSharp', manifest.counterstrikesharp, urls.counterstrikesharp],
-    ['Inventory Simulator', manifest.inventorySimulator, urls.inventorySimulator],
   ];
   // Download everything first so a broken URL never leaves a half-updated server.
   const zips: string[] = [];
@@ -27,7 +26,7 @@ export async function installPlugins(paths: ServerPaths, manifest: PluginManifes
     log(`Downloading ${name} ${version}...`);
     const ext = url.endsWith('.tar.gz') ? '.tar.gz' : '.zip';
     const zip = path.join(paths.tempDir, `${name.replace(/[^a-z]/gi, '').toLowerCase()}-${version}${ext}`);
-    const key = (['metamod', 'counterstrikesharp', 'inventorySimulator'] as const)[i];
+    const key = (['metamod', 'counterstrikesharp'] as const)[i];
     await downloadFile(url, zip, fetch, { sha256: hashes[key] });
     zips.push(zip);
   }
@@ -38,7 +37,7 @@ export async function installPlugins(paths: ServerPaths, manifest: PluginManifes
       extractArchive(zips[i], staging);
     }
     for (const name of await fs.readdir(staging)) if (name !== 'addons' && name !== 'cfg') throw new Error('Package contains files outside the recoverable plugin/config scope.');
-    for (const required of ['addons/metamod', 'addons/counterstrikesharp', 'addons/counterstrikesharp/plugins/InventorySimulator/InventorySimulator.dll']) await fs.access(path.join(staging, required));
+    for (const required of ['addons/metamod', 'addons/counterstrikesharp']) await fs.access(path.join(staging, required));
     // Preserve configs already customized by the host; binary files are replaced.
     await fs.cp(staging, paths.csgoDir, { recursive: true, force: true, filter: async (src, dest) => {
       const rel = path.relative(staging, src).replace(/\\/g, '/');
@@ -46,7 +45,6 @@ export async function installPlugins(paths: ServerPaths, manifest: PluginManifes
       const existing = await fs.stat(dest).catch(() => null);
       return !existing?.isFile();
     } });
-    await fs.rm(path.join(paths.cssDisabledPluginsDir, SKINS_PLUGIN), { recursive: true, force: true });
   } finally {
     await fs.rm(staging, { recursive: true, force: true });
   }

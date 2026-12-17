@@ -1,0 +1,14 @@
+{
+  "invsim.welcome": "{0} {green}Use !ws to reload/change your skins. Access {1}!",
+  "invsim.announce": "{0} {green}Access {1} to change your skins.",
+  "invsim.ws_new": "{0} {green}Your skins are being refreshed. Access {1}!",
+  "invsim.ws_in_progress": "{0} {green}Your skins are being refreshed.",
+  "invsim.ws_cooldown": "{0} {green}Please wait {1} seconds to refresh your skins again.",
+  "invsim.ws_completed": "{0} {green}Your skins have been refreshed.",
+  "invsim.spray_cooldown": "{0}You cannot spray right now. Please wait {1} seconds.",
+  "invsim.spray_charges": "{0}Charges remaining: {1}",
+  "invsim.spray_charges_empty": "{0}Your graffiti has run out of charges and was removed.",
+  "invsim.login_in_progress": "{0}Trying to authenticate to your inventory...",
+  "invsim.login": "{0}Access {1} to view your inventory.",
+  "invsim.login_failed": "{0}Unable to authenticate to your inventory, please try again later."
+}

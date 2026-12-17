@@ -10,7 +10,7 @@ import { defaultSettings } from '../src/core/settings.js';
 import { compareVersions, parsePortOwners, parseUpToDateResponse } from '../src/core/system.js';
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
-const manifest = { cs2PatchVersion: '1.42.0.1', metamod: '2.0.0-git1494', counterstrikesharp: '1.0.381', inventorySimulator: '3.8.3', verifiedAt: '2026-12-01' };
+const manifest = { cs2PatchVersion: '1.42.0.1', metamod: '2.0.0-git1494', counterstrikesharp: '1.0.381', verifiedAt: '2026-12-01' };
 
 /** A healthy machine; each test breaks one thing. */
 function probes(over: Partial<DoctorProbes> = {}): DoctorProbes {
@@ -58,10 +58,10 @@ describe('doctor', () => {
   });
 
   it('mentions newer plugin releases without warning or installing them', async () => {
-    const checks = await runDoctor(input(), probes({ latestPlugins: async () => ({ metamod: '2.0.0-git1494', counterstrikesharp: '1.0.381', inventorySimulator: '3.8.4' }) }));
+    const checks = await runDoctor(input(), probes({ latestPlugins: async () => ({ metamod: '2.0.0-git1494', counterstrikesharp: '1.0.382' }) }));
     const check = byId(checks)['plugins-latest'];
     expect(check).toMatchObject({ status: 'ok', info: true });
-    expect(check.message).toContain('Inventory Simulator 3.8.3 → 3.8.4');
+    expect(check.message).toContain('CounterStrikeSharp 1.0.381 → 1.0.382');
     expect(check.fix).toBeUndefined();
   });
 

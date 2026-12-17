@@ -50,7 +50,11 @@ async function refreshStatus() {
 
         $('infoCs2').textContent = s.cs2.installed ? `${s.cs2.patchVersion ?? '?'} (${s.cs2.versionDate ?? '?'})` : 'not installed';
         $('infoPlugins').textContent = s.plugins
-            ? `CSS ${s.plugins.counterstrikesharp} · MM ${s.plugins.metamod} · InvSim ${s.plugins.inventorySimulator}`
+            ? [
+                `CSS ${s.plugins.counterstrikesharp}`, `MM ${s.plugins.metamod}`,
+                s.ownPlugins?.skins && `PixelSkins ${s.ownPlugins.skins}`,
+                s.ownPlugins?.radar && `Radar ${s.ownPlugins.radar}`,
+            ].filter(Boolean).join(' · ')
             : 'not installed by the app yet';
         $('infoSkins').textContent = s.skinsActive ? 'ON' : 'OFF';
         $('installAlert').classList.toggle('show', !s.cs2.installed);
@@ -212,7 +216,7 @@ async function loadManifestInfo() {
     $('manifestInfo').textContent =
         `Plugin versions (${m.source === 'remote' ? 'from GitHub' : 'bundled with the app'}, verified ${m.manifest.verifiedAt}` +
         `${m.manifest.cs2PatchVersion ? ` for CS2 ${m.manifest.cs2PatchVersion}` : ''}): ` +
-        `MetaMod ${m.manifest.metamod}, CounterStrikeSharp ${m.manifest.counterstrikesharp}, Inventory Simulator ${m.manifest.inventorySimulator}.`;
+        `MetaMod ${m.manifest.metamod}, CounterStrikeSharp ${m.manifest.counterstrikesharp}. PixelSkins comes with the app.`;
 }
 
 // ---------- settings ----------

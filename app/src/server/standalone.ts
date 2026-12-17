@@ -50,6 +50,7 @@ const app = createApp({
   archiveIntervalMs: 20_000,
   bundledManifestPath: path.join(repoRoot, 'manifest.json'),
   cfgTemplatesDir: path.join(repoRoot, 'cfg'),
+  skinsPluginDir: path.join(repoRoot, 'plugin', 'PixelSkins', 'bin', 'publish'),
   radarPluginDir: path.join(repoRoot, 'plugin', 'PixelLanRadar', 'bin', 'publish'),
   uiDir: path.join(appRoot, 'ui'),
 });

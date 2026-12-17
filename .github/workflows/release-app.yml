@@ -43,6 +43,9 @@ jobs:
       - name: Build radar plugin
         working-directory: plugin/PixelLanRadar
         run: dotnet publish -c Release -o bin/publish
+      - name: Build PixelSkins plugin
+        working-directory: plugin/PixelSkins
+        run: dotnet publish -c Release -o bin/publish
       - run: npm ci
       - run: npm test
       - name: Build and publish installer
@@ -72,6 +75,9 @@ jobs:
       # Live radar plugin (CounterStrikeSharp): bundled with the app as plugins/PixelLanRadar.
       - name: Build radar plugin
         working-directory: plugin/PixelLanRadar
+        run: dotnet publish -c Release -o bin/publish
+      - name: Build PixelSkins plugin
+        working-directory: plugin/PixelSkins
         run: dotnet publish -c Release -o bin/publish
       - run: npm ci
       - run: npm test

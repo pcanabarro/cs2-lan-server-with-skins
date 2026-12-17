@@ -34,22 +34,17 @@ done
 Regras de escolha:
 - **MetaMod**: a última tag `2.0.0.NNNN` (ignore a linha `1.12.x`, que é do CS:GO). `METAMOD_VERSION=2.0.0-gitNNNN`.
 - **CounterStrikeSharp**: a última `v1.0.NNN`. `COUNTERSTRIKESHARP_VERSION=1.0.NNN` (sem o `v`). As release notes costumam citar "Game Update 1.4x.y.z"; compare com o `PatchVersion` do CS2.
-- **Inventory Simulator**: a última tag `X.Y.Z`. Confira se ela é compatível com o CSS escolhido:
-  ```bash
-  curl -s https://raw.githubusercontent.com/ianlucas/cs2-css-inventory-simulator/main/InventorySimulator.csproj | grep -E 'CounterStrikeSharp|TargetFramework'
-  ```
-  O `CounterStrikeSharp.API` exigido tem que ser **<=** o CSS que vai ser instalado.
+- **PixelSkins** (`plugin/PixelSkins`): é nosso, não é baixado. Compare a versão base citada no `README.md` dele com a última tag do `cs2-css-inventory-simulator`. Se houver versão nova (assinaturas em `gamedata/` ou correções em `source/`), traga o diff entre as duas tags para cá mantendo os trechos marcados `PixelSkins`, suba `Version` no `.csproj` e atualize o README dele. **Chega aos amigos só com uma release do app**, não pelo `manifest.json`.
 - Leia as release notes intermediárias atrás de breaking changes (`body` das releases).
 
 ## 3. Validar as URLs antes de editar
 
 Todas têm que responder `200`:
 ```bash
-MM=2.0.0-gitNNNN; CSS=1.0.NNN; IS=X.Y.Z
+MM=2.0.0-gitNNNN; CSS=1.0.NNN
 for u in \
   "https://mms.alliedmods.net/mmsdrop/2.0/mmsource-$MM-windows.zip" \
   "https://github.com/roflmuffin/CounterStrikeSharp/releases/download/v$CSS/counterstrikesharp-with-runtime-windows-$CSS.zip" \
-  "https://github.com/ianlucas/cs2-css-inventory-simulator/releases/download/$IS/InventorySimulator-v$IS.zip" \
   "https://mms.alliedmods.net/mmsdrop/2.0/mmsource-$MM-linux.tar.gz" \
   "https://github.com/roflmuffin/CounterStrikeSharp/releases/download/v$CSS/counterstrikesharp-with-runtime-linux-$CSS.zip"; do
   echo "$(curl -sIL -o /dev/null -w '%{http_code}' "$u") $u"; done
@@ -59,16 +54,16 @@ Se o build do MetaMod ainda não estiver no `mmsdrop`, use o build anterior que 
 
 ## 4. Atualizar os pins
 
-Edite **somente** as 3 variáveis e a linha `REM Verified on YYYY-MM-DD ...` em `scripts/setup-server.bat`. O arquivo é CRLF: use a ferramenta Edit e não reescreva o arquivo inteiro.
+Edite **somente** as 2 variáveis (MetaMod e CounterStrikeSharp) e a linha `REM Verified on YYYY-MM-DD ...` em `scripts/setup-server.bat`. O arquivo é CRLF: use a ferramenta Edit e não reescreva o arquivo inteiro.
 
-Atualize também o `manifest.json` na raiz com as mesmas versões, mais `cs2PatchVersion` (do `steam.inf`) e `verifiedAt`. É de lá que o app (`app/`) lê as versões: os amigos recebem a versão nova direto do GitHub quando ela chega no `master`. Os hashes também: `sha256` (pacotes Windows) **e** `sha256Linux` (MetaMod `-linux.tar.gz`, CSS `-linux-` zip; o Inventory Simulator é o mesmo zip nos dois). Baixe cada pacote e use `sha256sum`. As duas fontes **precisam** bater; rode `cd app && npx vitest run` para validar o formato.
+Atualize também o `manifest.json` na raiz com as mesmas versões, mais `cs2PatchVersion` (do `steam.inf`) e `verifiedAt`. É de lá que o app (`app/`) lê as versões: os amigos recebem a versão nova direto do GitHub quando ela chega no `master`. Os hashes também: `sha256` (pacotes Windows) **e** `sha256Linux` (MetaMod `-linux.tar.gz`, CSS `-linux-` zip). Deixe `inventorySimulator` e o hash dele como estão: só os apps até a 1.2.x usam. Baixe cada pacote e use `sha256sum`. As duas fontes **precisam** bater; rode `cd app && npx vitest run` para validar o formato.
 
 Confira se as cvars do plugin mudaram:
 ```bash
 curl -s https://raw.githubusercontent.com/ianlucas/cs2-css-inventory-simulator/main/Readme.txt | grep -E '^invsim_'
-grep -E '^invsim_' cfg/InventorySimulator/config.cfg
+grep -E '^invsim_' cfg/PixelSkins/config.cfg
 ```
-Remova de `cfg/InventorySimulator/config.cfg` as cvars que deixaram de existir. Cvars novas são opcionais.
+Remova de `cfg/PixelSkins/config.cfg` as cvars que deixaram de existir. Cvars novas são opcionais.
 
 ## 5. Rodar o setup
 
@@ -91,7 +86,7 @@ Pode levar de 10 a 30 min (o validate verifica uns 70 GB). Rode em background. S
    cmd.exe /c 'cd /d C:\Users\pedro\repos\lan-cs-plugin && scripts\start-competitive.bat de_mirage 1' > /dev/null 2>&1 &
    ```
    Espere a porta: `Get-NetTCPConnection -LocalPort 27015 -State Listen` deve mostrar `0.0.0.0`.
-4. Plugins: o log mais recente em `/mnt/c/cs2server/game/csgo/addons/counterstrikesharp/logs/` deve ter `Finished loading plugin InventorySimulator` e nenhum erro de gamedata/signature.
+4. Plugins: o log mais recente em `/mnt/c/cs2server/game/csgo/addons/counterstrikesharp/logs/` deve ter `Finished loading plugin PixelSkins` e nenhum erro de gamedata/signature.
 5. RCON, com o Node do Windows (é lá que está o `rcon-client`). Escreva um script temporário em `app/`, rode e apague:
    ```js
    const fs=require('fs'); const { Rcon } = require('rcon-client');

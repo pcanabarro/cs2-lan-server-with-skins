@@ -53,8 +53,8 @@ if exist "%TOKEN_FILE%" (
   if not defined STEAM_ACCOUNT_TOKEN set /p STEAM_ACCOUNT_TOKEN=<"%TOKEN_FILE%"
 )
 
-if exist "%CSGO_DIR%\addons\counterstrikesharp\plugins\InventorySimulator" (
-  set "EXTRA_CFG_ARGS=%EXTRA_CFG_ARGS% +exec InventorySimulator/config.cfg"
+if exist "%CSGO_DIR%\addons\counterstrikesharp\plugins\PixelSkins" (
+  set "EXTRA_CFG_ARGS=%EXTRA_CFG_ARGS% +exec PixelSkins/config.cfg"
 )
 
 REM FACEIT Anti-Cheat blocks launching a second cs2.exe ("Access denied").

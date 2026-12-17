@@ -46,7 +46,7 @@ for %%I in ("%~dp0..") do set "REPO_DIR=%%~fI\"
 
 set "METAMOD_ZIP=%TEMP_DIR%\metamod.zip"
 set "CSS_ZIP=%TEMP_DIR%\counterstrikesharp.zip"
-set "INVENTORYSIM_ZIP=%TEMP_DIR%\inventorysimulator.zip"
+set "PIXELSKINS_BUILD=%REPO_DIR%pixelskins\plugin\bin\publish"
 
 set "FAILED_STEP=not-set"
 
@@ -54,12 +54,10 @@ REM ==== PLUGIN VERSIONS (update these when CS2 gets a new patch) ====
 REM Verified on 2026-12-01 against GitHub releases.
 set "METAMOD_VERSION=2.0.0-git1494"
 set "COUNTERSTRIKESHARP_VERSION=1.0.381"
-set "INVENTORYSIM_VERSION=3.8.3"
 REM ==================================================================
 
 set "METAMOD_URL=https://mms.alliedmods.net/mmsdrop/2.0/mmsource-%METAMOD_VERSION%-windows.zip"
 set "COUNTERSTRIKESHARP_URL=https://github.com/roflmuffin/CounterStrikeSharp/releases/download/v%COUNTERSTRIKESHARP_VERSION%/counterstrikesharp-with-runtime-windows-%COUNTERSTRIKESHARP_VERSION%.zip"
-set "INVENTORYSIM_URL=https://github.com/ianlucas/cs2-css-inventory-simulator/releases/download/%INVENTORYSIM_VERSION%/InventorySimulator-v%INVENTORYSIM_VERSION%.zip"
 
 echo [1/9] Preparing folders...
 set "FAILED_STEP=1/9 prepare folders"
@@ -123,11 +121,10 @@ if not exist "%CSGO_DIR%" (
   goto :error
 )
 
-echo [4/9] Downloading MetaMod %METAMOD_VERSION%, CounterStrikeSharp %COUNTERSTRIKESHARP_VERSION%, and Inventory Simulator %INVENTORYSIM_VERSION%...
+echo [4/9] Downloading MetaMod %METAMOD_VERSION% and CounterStrikeSharp %COUNTERSTRIKESHARP_VERSION%...
 set "FAILED_STEP=4/9 download plugin packages"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri '%METAMOD_URL%' -OutFile '%METAMOD_ZIP%'" || goto :error
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri '%COUNTERSTRIKESHARP_URL%' -OutFile '%CSS_ZIP%'" || goto :error
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri '%INVENTORYSIM_URL%' -OutFile '%INVENTORYSIM_ZIP%'" || goto :error
 
 echo [5/9] Installing MetaMod + CounterStrikeSharp...
 set "FAILED_STEP=5/9 install MetaMod and CounterStrikeSharp"
@@ -149,15 +146,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "  Write-Host 'gameinfo.gi patched.';" ^
   "} else { Write-Host 'gameinfo.gi already contains MetaMod.' }" || goto :error
 
-echo [7/9] Installing Inventory Simulator skins plugin...
-set "FAILED_STEP=7/9 install Inventory Simulator"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -Path '%INVENTORYSIM_ZIP%' -DestinationPath '%CSGO_DIR%' -Force" || goto :error
+echo [7/9] Installing PixelSkins skins plugin...
+set "FAILED_STEP=7/9 install PixelSkins (build it first: dotnet publish -c Release -o bin/publish in pixelskins\plugin)"
+if not exist "%PIXELSKINS_BUILD%\PixelSkins.dll" goto :error
+xcopy "%PIXELSKINS_BUILD%\*" "%CSGO_DIR%\addons\counterstrikesharp\plugins\PixelSkins\" /E /I /Y >nul || goto :error
+copy /Y "%PIXELSKINS_BUILD%\gamedata\inventory-simulator.json" "%CSGO_DIR%\addons\counterstrikesharp\gamedata\" >nul || goto :error
 
 echo [8/9] Disabling legacy plugins + configuring CounterStrikeSharp and cfg templates...
 set "FAILED_STEP=8/9 configure plugins and cfg templates"
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$plugins='%CSGO_DIR%\addons\counterstrikesharp\plugins';" ^
-  "$legacy=@('MatchZy','MenuManagerCore','PlayerSettings','WeaponPaints');" ^
+  "$legacy=@('MatchZy','MenuManagerCore','PlayerSettings','WeaponPaints','InventorySimulator');" ^
   "foreach($name in $legacy){" ^
   "  $src=Join-Path $plugins $name;" ^
   "  $dst=Join-Path $plugins ($name + '.disabled');" ^
@@ -172,7 +171,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "  $utf8NoBom=New-Object System.Text.UTF8Encoding($false);" ^
   "  [System.IO.File]::WriteAllText($corePath, ($json | ConvertTo-Json -Depth 20), $utf8NoBom);" ^
   "} else {" ^
-  "  Write-Host 'WARNING: core.json was not found. Start the server once and rerun this repair if Inventory Simulator does not load.';" ^
+  "  Write-Host 'WARNING: core.json was not found. Start the server once and rerun this repair if PixelSkins does not load.';" ^
   "}" || goto :error
 
 if not exist "%CSGO_DIR%\cfg" mkdir "%CSGO_DIR%\cfg" || goto :error
@@ -184,13 +183,14 @@ echo.
 echo Installed:
 echo - MetaMod:Source %METAMOD_VERSION%
 echo - CounterStrikeSharp v%COUNTERSTRIKESHARP_VERSION%
-echo - Inventory Simulator v%INVENTORYSIM_VERSION%
+echo - PixelSkins
 echo.
 echo Disabled legacy crash-prone plugins:
 echo - MatchZy
 echo - MenuManagerCore
 echo - PlayerSettings
 echo - WeaponPaints
+echo - InventorySimulator (replaced by PixelSkins)
 echo.
 echo Next steps:
 echo 1) Start the server from the PixelLan Host app (or scripts\start-competitive.bat)

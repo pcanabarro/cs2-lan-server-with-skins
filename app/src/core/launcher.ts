@@ -76,7 +76,7 @@ export function buildLaunchArgs(o: LaunchOptions, platform: HostPlatform = HOST_
     );
   }
   args.push('+map', o.map, '+exec', 'server.cfg');
-  if (o.skinsEnabled) args.push('+exec', 'InventorySimulator/config.cfg');
+  if (o.skinsEnabled) args.push('+exec', 'PixelSkins/config.cfg');
   // Linux: the engine rebuilds its command line from argv without our quotes, so values with spaces or ':'
   // (hostname, log URL) would be split. They go in a generated cfg instead (see buildLaunchCfg).
   if (platform === 'linux') args.push('+exec', LAUNCH_CFG, '+rcon_password', o.rconPassword);

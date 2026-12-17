@@ -35,9 +35,9 @@ describe('linux paths', () => {
 });
 
 describe('linux manifest', () => {
-  const m = validateManifest({ metamod: '2.0.0-git1494', counterstrikesharp: '1.0.381', inventorySimulator: '3.8.3', verifiedAt: 'x',
-    sha256: { metamod: hash('a'), counterstrikesharp: hash('b'), inventorySimulator: hash('c') },
-    sha256Linux: { metamod: hash('d'), counterstrikesharp: hash('e'), inventorySimulator: hash('c') } });
+  const m = validateManifest({ metamod: '2.0.0-git1494', counterstrikesharp: '1.0.381', verifiedAt: 'x',
+    sha256: { metamod: hash('a'), counterstrikesharp: hash('b') },
+    sha256Linux: { metamod: hash('d'), counterstrikesharp: hash('e') } });
   it('downloads the Linux packages', () => {
     const urls = pluginDownloads(m, 'linux');
     expect(urls.metamod).toBe('https://mms.alliedmods.net/mmsdrop/2.0/mmsource-2.0.0-git1494-linux.tar.gz');
@@ -112,7 +112,7 @@ describe('linux system', () => {
 });
 
 describe('linux doctor', () => {
-  const manifest = { metamod: '2.0.0-git1494', counterstrikesharp: '1.0.381', inventorySimulator: '3.8.3', verifiedAt: 'x' };
+  const manifest = { metamod: '2.0.0-git1494', counterstrikesharp: '1.0.381', verifiedAt: 'x' };
   const probes = (over: Partial<DoctorProbes> = {}): DoctorProbes => ({
     freeDiskBytes: async () => 500 * 1024 ** 3,
     readInstalledCs2: async () => ({ installed: false, patchVersion: null, versionDate: null, buildId: null }),

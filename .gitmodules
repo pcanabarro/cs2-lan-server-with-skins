@@ -1,0 +1,4 @@
+[submodule "pixelskins"]
+	path = pixelskins
+	url = https://github.com/pcanabarro/pixelskins.git
+	branch = main

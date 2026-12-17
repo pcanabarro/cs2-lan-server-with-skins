@@ -177,8 +177,32 @@ export interface StatsPlayer {
   best: { kills: number; map: string; at: number } | null;
 }
 
+/** What the Stats page asks for. Empty = every match. The period applies first, then the matches. */
+export interface StatsFilter {
+  from?: number;
+  to?: number;
+  /** Only the newest N matches of the period. */
+  last?: number;
+  ids?: string[];
+}
+
+/** Reads the query of /api/stats (public page): anything invalid is left out. */
+export function parseStatsFilter(query: Record<string, unknown>): StatsFilter {
+  const number = (v: unknown, max: number) => {
+    const n = typeof v === 'string' && /^\d{1,15}$/.test(v) ? Number(v) : 0;
+    return n >= 1 && n <= max ? n : undefined;
+  };
+  const ids = typeof query.ids === 'string' ? [...new Set(query.ids.split(','))].filter(isMatchId).slice(0, 100) : [];
+  const filter: StatsFilter = {
+    from: number(query.from, 8.64e15), to: number(query.to, 8.64e15), last: number(query.last, 1000), ids: ids.length ? ids.sort() : undefined,
+  };
+  return Object.fromEntries(Object.entries(filter).filter(([, v]) => v !== undefined));
+}
+
 export interface StatsReport {
   generatedAt: number;
+  /** The newest matches of this server whatever the filter, for the match picker. */
+  choices: { id: string; map: string; startedAt: number; score: [number, number] }[];
   totals: { matches: number; detailedMatches: number; rounds: number; kills: number; headshotPercent: number | null; players: number; hours: number; aces: number };
   players: StatsPlayer[];
   maps: { map: string; matches: number; rounds: number; ctRounds: number; tRounds: number; avgRounds: number; reasons: Record<string, number> }[];
@@ -244,7 +268,7 @@ function resultFor(side: 'A' | 'B', score: [number, number], finished: boolean):
  * Builds the public stats report from the match archive and the detailed stats files.
  * `liveId` (the match in progress) is shown but does not count as a result yet.
  */
-export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now = Date.now()): StatsReport {
+export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now = Date.now(), filter: StatsFilter = {}): StatsReport {
   const accs = new Map<string, Acc>();
   let nextId = 1;
   const acc = (key: string, name: string, bot: boolean, at: number): Acc => {
@@ -265,9 +289,13 @@ export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now 
     return a;
   };
 
-  const matches = dropDuplicateLogMatches(records)
+  const all = dropDuplicateLogMatches(records)
     .filter((m) => m.score.team1 + m.score.team2 > 0)
     .sort((a, b) => a.startedAt - b.startedAt);
+  let matches = all.filter((m) => m.startedAt >= (filter.from ?? 0) && m.startedAt <= (filter.to ?? Infinity));
+  if (filter.ids) matches = matches.filter((m) => filter.ids!.includes(m.id));
+  if (filter.last) matches = matches.slice(-filter.last);
+  const career = Object.keys(filter).length ? 'filtered matches' : 'all time';
   const out: StatsMatch[] = [];
   const mapAcc = new Map<string, StatsReport['maps'][number]>();
   const weaponAcc: Record<string, { kills: number; headshots: number }> = {};
@@ -430,19 +458,23 @@ export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now 
   // Career records (humans with enough rounds to mean something).
   for (const p of players) {
     if (p.bot) continue;
-    if (p.multiKills[4]) consider('Aces', 'all time', p.name, p.multiKills[4], String(p.multiKills[4]), '', 0);
-    if (p.clutchesWon) consider('Clutch king', 'clutches won, all time', p.name, p.clutchesWon, String(p.clutchesWon), '', 0);
-    if (p.special.noscope) consider('No-scope artist', 'no-scope kills, all time', p.name, p.special.noscope, String(p.special.noscope), '', 0);
-    if (p.special.penetrated) consider('Wallbanger', 'kills through walls, all time', p.name, p.special.penetrated, String(p.special.penetrated), '', 0);
-    if (p.special.throughsmoke) consider('Smoke criminal', 'kills through smoke, all time', p.name, p.special.throughsmoke, String(p.special.throughsmoke), '', 0);
-    if (p.special.attackerblind) consider('Blind luck', 'kills while flashed, all time', p.name, p.special.attackerblind, String(p.special.attackerblind), '', 0);
-    if (p.defuses) consider('Wire cutter', 'bomb defuses, all time', p.name, p.defuses, String(p.defuses), '', 0);
+    if (p.multiKills[4]) consider('Aces', career, p.name, p.multiKills[4], String(p.multiKills[4]), '', 0);
+    if (p.clutchesWon) consider('Clutch king', `clutches won, ${career}`, p.name, p.clutchesWon, String(p.clutchesWon), '', 0);
+    if (p.special.noscope) consider('No-scope artist', `no-scope kills, ${career}`, p.name, p.special.noscope, String(p.special.noscope), '', 0);
+    if (p.special.penetrated) consider('Wallbanger', `kills through walls, ${career}`, p.name, p.special.penetrated, String(p.special.penetrated), '', 0);
+    if (p.special.throughsmoke) consider('Smoke criminal', `kills through smoke, ${career}`, p.name, p.special.throughsmoke, String(p.special.throughsmoke), '', 0);
+    if (p.special.attackerblind) consider('Blind luck', `kills while flashed, ${career}`, p.name, p.special.attackerblind, String(p.special.attackerblind), '', 0);
+    if (p.defuses) consider('Wire cutter', `bomb defuses, ${career}`, p.name, p.defuses, String(p.defuses), '', 0);
     const knife = p.weapons.find((w) => w.weapon.startsWith('knife') || w.weapon === 'bayonet');
-    if (knife) consider('Knife fights', 'knife kills, all time', p.name, knife.kills, String(knife.kills), '', 0);
+    if (knife) consider('Knife fights', `knife kills, ${career}`, p.name, knife.kills, String(knife.kills), '', 0);
   }
 
   return {
     generatedAt: now,
+    choices: all.slice(-200).reverse().map((m) => {
+      const file = fileIndex.get(`${m.map}|${m.statsId ?? m.id}`);
+      return { id: m.id, map: m.map, startedAt: m.startedAt, score: file ? [file.score.ct, file.score.t] : [m.score.team1, m.score.team2] };
+    }),
     totals: {
       matches: out.length, detailedMatches: out.filter((m) => m.detailed).length, rounds: totalRounds, kills: totalKills,
       headshotPercent: detailedKills ? pct(totalHs, detailedKills) : null, players: players.filter((p) => !p.bot).length,
@@ -456,8 +488,11 @@ export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now 
   };
 }
 
-/** Reads the archive and builds the report. */
-export async function loadStats(paths: ServerPaths, before = Infinity): Promise<StatsReport> {
+/** Reads the archive once; the result builds the report for any filter. */
+export async function loadStats(paths: ServerPaths, before = Infinity): Promise<(filter?: StatsFilter) => StatsReport> {
   const [records, files] = await Promise.all([readMatches(paths), readStatsFiles(paths)]);
-  return buildStats(records.filter((m) => m.lastAt <= before), files.filter((f) => f.lastAt <= before));
+  const shownRecords = records.filter((m) => m.lastAt <= before);
+  const shownFiles = files.filter((f) => f.lastAt <= before);
+  const at = Date.now();
+  return (filter) => buildStats(shownRecords, shownFiles, at, filter);
 }

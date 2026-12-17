@@ -6,6 +6,7 @@ import type { PluginManifest } from './manifest.js';
 import { HOST_PLATFORM, IS_LINUX, type HostPlatform, type ServerPaths } from './paths.js';
 import { disableLegacyPlugins, isSkinsPluginActive, LEGACY_PLUGINS, readInstallMarker, setSkinsEnabled, type InstallMarker } from './plugins.js';
 import { createLatestPlugins, newerPlugins, PLUGIN_NAMES, type LatestPlugins } from './pluginReleases.js';
+import { installSkinsPlugin } from './skinsPlugin.js';
 import { findDedicatedServers, isFaceitRunning } from './processes.js';
 import type { Settings } from './settings.js';
 import { readInstalledCs2, type InstalledCs2 } from './steamcmd.js';
@@ -128,7 +129,7 @@ export const realProbes: DoctorProbes = {
   latestPlugins: createLatestPlugins(),
 };
 
-/** cfg/*.cfg plus one level of sub folders (cfg/InventorySimulator/config.cfg). */
+/** cfg/*.cfg plus one level of sub folders (cfg/PixelSkins/config.cfg). */
 async function listCfgFiles(cfgDir: string): Promise<string[]> {
   const out: string[] = [];
   const entries = await fs.readdir(cfgDir, { withFileTypes: true }).catch(() => []);
@@ -244,14 +245,14 @@ export async function runDoctor(input: DoctorInput, probes: DoctorProbes = realP
     if (!marker) {
       add({ id: 'plugins', title: 'Plugins', status: 'error', message: 'MetaMod / CounterStrikeSharp not installed by the app yet.', fix: { kind: 'setup', label: 'Install plugins' } });
     } else {
-      const stale = (['metamod', 'counterstrikesharp', 'inventorySimulator'] as const).filter((k) => marker[k] !== manifest[k]);
+      const stale = (['metamod', 'counterstrikesharp'] as const).filter((k) => marker[k] !== manifest[k]);
       add(stale.length
         ? {
             id: 'plugins', title: 'Plugins', status: 'warn',
             message: `New verified versions available: ${stale.map((k) => `${k} ${marker[k]} → ${manifest[k]}`).join(', ')}.`,
             fix: { kind: 'setup', label: 'Update plugins' },
           }
-        : { id: 'plugins', title: 'Plugins', status: 'ok', message: `MetaMod ${marker.metamod}, CSS ${marker.counterstrikesharp}, InvSim ${marker.inventorySimulator}.` });
+        : { id: 'plugins', title: 'Plugins', status: 'ok', message: `MetaMod ${marker.metamod}, CSS ${marker.counterstrikesharp}.` });
     }
     // Information only: the app installs the versions verified in the manifest, never an untested release.
     if (latest) {
@@ -369,6 +370,8 @@ export interface FixContext {
   paths: ServerPaths;
   settings: Settings;
   live?: { exe: string; port: number };
+  /** Built PixelSkins plugin shipped with the app. */
+  skinsPluginDir?: string;
   updateSettings(patch: Partial<Settings>): Promise<unknown>;
 }
 
@@ -385,7 +388,7 @@ export async function applyFix(id: string, ctx: FixContext): Promise<string> {
       return `Removed rcon_password from ${files.length} file(s).`;
     }
     case 'skins':
-      await setSkinsEnabled(paths, settings.skinsEnabled);
+      if (!(await installSkinsPlugin(paths, ctx.skinsPluginDir, settings.skinsEnabled))) await setSkinsEnabled(paths, settings.skinsEnabled);
       return `Skins ${settings.skinsEnabled ? 'enabled' : 'disabled'}.`;
     case 'guidelines':
       await setFollowServerGuidelines(paths.cssCoreJson, !settings.skinsEnabled);

@@ -1,10 +1,10 @@
 name: Test app
 on:
   pull_request:
-    paths: ['app/**', 'cfg/**', 'manifest.json', '.github/workflows/test-app.yml']
+    paths: ['app/**', 'cfg/**', 'plugin/**', 'manifest.json', '.github/workflows/test-app.yml']
   push:
     branches: ['master', 'fix/live-after-stop']
-    paths: ['app/**', 'cfg/**', 'manifest.json', '.github/workflows/test-app.yml']
+    paths: ['app/**', 'cfg/**', 'plugin/**', 'manifest.json', '.github/workflows/test-app.yml']
 permissions:
   contents: read
 jobs:
@@ -23,6 +23,13 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      # Live radar plugin (CounterStrikeSharp): bundled with the app as plugins/PixelLanRadar.
+      - name: Build radar plugin
+        working-directory: plugin/PixelLanRadar
+        run: dotnet publish -c Release -o bin/publish
       - run: npm ci
       - run: npm run build
       - run: npm test

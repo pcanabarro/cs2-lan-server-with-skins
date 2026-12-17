@@ -7,9 +7,9 @@
 ### Free one-click CS2 dedicated server for LAN parties and friends, with skins, map veto, knife round, live scoreboard and stats
 
 **Host a Counter-Strike 2 server on your Windows or Linux PC in a few clicks.** No console commands, no config files, no
-SteamCMD by hand: the app installs the CS2 dedicated server, MetaMod, CounterStrikeSharp and Inventory Simulator
+SteamCMD by hand: the app installs the CS2 dedicated server, MetaMod, CounterStrikeSharp and PixelSkins
 (skins with `!ws`), helps you update them after a CS2 patch, and gives your friends a web page to join, follow the
-scoreboard on a TV and see the stats.
+scoreboard and the live radar on a TV, and see the stats.
 
 [![Download](https://img.shields.io/github/v/release/pcanabarro/cs2-lan-server-with-skins?label=download&color=ff803b&style=for-the-badge)](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-5b9bd5?style=for-the-badge&logo=windows)
@@ -18,7 +18,7 @@ scoreboard on a TV and see the stats.
 
 [**Download for Windows or Linux**](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest) · [Website](https://pcanabarro.com/) · [Tour of the app](#pixellan-host-the-control-panel) · [How to host](#how-to-host-a-cs2-server-for-your-friends) · [FAQ](#faq) · [Em português](#em-português)
 
-<img src="docs/images/friends-scoreboard.png" alt="PixelLan Server, the public page: join button, BO3 series, live CS2 score on Inferno, player stats and kill feed" width="900">
+<img src="docs/images/friends-scoreboard.png" alt="PixelLan Server, the public page: join button, BO3 series, live CS2 score on Inferno, live radar and player stats" width="900">
 
 </div>
 
@@ -36,8 +36,8 @@ PixelLan has two parts:
 ## Contents
 
 - **PixelLan Host:** [Home](#home) · [Live match](#live-match) ([Overview](#overview), [Controls](#controls), [Rounds](#rounds), [Series](#series), [Knife round](#knife-round)) · [Public page](#public-page) · [Veto](#veto) · [Matches](#matches) · [Health & updates](#health--updates) · [Settings](#settings)
-- **PixelLan Server:** [Scoreboard](#scoreboard) · [Stats](#stats) · [Veto](#veto-public-page) · [On a phone](#on-a-phone) · [Joining with a password](#joining-with-a-password)
-- [How to host](#how-to-host-a-cs2-server-for-your-friends) · [Linux](#linux) · [FAQ](#faq) · [Security](#security)
+- **PixelLan Server:** [Scoreboard](#scoreboard) · [Live radar](#live-radar) · [Stats](#stats) · [Veto](#veto-public-page) · [On a phone](#on-a-phone) · [Joining with a password](#joining-with-a-password)
+- [PixelSkins](#pixelskins-the-skins-site) · [How to host](#how-to-host-a-cs2-server-for-your-friends) · [Linux](#linux) · [FAQ](#faq) · [Security](#security)
 
 # PixelLan Host: the control panel
 
@@ -98,7 +98,8 @@ switch**, and the match starts.
 ## Public page
 
 A preview of what your friends see. **Share** opens the link, a QR code for phones and an invite message ready for your
-group chat (in internet mode, it includes the server password).
+group chat (in internet mode, it includes the server password). **Show health & money** and **Show live radar** choose
+what the page gives away; both are off by default.
 
 <p align="center"><img src="docs/images/app-public-page.png" alt="Public page tab with the Share drawer: link, QR code, invite message and WhatsApp button" width="90%"></p>
 
@@ -140,18 +141,29 @@ Read-only: it cannot control the server.
 ## Scoreboard
 
 The image at the top of this page. A **Join server** button that opens CS2, the `connect` command to copy, the series,
-the live score, who is alive, the round history, player stats and the kill feed. Made to stay open on a TV: health and
+the live score, the [radar](#live-radar), who is alive, the round history, player stats and the kill feed. Made to stay open on a TV: health and
 money are hidden by default, so nobody gets an advantage from looking at it.
 
 The live **Rating** is a local estimate inspired by HLTV Rating 3.0, not an official HLTV number. The Stats tab uses the
 HLTV 1.0 formula, so the two can differ.
 
+## Live radar
+
+Players and where they look, the C4, grenades in the air, smokes, fire, explosions and who is flashed, on the map of the
+match. Each viewer can resize or collapse it.
+
+It is **off by default**, because it shows both teams: turn on **Show live radar** in the **Public page** tab. For serious
+matches, use event mode (it delays the page) or leave the radar off.
+
+<p align="center"><img src="docs/images/friends-radar.png" alt="Live radar on Inferno: both teams, the C4 carrier, a smoke, a molotov and a flashed player" width="90%"></p>
+
 ## Stats
 
 Leaderboard with win rate, K/D, ADR, headshot %, entry kills, clutches, aces and rating, plus records, maps and weapons
-across every match. Click a player for details.
+across every match. Click a player for details. **Filter** by period (today, 7 days, 30 days or your own dates) and by
+matches (the last 1, 5 or 10, or the ones you choose).
 
-<p align="center"><img src="docs/images/friends-stats.png" alt="Stats tab: leaderboard, records, maps and weapons of every match played on the server" width="90%"></p>
+<p align="center"><img src="docs/images/friends-stats.png" alt="Stats tab: filters by period and matches, leaderboard, records, maps and weapons" width="90%"></p>
 
 <h2 id="veto-public-page">Veto (public page)</h2>
 
@@ -172,10 +184,16 @@ include it.
 
 <p align="center"><img src="docs/images/friends-password.png" alt="Public page with the server password typed in: the Join button and the connect command include it" width="90%"></p>
 
+# PixelSkins: the skins site
+
+Sign in with Steam at [skin.canabarro.me](https://skin.canabarro.me), equip knives, gloves and skins, and type `!ws` in
+game. You can also copy skins from other players. The app installs the server plugin by itself, and the skins show only on
+your server. Code and self-hosting: [pcanabarro/pixelskins](https://github.com/pcanabarro/pixelskins).
+
+<p align="center"><img src="docs/images/pixelskins.png" alt="PixelSkins inventory: weapon categories, other players to copy skins from, and the equipped knife, gloves and skins" width="90%"></p>
+
 ## What else it does
 
-- **Skins:** [Inventory Simulator](https://github.com/ianlucas/cs2-inventory-simulator-plugin). Pick knives, gloves and
-  skins at [inventory.cstrike.app](https://inventory.cstrike.app) and type `!ws` in game. Only on your server.
 - **Maps:** Mirage, Inferno, Dust II, Nuke, Ancient, Anubis, Train, Overpass, Vertigo, Cobblestone, Cache and any other
   installed map.
 - **Match length:** read from the server (`mp_maxrounds`), so MR12, MR8 or a quick MR2 all show correctly.
@@ -207,7 +225,7 @@ You can control it from the desktop app, from the panel in a browser, or from a 
 with the `cs2lan` command:
 
 ```bash
-git clone https://github.com/pcanabarro/cs2-lan-server-with-skins && cd cs2-lan-server-with-skins
+git clone --recurse-submodules https://github.com/pcanabarro/cs2-lan-server-with-skins && cd cs2-lan-server-with-skins
 scripts/linux/cs2lan install   # builds the app, adds a systemd user service and ~/.local/bin/cs2lan
 cs2lan up de_mirage            # starts the app and the server, waits until players can join
 cs2lan status                  # also: setup, doctor, config set, live, rcon, console, down... (cs2lan help)
@@ -232,7 +250,7 @@ No. They play with their normal CS2 and open the public page in a browser to joi
 <details>
 <summary><b>Are the skins real? Do they change my Steam inventory?</b></summary>
 
-No. Inventory Simulator shows the skins only on your server; nothing changes in anyone's Steam inventory. Valve's
+No. PixelSkins shows the skins only on your server; nothing changes in anyone's Steam inventory. Valve's
 server guidelines do not allow them on public servers: this project is meant for LAN parties and private games.
 You can turn skins (or all plugins) off in Settings.
 </details>
@@ -278,7 +296,7 @@ and match rules changed in the console (rounds, overtime, freeze time...) carry 
 
 **Servidor de CS2 para LAN e amigos, com skins, em um clique.** O PixelLan é um app gratuito para Windows e Linux que cria
 e mantém um **servidor dedicado de Counter-Strike 2** no seu PC: instala o servidor, o MetaMod, o CounterStrikeSharp e o
-Inventory Simulator (**skins com `!ws`**), atualiza tudo depois de cada patch do CS2 e corrige os problemas comuns
+PixelSkins (**skins com `!ws`**), atualiza tudo depois de cada patch do CS2 e corrige os problemas comuns
 (FACEIT, firewall, `gameinfo.gi`).
 
 - **Como criar um servidor de CS2 com skins:** baixe o instalador em [Releases](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest),
@@ -287,8 +305,8 @@ Inventory Simulator (**skins com `!ws`**), atualiza tudo depois de cada patch do
   Controle pelo app, pelo painel no navegador ou pelo terminal (também por SSH) com o comando `cs2lan`.
 - **Jogar CS2 com amigos na LAN ou pela internet:** os amigos abrem `http://<seu-pc>.local/` no celular e clicam em **Join**.
 - **Interface em português (pt-BR):** escolha em Configurações → App → Idioma; a página pública também tem EN/PT no rodapé.
-- **Veto de mapas (MD1, MD3, MD5, MD7)**, **round faca** com escolha de lado, **placar ao vivo para a TV**, **estatísticas**
-  (ADR, HS%, rating HLTV, clutches) e **histórico de partidas** com demos e restauração de rounds.
+- **Veto de mapas (MD1, MD3, MD5, MD7)**, **round faca** com escolha de lado, **placar e radar ao vivo para a TV**, **estatísticas**
+  (ADR, HS%, rating HLTV, clutches, com filtros por período e partidas) e **histórico de partidas** com demos e restauração de rounds.
 
 ## Repository layout
 
@@ -298,9 +316,11 @@ Inventory Simulator (**skins com `!ws`**), atualiza tudo depois de cada patch do
 │   ├── src/core/        server logic: setup, doctor, RCON, matches, stats, veto, knife round, live log parser
 │   ├── src/server/      control panel API (127.0.0.1:3000) and public page (port 80)
 │   ├── src/electron/    desktop shell, tray, auto-update
-│   ├── ui/              control panel; ui/live/ is the public public page
+│   ├── ui/              control panel; ui/live/ is the public page
 │   └── test/            vitest
-├── cfg/                 server configs copied into the CS2 server (server.cfg, presets, Inventory Simulator)
+├── cfg/                 server configs copied into the CS2 server (server.cfg, presets, PixelSkins)
+├── plugin/              our CounterStrikeSharp plugin: PixelLanRadar (live radar)
+├── pixelskins/          skins site and plugin, a submodule: github.com/pcanabarro/pixelskins
 ├── scripts/             manual alternative to the app (Windows .bat)
 ├── AI/                  project context and plan (for contributors and AI assistants)
 ├── docs/                project website (GitHub Pages) and screenshots in docs/images/
@@ -315,7 +335,7 @@ Run from a Command Prompt **as Administrator**, after `copy .env.example .env` a
 
 | Script | What it does |
 |---|---|
-| `scripts\setup-server.bat` | Updates the CS2 server (SteamCMD) and installs MetaMod, CounterStrikeSharp and Inventory Simulator. `--skip-cs2-update` reinstalls plugins only. |
+| `scripts\setup-server.bat` | Updates the CS2 server (SteamCMD) and installs MetaMod, CounterStrikeSharp and PixelSkins. `--skip-cs2-update` reinstalls plugins only. |
 | `scripts\start-competitive.bat [map] [sv_lan]` | Starts a competitive server. `sv_lan`: `1` LAN (default), `0` internet. |
 | `scripts\start-deathmatch-bots.bat [map] [sv_lan]` | Starts deathmatch with bots. |
 
@@ -338,7 +358,7 @@ There must be **no** `sv_lan` line in `cfg/server.cfg`; the launch argument cont
 <summary><b>Server crashes when someone types <code>!ws</code></b></summary>
 
 Reinstall the plugins (Doctor or `scripts\setup-server.bat --skip-cs2-update`). The repo ships stability-first
-Inventory Simulator settings in `cfg/InventorySimulator/config.cfg`.
+PixelSkins settings in `cfg/PixelSkins/config.cfg`.
 </details>
 
 ## Security
@@ -359,6 +379,7 @@ app saved your LAN party, a ⭐ helps other people find it.
 Made by **[pcanabarro](https://github.com/pcanabarro)**.
 
 Built on [MetaMod:Source](https://www.sourcemm.net/), [CounterStrikeSharp](https://github.com/roflmuffin/CounterStrikeSharp)
-and [CS2 Inventory Simulator](https://github.com/ianlucas/cs2-inventory-simulator-plugin). Thanks to their authors.
+and CS2 Inventory Simulator by Ian Lucas ([site](https://github.com/ianlucas/cs2-inventory-simulator),
+[plugin](https://github.com/ianlucas/cs2-css-inventory-simulator)), which PixelSkins is based on. Thanks to their authors.
 
 Released under the [MIT License](LICENSE). Not affiliated with Valve. Counter-Strike is a trademark of Valve Corporation.

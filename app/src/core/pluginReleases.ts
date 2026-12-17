@@ -7,7 +7,6 @@ export type LatestPlugins = Record<PluginKey, string | null>;
 export const PLUGIN_NAMES: Record<PluginKey, string> = {
   metamod: 'MetaMod',
   counterstrikesharp: 'CounterStrikeSharp',
-  inventorySimulator: 'Inventory Simulator',
 };
 
 const KEYS = Object.keys(PLUGIN_NAMES) as PluginKey[];
@@ -29,7 +28,6 @@ function sources(platform: HostPlatform): Record<PluginKey, { url: string; parse
       parse: (body) => body.trim().match(/^mmsource-(2\.0\.0-git\d+)-/)?.[1] ?? null,
     },
     counterstrikesharp: githubTag('roflmuffin/CounterStrikeSharp', /^v?(1\.0\.\d+)$/),
-    inventorySimulator: githubTag('ianlucas/cs2-css-inventory-simulator', /^v?(\d+\.\d+\.\d+)$/),
   };
 }
 

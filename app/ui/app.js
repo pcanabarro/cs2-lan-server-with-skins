@@ -50,7 +50,11 @@ async function refreshStatus() {
 
         $('infoCs2').textContent = s.cs2.installed ? `${s.cs2.patchVersion ?? '?'} (${s.cs2.versionDate ?? '?'})` : 'not installed';
         $('infoPlugins').textContent = s.plugins
-            ? `CSS ${s.plugins.counterstrikesharp} · MM ${s.plugins.metamod} · InvSim ${s.plugins.inventorySimulator}`
+            ? [
+                `CSS ${s.plugins.counterstrikesharp}`, `MM ${s.plugins.metamod}`,
+                s.ownPlugins?.skins && `PixelSkins ${s.ownPlugins.skins}`,
+                s.ownPlugins?.radar && `Radar ${s.ownPlugins.radar}`,
+            ].filter(Boolean).join(' · ')
             : 'not installed by the app yet';
         $('infoSkins').textContent = s.skinsActive ? 'ON' : 'OFF';
         $('installAlert').classList.toggle('show', !s.cs2.installed);
@@ -212,7 +216,7 @@ async function loadManifestInfo() {
     $('manifestInfo').textContent =
         `Plugin versions (${m.source === 'remote' ? 'from GitHub' : 'bundled with the app'}, verified ${m.manifest.verifiedAt}` +
         `${m.manifest.cs2PatchVersion ? ` for CS2 ${m.manifest.cs2PatchVersion}` : ''}): ` +
-        `MetaMod ${m.manifest.metamod}, CounterStrikeSharp ${m.manifest.counterstrikesharp}, Inventory Simulator ${m.manifest.inventorySimulator}.`;
+        `MetaMod ${m.manifest.metamod}, CounterStrikeSharp ${m.manifest.counterstrikesharp}. PixelSkins comes with the app.`;
 }
 
 // ---------- settings ----------
@@ -224,6 +228,7 @@ async function loadSettings() {
     $('eventModeToggle').checked = settings.eventMode;
     $('spectatorDelayInput').value = settings.spectatorDelaySeconds;
     $('publicHealthMoney').checked = settings.publicShowHealthMoney;
+    $('publicRadar').checked = settings.publicShowRadar === true;
     $('languageSelect').value = settings.language;
     $('wzLanguage').value = settings.language;
     I18N.setLang(settings.language);
@@ -488,6 +493,14 @@ $('publicHealthMoney').addEventListener('change', async (e) => {
     const on = e.target.checked;
     const data = await api('PUT', '/api/settings', { publicShowHealthMoney: on }).catch(() => ({ success: false }));
     if (data.success) log(on ? 'Public page: health and money shown.' : 'Public page: health and money hidden.', 'success');
+    else { e.target.checked = !on; log(data.error ?? 'Could not save the option', 'error'); }
+});
+
+// Live radar on the public page (needs the PixelLanRadar plugin; map images come from the CS2 install).
+$('publicRadar').addEventListener('change', async (e) => {
+    const on = e.target.checked;
+    const data = await api('PUT', '/api/settings', { publicShowRadar: on }).catch(() => ({ success: false }));
+    if (data.success) log(on ? 'Public page: live radar shown.' : 'Public page: live radar hidden.', 'success');
     else { e.target.checked = !on; log(data.error ?? 'Could not save the option', 'error'); }
 });
 

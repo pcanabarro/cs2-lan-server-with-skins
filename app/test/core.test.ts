@@ -56,12 +56,12 @@ describe('cfg', () => {
   it('syncs templates and strips rcon_password from the copied server.cfg', async () => {
     const src = await tmpDir();
     const dest = await tmpDir();
-    await fs.mkdir(path.join(src, 'InventorySimulator'));
+    await fs.mkdir(path.join(src, 'PixelSkins'));
     await fs.writeFile(path.join(src, 'server.cfg'), 'hostname "a"\nrcon_password "bad"\n');
-    await fs.writeFile(path.join(src, 'InventorySimulator', 'config.cfg'), 'invsim_ws_enabled true\n');
+    await fs.writeFile(path.join(src, 'PixelSkins', 'config.cfg'), 'invsim_ws_enabled true\n');
     await syncCfgTemplates(src, dest);
     expect(await fs.readFile(path.join(dest, 'server.cfg'), 'utf8')).toBe('hostname "a"\n');
-    expect(await fs.readFile(path.join(dest, 'InventorySimulator', 'config.cfg'), 'utf8')).toContain('invsim_ws_enabled');
+    expect(await fs.readFile(path.join(dest, 'PixelSkins', 'config.cfg'), 'utf8')).toContain('invsim_ws_enabled');
   });
 
   it('replaces the comment-only server.cfg of CS2 but keeps a customized one', async () => {
@@ -145,7 +145,7 @@ describe('launcher', () => {
 
   it('only execs the skins cfg and passes a token when they apply', () => {
     const off = buildLaunchArgs({ ...base, skinsEnabled: false });
-    expect(off).not.toContain('InventorySimulator/config.cfg');
+    expect(off).not.toContain('PixelSkins/config.cfg');
     expect(off).not.toContain('+sv_setsteamaccount');
   });
 
@@ -157,7 +157,7 @@ describe('launcher', () => {
 });
 
 describe('manifest', () => {
-  const good = { metamod: '2.0.0-git1494', counterstrikesharp: '1.0.381', inventorySimulator: '3.8.3', verifiedAt: '2026-12-01' };
+  const good = { metamod: '2.0.0-git1494', counterstrikesharp: '1.0.381', verifiedAt: '2026-12-01' };
 
   it('validates and builds the same URLs the .bat used', () => {
     const urls = pluginDownloads(validateManifest(good), 'win32');
@@ -165,7 +165,6 @@ describe('manifest', () => {
     expect(urls.counterstrikesharp).toBe(
       'https://github.com/roflmuffin/CounterStrikeSharp/releases/download/v1.0.381/counterstrikesharp-with-runtime-windows-1.0.381.zip',
     );
-    expect(urls.inventorySimulator).toBe('https://github.com/ianlucas/cs2-css-inventory-simulator/releases/download/3.8.3/InventorySimulator-v3.8.3.zip');
   });
 
   it('rejects bad versions', () => {
@@ -299,15 +298,15 @@ describe('settings', () => {
 describe('skins toggle', () => {
   it('moves the plugin between plugins/ and plugins/disabled/', async () => {
     const p = serverPaths(await tmpDir());
-    const active = path.join(p.cssPluginsDir, 'InventorySimulator');
+    const active = path.join(p.cssPluginsDir, 'PixelSkins');
     await fs.mkdir(active, { recursive: true });
-    await fs.writeFile(path.join(active, 'InventorySimulator.dll'), 'x');
+    await fs.writeFile(path.join(active, 'PixelSkins.dll'), 'x');
     await setSkinsEnabled(p, false);
     await expect(fs.access(active)).rejects.toThrow();
-    await fs.access(path.join(p.cssDisabledPluginsDir, 'InventorySimulator', 'InventorySimulator.dll'));
+    await fs.access(path.join(p.cssDisabledPluginsDir, 'PixelSkins', 'PixelSkins.dll'));
     await setSkinsEnabled(p, false); // idempotent
     await setSkinsEnabled(p, true);
-    await fs.access(path.join(active, 'InventorySimulator.dll'));
+    await fs.access(path.join(active, 'PixelSkins.dll'));
   });
 });
 

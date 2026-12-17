@@ -75,6 +75,22 @@
             <div class="rounds" id="rounds" aria-label="Round history"></div>
         </section>
 
+        <section class="radar-card" id="radarCard" hidden aria-label="Live radar">
+            <div class="radar-head">
+                <h2>Live radar</h2>
+                <div class="radar-switch" id="radarSwitch" hidden></div>
+                <div class="radar-size">
+                    <button type="button" class="radar-tab" id="radarSmaller" title="Smaller radar" aria-label="Smaller radar">−</button>
+                    <button type="button" class="radar-tab" id="radarBigger" title="Bigger radar" aria-label="Bigger radar">+</button>
+                    <button type="button" class="radar-tab" id="radarCollapse" aria-expanded="true" aria-controls="radarBody">Collapse</button>
+                </div>
+            </div>
+            <div id="radarBody">
+            <p class="radar-wait" id="radarWait">Waiting for radar data from the server…</p>
+            <div class="radar-levels" id="radarLevels"></div>
+            </div>
+        </section>
+
         <p class="empty-state" id="idleNote" hidden>The scoreboard shows up here when the server is running.</p>
         <main class="grid" id="scoreGrid" hidden>
             <section class="board ct-board">
@@ -106,6 +122,26 @@
             </div>
             <label class="toggle"><input type="checkbox" id="showBots"> Show bots</label>
         </div>
+        <section class="card stats-filter" id="statsFilter" hidden>
+            <div class="filter-row">
+                <div class="field"><span>Period</span>
+                    <div class="seg" id="statsPeriod">
+                        <button type="button" data-period="all">All time</button><button type="button" data-period="today">Today</button><button type="button" data-period="7">7 days</button><button type="button" data-period="30">30 days</button><button type="button" data-period="custom">Dates...</button>
+                    </div>
+                </div>
+                <div class="field"><span>Matches</span>
+                    <div class="seg" id="statsMatches">
+                        <button type="button" data-matches="all">All</button><button type="button" data-matches="1">Last</button><button type="button" data-matches="5">Last 5</button><button type="button" data-matches="10">Last 10</button><button type="button" data-matches="pick">Choose...</button>
+                    </div>
+                </div>
+                <button type="button" class="btn ghost" id="statsClear" hidden>Clear filters</button>
+            </div>
+            <div class="filter-row" id="statsDates" hidden>
+                <label class="field"><span>From</span><input type="date" id="statsFrom"></label>
+                <label class="field"><span>To</span><input type="date" id="statsTo"></label>
+            </div>
+            <div class="match-picker" id="statsPicker" hidden></div>
+        </section>
         <p class="empty-state" id="statsEmpty" hidden></p>
         <div id="statsBody" hidden>
             <div class="tiles" id="statTiles"></div>
@@ -203,6 +239,7 @@
 
     <script src="/live-assets/common.js"></script>
     <script src="/live-assets/kill-icons.js"></script>
+    <script src="/live-assets/radar.js"></script>
     <script src="/live-assets/live.js"></script>
     <script src="/live-assets/join.js"></script>
     <script src="/live-assets/stats.js"></script>

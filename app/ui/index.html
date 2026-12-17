@@ -290,6 +290,9 @@
                         <label class="toggle public-toggle" title="Off by default: a TV in the room would show everyone's health and money">
                             <input type="checkbox" id="publicHealthMoney"> Show health &amp; money
                         </label>
+                        <label class="toggle public-toggle" title="Off by default: a TV in the room would show where everyone is">
+                            <input type="checkbox" id="publicRadar"> Show live radar
+                        </label>
                         <button class="btn btn-secondary btn-sm" id="previewReload" type="button" title="Reload the page">Reload</button>
                         <a class="btn btn-secondary btn-sm" id="previewOpen" target="_blank" rel="noopener">Open in browser ↗</a>
                         <button class="btn btn-primary btn-sm" id="shareOpen" type="button">
@@ -431,7 +434,7 @@
                 </div>
                 <div class="card" id="setupCard">
                     <h2>Install / update / repair</h2>
-                    <p class="hint">Installs or updates the CS2 dedicated server (steamcmd), MetaMod, CounterStrikeSharp and Inventory Simulator,
+                    <p class="hint">Installs or updates the CS2 dedicated server (steamcmd), MetaMod, CounterStrikeSharp and PixelSkins,
                         patches gameinfo.gi and copies the server cfgs. Run it after every CS2 update or whenever something breaks.
                         Stops the server if it is running.</p>
                     <label class="toggle"><input type="checkbox" id="setupUpdateCs2" checked> Also update the CS2 server (steamcmd validate, 10-30 min)</label>
@@ -465,7 +468,7 @@
                             <p class="hint">Needs ~80 GB free.</p>
                         </div>
                         <div class="form-group">
-                            <label class="toggle"><input type="checkbox" id="skinsToggle"> Skins (Inventory Simulator, <code>!ws</code> in chat)</label>
+                            <label class="toggle"><input type="checkbox" id="skinsToggle"> Skins (PixelSkins, <code>!ws</code> in chat)</label>
                             <p class="hint">Skins break Valve's server guidelines. Fine on LAN; in internet mode Valve may ban your Steam token. Applied on the next start.</p>
                         </div>
                         <div class="form-group">
@@ -578,7 +581,7 @@
                     <label class="choice"><input type="radio" name="wzNetwork" value="internet"> <span><strong>Internet</strong>: friends join from their homes (needs a Steam token and port 27015 forwarded on the router).</span></label>
                 </div>
                 <div class="form-group">
-                    <label class="toggle"><input type="checkbox" id="wzSkins" checked> Skins (Inventory Simulator, <code>!ws</code> in chat)</label>
+                    <label class="toggle"><input type="checkbox" id="wzSkins" checked> Skins (PixelSkins, <code>!ws</code> in chat)</label>
                     <p class="hint" id="wzSkinsHint">Fine on LAN.</p>
                 </div>
             </section>

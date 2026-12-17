@@ -11,7 +11,8 @@ let shownKills = new Set();
 const killKey = (k) => `${k.round}|${k.at}|${k.attacker}|${k.victim}|${k.weapon}`;
 
 function render(s) {
-    const key = `${s.version}:${s.spectatorDelaySeconds ?? 0}:${s.showHealthMoney}:${JSON.stringify(s.teamNames ?? null)}:${JSON.stringify(s.knife ?? null)}`;
+    if (typeof setRadarEnabled === 'function') setRadarEnabled(s.showRadar === true && s.phase !== 'idle');
+    const key = `${s.version}:${s.spectatorDelaySeconds ?? 0}:${s.showHealthMoney}:${s.showRadar}:${JSON.stringify(s.teamNames ?? null)}:${JSON.stringify(s.knife ?? null)}`;
     if (key === lastVersion) return;
     lastVersion = key;
     lastSnapshot = s;
@@ -166,13 +167,17 @@ function connect() {
     const es = new EventSource('/api/live/stream');
     es.onopen = () => setConnected(true);
     es.onmessage = (e) => render(JSON.parse(e.data));
+    // Live radar frames (only sent while the host has the radar on).
+    es.addEventListener('radar', (e) => { if (typeof renderRadarFrame === 'function') renderRadarFrame(JSON.parse(e.data)); });
     es.onerror = () => setConnected(false); // EventSource reconnects by itself
 }
 
 async function poll() {
     try {
         const res = await fetch('/api/live', { cache: 'no-store' });
-        render(await res.json());
+        const snapshot = await res.json();
+        render(snapshot);
+        if (typeof pollRadar === 'function') snapshot.showRadar ? pollRadar() : renderRadarFrame(null);
         setConnected(true);
     } catch {
         setConnected(false);

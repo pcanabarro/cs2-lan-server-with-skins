@@ -65,6 +65,23 @@ describe('connection identity', () => {
     m.syncPresent([{ userId: 2, name: 'New' }]);
     expect(m.snapshot().players.filter((p) => p.connected).map((p) => p.name)).toEqual(['New']);
   });
+  it('ignores the shifted connection ID of money lines', () => {
+    const m = new MatchState();
+    m.ingest('"Nitron<2><[U:1:1]><CT>" entered the game\n"Leo<3><[U:1:2]><TERRORIST>" entered the game');
+    m.ingest('"Nitron<3><[U:1:1]><CT>" money change 800+3250 = $4050 (tracked)');
+    m.syncPresent([{ userId: 2, name: 'Nitron' }, { userId: 3, name: 'Leo' }]);
+    expect(m.snapshot().players.filter((p) => p.connected).map((p) => p.name).sort()).toEqual(['Leo', 'Nitron']);
+    expect(m.snapshot().players.find((p) => p.name === 'Nitron')?.money).toBe(4050);
+    expect(m.radarIdentity(2)?.name).toBe('Nitron');
+    expect(m.radarIdentity(3)?.name).toBe('Leo');
+  });
+  it('brings back a player that status missed while the map was loading', () => {
+    const m = new MatchState(); m.ingest('"Sarge<0><BOT><TERRORIST>" entered the game');
+    m.syncPresent([]);
+    expect(m.radarIdentity(0)).toBeNull();
+    m.syncPresent([{ userId: 0, name: 'Sarge' }]);
+    expect(m.radarIdentity(0)?.name).toBe('Sarge');
+  });
   it('keeps same-named bots as separate connections', () => {
     const m = new MatchState(); m.ingest('"Bot<4><BOT><CT>" entered the game\n"Bot<5><BOT><CT>" entered the game');
     expect(m.snapshot().players).toHaveLength(2);

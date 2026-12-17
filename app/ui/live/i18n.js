@@ -234,6 +234,7 @@
         'The scoreboard shows up here when the server is running.': 'O placar aparece aqui quando o servidor estiver ligado.', 'Rating': 'Rating', 'Kill feed': 'Kill feed',
         'Local estimate inspired by HLTV Rating 3.0': 'Estimativa local inspirada no Rating 3.0 da HLTV',
         'No kills yet': 'Nenhum abate ainda', 'Top fragger': 'Top fragger', 'Every match played on this server.': 'Todas as partidas jogadas neste servidor.', 'Show bots': 'Mostrar bots',
+        'Hours played': 'Horas jogadas', 'All time': 'Sempre', '7 days': '7 dias', '30 days': '30 dias', 'Dates...': 'Datas...', 'All': 'Todas', 'Last': 'Última', 'Last 5': 'Últimas 5', 'Last 10': 'Últimas 10', 'Choose...': 'Escolher...', 'Clear filters': 'Limpar filtros', 'No matches in this period.': 'Nenhuma partida neste período.', 'No matches with these filters.': 'Nenhuma partida com esses filtros.',
         'Leaderboard': 'Ranking', 'Click a player for details. Click a column to sort.': 'Clique em um jogador para detalhes. Clique em uma coluna para ordenar.',
         'Form': 'Forma', 'Win%': 'Vit%', 'Entry': 'Entry', 'Clutch': 'Clutch', 'Records': 'Recordes', 'Maps': 'Mapas', 'Round wins by side': 'Rounds vencidos por lado',
         'Weapons': 'Armas', 'Kills, all players': 'Abates, todos os jogadores', 'Match history': 'Histórico de partidas',
@@ -351,6 +352,7 @@
         // friends' page
         ['Connected · {n}s spectator delay', 'Conectado · atraso de {n}s para espectadores'], ['{side} won the knife', '{side} venceu a faca'], ['Bomb planted · {site}', 'Bomba plantada · {site}'],
         ['Stats are unavailable: {e}', 'Estatísticas indisponíveis: {e}'], ['{n} match on this server. Updated {t}.', '{n} partida neste servidor. Atualizado às {t}.'],
+        ['Showing {n} of {m} matches. Updated {t}.', 'Mostrando {n} de {m} partidas. Atualizado às {t}.'],
         ['{n} matches on this server. Updated {t}.', '{n} partidas neste servidor. Atualizado às {t}.'], ['{p} planted · {d} defused', '{p} plantadas · {d} desarmadas'],
         ['{k} kills · {map}', '{k} abates · {map}'], ['{k} · {hs}% HS', '{k} · {hs}% HS'], ['{n} match · {r} rounds avg', '{n} partida · média de {r} rounds'],
         ['{n} matches · {r} rounds avg', '{n} partidas · média de {r} rounds'], ['{a} starts CT · {b} starts T', '{a} começa CT · {b} começa T'],

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import { createServer, type Server } from 'node:http';
 import express, { type Express, type Request, type Response } from 'express';
+import { BoundedCache } from '../core/boundedCache.js';
 import { MatchState } from '../core/live/match.js';
 import { isPrivateIpv4 } from '../core/publicIp.js';
 import {
@@ -10,6 +11,7 @@ import {
 } from '../core/veto.js';
 import { PublicMatchView } from '../core/live/publicView.js';
 import { buildRadarFrame, parseRadarPayload, RadarFeed, type RadarFrame } from '../core/live/radar.js';
+import { parseStatsFilter, type StatsFilter } from '../core/stats.js';
 import { isTrustedHostRequest, markAdminRequest } from './security.js';
 import { validSavedVeto } from './vetoStorage.js';
 
@@ -71,8 +73,8 @@ function sameOriginRequest(req: Request): boolean {
 
 /** What the control panel lends the public page (it owns the paths and the RCON password). */
 export interface PublicHooks {
-  /** Stats report for the Stats tab (names only, no SteamIDs). */
-  stats?: (before?: number) => Promise<unknown>;
+  /** Reads the matches for the Stats tab; the function returned builds the report for a filter (names only, no SteamIDs). */
+  stats?: (before?: number) => Promise<(filter: StatsFilter) => unknown>;
   /** Persist the veto (null = none). */
   saveVeto?: (veto: SavedVeto | null) => Promise<void>;
   /** The veto saved before the app restarted. */
@@ -276,14 +278,22 @@ export function createLiveApp(opts: LiveServerOptions) {
 
   // ---------- stats ----------
   const hooks: PublicHooks = {};
-  let statsCache: { at: number; delay: number; value: Promise<unknown> } | null = null;
-  app.get('/api/stats', async (_req, res) => {
+  let statsCache: { at: number; delay: number; build: Promise<(filter: StatsFilter) => unknown>; reports: BoundedCache<string, unknown> } | null = null;
+  app.get('/api/stats', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     if (!hooks.stats) return res.json({ available: false });
     const seconds = delay();
-    if (!statsCache || statsCache.delay !== seconds || Date.now() - statsCache.at > 15_000) statsCache = { at: Date.now(), delay: seconds, value: hooks.stats(seconds ? Date.now() - seconds * 1000 : undefined) };
+    if (!statsCache || statsCache.delay !== seconds || Date.now() - statsCache.at > 15_000) {
+      statsCache = { at: Date.now(), delay: seconds, build: hooks.stats(seconds ? Date.now() - seconds * 1000 : undefined), reports: new BoundedCache(32) };
+    }
+    const cache = statsCache;
     try {
-      res.json({ available: true, ...((await statsCache.value) as object) });
+      const filter = parseStatsFilter(req.query);
+      const key = JSON.stringify(filter);
+      const build = await cache.build;
+      const report = cache.reports.get(key) ?? build(filter);
+      cache.reports.set(key, report);
+      res.json({ available: true, ...(report as object) });
     } catch (err) {
       statsCache = null;
       res.status(500).json({ available: false, error: (err as Error).message });

@@ -265,6 +265,20 @@ td.money { color: #b7d6a0; }
 .top-fragger .label { color: var(--muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.12em; font-weight: 700; }
 
 /* ---------- stats ---------- */
+.stats-filter { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.stats-filter[hidden], .filter-row[hidden], .match-picker[hidden] { display: none; }
+.filter-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 24px; }
+.filter-row .btn { margin-left: auto; }
+.filter-row .field, .filter-row .seg { min-width: 0; max-width: 100%; }
+.filter-row .seg { flex-wrap: wrap; border-radius: 0; }
+.filter-row .seg button { border-radius: 0; }
+.filter-row .field input { font-size: 16px; color-scheme: dark; }
+.match-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap: 6px; max-height: 250px; overflow-y: auto; }
+.pick { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--bg2); border: 1px solid var(--line2); cursor: pointer; }
+.pick:hover, .pick:has(input:checked) { border-color: var(--accent); }
+.pick input { accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
+.pick .pick-score { font-variant-numeric: tabular-nums; }
+.pick .small { margin-left: auto; white-space: nowrap; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
 .tile strong { font-size: 1.7rem; font-variant-numeric: tabular-nums; line-height: 1.1; }

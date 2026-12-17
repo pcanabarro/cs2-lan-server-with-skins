@@ -6,7 +6,7 @@ import { hltvRating, MatchState } from '../src/core/live/match.js';
 import { RatingRound } from '../src/core/live/rating.js';
 import type { MatchRecord } from '../src/core/matches.js';
 import { serverPaths, type ServerPaths } from '../src/core/paths.js';
-import { buildStats, deleteStatsFor, readStatsFiles, saveMatchStats, type MatchStatsFile } from '../src/core/stats.js';
+import { buildStats, deleteStatsFor, parseStatsFilter, readStatsFiles, saveMatchStats, type MatchStatsFile } from '../src/core/stats.js';
 import {
   applyVetoAction, createVeto, currentStep, parseSetup, planSteps, recordMapResult, remainingMaps, seriesProgress, setMapResult, sideAtRound, type VetoSetup,
 } from '../src/core/veto.js';
@@ -162,6 +162,29 @@ describe('stats report', () => {
     rounds: [{ round: 1, timestamp: '', time: 0, file: 'round01.txt' }], score: { team1: 5, team2: 13 },
     players: [{ name: 'Nitron', team: 1, kills: 10, deaths: 15, assists: 1, mvps: 2 }, { name: 'Stranger', team: 2, kills: 20, deaths: 8, assists: 0, mvps: 5 }],
   };
+
+  it('filters by period, newest matches and chosen matches', () => {
+    const filtered = (filter: Parameters<typeof buildStats>[3]) => buildStats([logRecord, backupRecord], [file], t0, filter);
+    const maps = (filter: Parameters<typeof buildStats>[3]) => filtered(filter).matches.map((m) => m.map);
+    expect(maps({})).toEqual(['de_nuke', 'de_mirage']);
+    expect(maps({ last: 1 })).toEqual(['de_nuke']);
+    expect(maps({ to: logRecord.startedAt })).toEqual(['de_mirage']);
+    expect(maps({ from: logRecord.startedAt + 1 })).toEqual(['de_nuke']);
+    expect(maps({ to: logRecord.startedAt, last: 1 })).toEqual(['de_mirage']); // period first
+    expect(maps({ ids: [logRecord.id] })).toEqual(['de_mirage']);
+    const r = filtered({ ids: [logRecord.id] });
+    expect(r.players.find((p) => p.name === 'Nitron')).toMatchObject({ matches: 1, kills: 25 });
+    expect(r.choices.map((m) => m.map)).toEqual(['de_nuke', 'de_mirage']); // the picker still lists every match
+    expect(r.records.find((x) => x.label === 'Aces')?.detail).toBe('filtered matches');
+    expect(filtered({ from: 1, to: 2 }).totals.matches).toBe(0);
+  });
+
+  it('reads the filter from a public query and ignores nonsense', () => {
+    expect(parseStatsFilter({})).toEqual({});
+    expect(parseStatsFilter({ from: '1000', to: '2000', last: '5' })).toEqual({ from: 1000, to: 2000, last: 5 });
+    expect(parseStatsFilter({ from: '-1', to: 'abc', last: ['5'], ids: '../../etc,x' })).toEqual({});
+    expect(parseStatsFilter({ ids: `${backupRecord.id},${logRecord.id},${logRecord.id},../x` })).toEqual({ ids: [backupRecord.id, logRecord.id].sort() });
+  });
 
   it('merges detailed and backup-only matches by player', () => {
     const r = buildStats([logRecord, backupRecord], [file]);

@@ -34,7 +34,7 @@ with **`cs2lan`** (`src/cli/`, see below).
 cd app
 npm ci
 npm test
-npm run dist:linux   # release/CS2-LAN-Host-<version>-x86_64.AppImage and -amd64.deb
+npm run build-linux  # same as dist:linux: release/CS2-LAN-Host-<version>-x86_64.AppImage and -amd64.deb
 npm run serve        # headless panel (servers without a desktop); see scripts/linux/cs2-lan-host.service
 ```
 

@@ -35,6 +35,12 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
   (`core/radarPlugin.ts`, arquivo `VERSION`) e escreve `configs/plugins/PixelLanRadar/PixelLanRadar.json`.
   Imagens/calibração extraídas do `pak01_dir.vpk` do servidor com Source2Viewer-CLI (`core/radarAssets.ts`) para
   `lan-host/radar/`; sem imagem vira grade. CI faz `dotnet publish` (extraResources `plugins/PixelLanRadar`).
+  Plugin 1.1.1 também manda granadas (`fx`: voo, smoke, chamas, explosões) e cegueira; a página tem tamanho (−/+) e Recolher.
+  Clone de dev: sem `plugin/PixelLanRadar/bin/publish` (`dotnet publish -c Release -o bin/publish`, SDK .NET 10) o app não
+  instala o plugin e o radar fica vazio (só avisa no log). Mudou o plugin: suba `Version` no csproj e `ModuleVersion`.
+  Copiar a DLL com o servidor ligado já recarrega o plugin sozinho; `css_plugins load` em seguida carrega em dobro.
+  Armadilhas do CS2/CSSharp: linhas `money change` do log trazem o ID de conexão +1 (nunca usar como identidade);
+  arrays de `Vector` (`CInferno.FirePositions`) lançam exceção, ler como `float` com `Schema.GetFixedArray<float>`.
 - Pendente: reiniciar o app no meio da partida perde o estado ao vivo (volta no próximo Match_Start).
 - Release: criar antes com `gh release create vX.Y.Z --target <sha> --notes-file ...` (a tag dispara o build). Se o
   electron-builder criar a release, ele pode criar duas e dividir os arquivos.

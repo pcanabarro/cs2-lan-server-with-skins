@@ -3,7 +3,9 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
+using CounterStrikeSharp.API.Modules.Memory;
 using CounterStrikeSharp.API.Modules.Timers;
+using Microsoft.Extensions.Logging;
 
 namespace PixelLanRadar;
 
@@ -18,9 +20,13 @@ public class RadarConfig : BasePluginConfig
 }
 
 // Short property names: one frame is ~0.5 KB with 10 players. Format "v": 1, parsed by app/src/core/live/radar.ts.
-internal record PlayerDto(int u, int tm, bool a, float x, float y, float z, float yaw);
+// b = seconds the player stays blinded by a flashbang (left out when not blind).
+internal record PlayerDto(int u, int tm, bool a, float x, float y, float z, float yaw, float? b);
 internal record BombDto(string s, int? u, float x, float y, float z);
-internal record FrameDto(int v, string map, List<PlayerDto> players, BombDto? bomb);
+// Grenades. k: smoke, fire, flash, he, decoy. s: "fly" (in the air), "on" (smoke cloud, burning fire), "pop" (just exploded).
+// i = entity index (fly/on) or explosion number (pop). t = seconds since the smoke opened. p = flames [x, y].
+internal record EffectDto(int i, string k, string s, int tm, float x, float y, float z, float? t = null, List<int[]>? p = null);
+internal record FrameDto(int v, string map, List<PlayerDto> players, BombDto? bomb, List<EffectDto> fx);
 
 /// <summary>
 /// Sends player positions, sides and view direction to the PixelLan app a few times per second.
@@ -29,7 +35,7 @@ internal record FrameDto(int v, string map, List<PlayerDto> players, BombDto? bo
 public class PixelLanRadar : BasePlugin, IPluginConfig<RadarConfig>
 {
     public override string ModuleName => "PixelLanRadar";
-    public override string ModuleVersion => "1.0.0";
+    public override string ModuleVersion => "1.1.1";
     public override string ModuleAuthor => "PixelLan";
     public override string ModuleDescription => "Live radar for the PixelLan public scoreboard";
 
@@ -39,6 +45,16 @@ public class PixelLanRadar : BasePlugin, IPluginConfig<RadarConfig>
     private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
     private Uri? _url;
     private int _inFlight;
+
+    /// <summary>Explosions last an instant: repeated for a second so no frame lost on the way hides them.</summary>
+    private const float PopSeconds = 1f;
+    /// <summary>The smoke entity can outlive the cloud.</summary>
+    private const float SmokeSeconds = 22f;
+    private readonly List<(float At, EffectDto Effect)> _pops = new();
+    private int _popId;
+    /// <summary>Size of CInferno.m_firePositions.</summary>
+    private const int MaxFlames = 64;
+    private bool _errorLogged;
 
     public void OnConfigParsed(RadarConfig config)
     {
@@ -51,6 +67,23 @@ public class PixelLanRadar : BasePlugin, IPluginConfig<RadarConfig>
     {
         var seconds = Math.Clamp(Config.IntervalMs, 100, 2000) / 1000f;
         AddTimer(seconds, Tick, TimerFlags.REPEAT);
+        RegisterEventHandler<EventFlashbangDetonate>((e, _) => Pop("flash", e.Userid, e.X, e.Y, e.Z));
+        RegisterEventHandler<EventHegrenadeDetonate>((e, _) => Pop("he", e.Userid, e.X, e.Y, e.Z));
+    }
+
+    private HookResult Pop(string kind, CCSPlayerController? thrower, float x, float y, float z)
+    {
+        var team = thrower is { IsValid: true } ? thrower.TeamNum : 0;
+        _pops.Add((Server.CurrentTime, new EffectDto(++_popId, kind, "pop", team, x, y, z)));
+        return HookResult.Continue;
+    }
+
+    /// <summary>First error only: this runs 4 times per second.</summary>
+    private void LogOnce(Exception ex)
+    {
+        if (_errorLogged) return;
+        _errorLogged = true;
+        Logger.LogError(ex, "Radar frame incomplete");
     }
 
     private void Tick()
@@ -61,8 +94,9 @@ public class PixelLanRadar : BasePlugin, IPluginConfig<RadarConfig>
         {
             body = JsonSerializer.Serialize(Collect(), Json);
         }
-        catch
+        catch (Exception ex)
         {
+            LogOnce(ex);
             Interlocked.Exchange(ref _inFlight, 0);
             return;
         }
@@ -86,8 +120,9 @@ public class PixelLanRadar : BasePlugin, IPluginConfig<RadarConfig>
         });
     }
 
-    private static FrameDto Collect()
+    private FrameDto Collect()
     {
+        var now = Server.CurrentTime;
         var players = new List<PlayerDto>();
         var pawnOwners = new Dictionary<uint, int>();
         foreach (var c in Utilities.GetPlayers())
@@ -98,18 +133,97 @@ public class PixelLanRadar : BasePlugin, IPluginConfig<RadarConfig>
             var pawn = c.PlayerPawn.Value;
             if (pawn is null || !pawn.IsValid || pawn.AbsOrigin is not { } o) continue;
             pawnOwners[pawn.Index] = userId;
-            players.Add(new PlayerDto(userId, team, c.PawnIsAlive, o.X, o.Y, o.Z, pawn.EyeAngles.Y));
+            var blind = c.PawnIsAlive ? pawn.BlindUntilTime - now : 0;
+            players.Add(new PlayerDto(userId, team, c.PawnIsAlive, o.X, o.Y, o.Z, pawn.EyeAngles.Y, blind > 0.1f ? blind : null));
         }
-        return new FrameDto(1, Server.MapName, players, FindBomb(pawnOwners));
+
+        // One pass over the entities for the C4 and every grenade.
+        var fx = new List<EffectDto>();
+        BombDto? planted = null, loose = null;
+        foreach (var e in Utilities.GetAllEntities())
+        {
+            if (!e.IsValid) continue;
+            switch (e.DesignerName)
+            {
+                case "planted_c4":
+                    if (planted is null && new CPlantedC4(e.Handle).AbsOrigin is { } p) planted = new BombDto("planted", null, p.X, p.Y, p.Z);
+                    break;
+                case "weapon_c4":
+                    loose ??= LooseBomb(new CC4(e.Handle), pawnOwners);
+                    break;
+                case "smokegrenade_projectile":
+                case "inferno":
+                case "molotov_projectile":
+                case "flashbang_projectile":
+                case "hegrenade_projectile":
+                case "decoy_projectile":
+                    // A grenade that cannot be read is left out: players and C4 still go through.
+                    try { AddGrenade(fx, e); }
+                    catch (Exception ex) { LogOnce(ex); }
+                    break;
+            }
+        }
+        // The clock restarts with the map: anything "from the future" belongs to the previous one.
+        _pops.RemoveAll(p => p.At > now || now - p.At > PopSeconds);
+        fx.AddRange(_pops.Select(p => p.Effect));
+        return new FrameDto(1, Server.MapName, players, planted ?? loose, fx);
     }
 
-    private static BombDto? FindBomb(Dictionary<uint, int> pawnOwners)
+    private static void AddGrenade(List<EffectDto> fx, CEntityInstance e)
     {
-        var planted = Utilities.FindAllEntitiesByDesignerName<CPlantedC4>("planted_c4").FirstOrDefault(e => e.IsValid);
-        if (planted?.AbsOrigin is { } p) return new BombDto("planted", null, p.X, p.Y, p.Z);
+        switch (e.DesignerName)
+        {
+            case "smokegrenade_projectile":
+                var smoke = new CSmokeGrenadeProjectile(e.Handle);
+                if (!smoke.DidSmokeEffect) AddFlying(fx, smoke, "smoke");
+                else if (smoke.AbsOrigin is { } sp)
+                {
+                    var age = Math.Max(0, (Server.TickCount - smoke.SmokeEffectTickBegin) * Server.TickInterval);
+                    if (age < SmokeSeconds) fx.Add(new EffectDto((int)smoke.Index, "smoke", "on", TeamOf(smoke), sp.X, sp.Y, sp.Z, age));
+                }
+                break;
+            case "inferno":
+                AddFire(fx, new CInferno(e.Handle));
+                break;
+            case "molotov_projectile":
+                AddFlying(fx, new CBaseCSGrenadeProjectile(e.Handle), "fire");
+                break;
+            case "flashbang_projectile":
+                AddFlying(fx, new CBaseCSGrenadeProjectile(e.Handle), "flash");
+                break;
+            case "hegrenade_projectile":
+                AddFlying(fx, new CBaseCSGrenadeProjectile(e.Handle), "he");
+                break;
+            case "decoy_projectile":
+                AddFlying(fx, new CBaseCSGrenadeProjectile(e.Handle), "decoy");
+                break;
+        }
+    }
 
-        var c4 = Utilities.FindAllEntitiesByDesignerName<CC4>("weapon_c4").FirstOrDefault(e => e.IsValid);
-        if (c4 is null) return null;
+    private static int TeamOf(CBaseGrenade g) => g.Thrower.Value is { IsValid: true } pawn ? pawn.TeamNum : 0;
+
+    private static void AddFlying(List<EffectDto> fx, CBaseGrenade g, string kind)
+    {
+        if (g.AbsOrigin is { } o) fx.Add(new EffectDto((int)g.Index, kind, "fly", TeamOf(g), o.X, o.Y, o.Z));
+    }
+
+    private static void AddFire(List<EffectDto> fx, CInferno fire)
+    {
+        if (fire.InPostEffectTime || fire.AbsOrigin is not { } o) return;
+        // fire.FirePositions throws (the API has no arrays of Vector): read the same memory as x, y, z floats.
+        var positions = Schema.GetFixedArray<float>(fire.Handle, "CInferno", "m_firePositions", MaxFlames * 3);
+        var burning = fire.FireIsBurning;
+        var count = Math.Min(fire.FireCount, Math.Min(MaxFlames, burning.Length));
+        var flames = new List<int[]>();
+        for (var i = 0; i < count; i++)
+        {
+            if (burning[i]) flames.Add([(int)positions[i * 3], (int)positions[i * 3 + 1]]);
+        }
+        if (flames.Count > 0) fx.Add(new EffectDto((int)fire.Index, "fire", "on", 0, o.X, o.Y, o.Z, null, flames));
+    }
+
+    private static BombDto? LooseBomb(CC4 c4, Dictionary<uint, int> pawnOwners)
+    {
         var owner = c4.OwnerEntity;
         if (owner.IsValid && pawnOwners.TryGetValue(owner.Index, out var carrier))
         {

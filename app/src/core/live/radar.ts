@@ -12,9 +12,31 @@ export type RadarTeam = 'CT' | 'T';
 export interface RadarPayload {
   v: 1;
   map: string;
-  players: { u: number; tm: number; a: boolean; x: number; y: number; z: number; yaw: number }[];
+  players: { u: number; tm: number; a: boolean; x: number; y: number; z: number; yaw: number; b?: number }[];
   /** C4: 'carried' (u = carrier), 'dropped' or 'planted'. Null when there is no C4 on the map. */
   bomb: { s: 'carried' | 'dropped' | 'planted'; u?: number; x: number; y: number; z: number } | null;
+  /** Grenades (plugin 1.1+): flying, active (smoke cloud, fire) or just exploded ("pop", repeated for ~1 s). */
+  fx: { i: number; k: RadarEffectKind; s: RadarEffectState; tm: number; x: number; y: number; z: number; t?: number; p?: [number, number][] }[];
+}
+
+const EFFECT_KINDS = ['smoke', 'fire', 'flash', 'he', 'decoy'] as const;
+const EFFECT_STATES = ['fly', 'on', 'pop'] as const;
+export type RadarEffectKind = (typeof EFFECT_KINDS)[number];
+export type RadarEffectState = (typeof EFFECT_STATES)[number];
+
+export interface RadarEffect {
+  /** Stable while the effect lasts (unique together with kind and state). */
+  id: number;
+  kind: RadarEffectKind;
+  state: RadarEffectState;
+  team: RadarTeam | null;
+  x: number;
+  y: number;
+  z: number;
+  /** Seconds since the smoke opened. */
+  age?: number;
+  /** Burning flames of a molotov / incendiary, in game units. */
+  flames?: [number, number][];
 }
 
 export interface RadarPlayer {
@@ -28,6 +50,8 @@ export interface RadarPlayer {
   z: number;
   /** Where the player looks, degrees (0 = +x, counter-clockwise, like the game). */
   yaw: number;
+  /** Seconds still blinded by a flashbang (absent when not blind). */
+  blind?: number;
 }
 
 export interface RadarFrame {
@@ -35,9 +59,12 @@ export interface RadarFrame {
   map: string;
   players: RadarPlayer[];
   bomb: { state: 'carried' | 'dropped' | 'planted'; x: number; y: number; z: number; carrier: number | null } | null;
+  effects: RadarEffect[];
 }
 
 const MAX_PLAYERS = 64;
+const MAX_EFFECTS = 64;
+const MAX_FLAMES = 64;
 const COORD = 65_536;
 const MAP_NAME = /^[a-z0-9_]{1,64}$/;
 
@@ -57,7 +84,7 @@ export function parseRadarPayload(body: unknown): RadarPayload | null {
     if (!Number.isInteger(p.u) || (p.u as number) < 0 || (p.u as number) > 65_535) return null;
     if (p.tm !== 2 && p.tm !== 3) continue; // spectators / unassigned never show on the radar
     if (typeof p.a !== 'boolean' || !finite(p.x, COORD) || !finite(p.y, COORD) || !finite(p.z, COORD) || !finite(p.yaw, 720)) return null;
-    players.push({ u: p.u as number, tm: p.tm, a: p.a, x: p.x, y: p.y, z: p.z, yaw: p.yaw });
+    players.push({ u: p.u as number, tm: p.tm, a: p.a, x: p.x, y: p.y, z: p.z, yaw: p.yaw, ...(finite(p.b, 60) && p.b > 0 ? { b: p.b } : {}) });
   }
   let bomb: RadarPayload['bomb'] = null;
   if (b.bomb !== null && b.bomb !== undefined) {
@@ -67,7 +94,28 @@ export function parseRadarPayload(body: unknown): RadarPayload | null {
     if (c.u !== undefined && (!Number.isInteger(c.u) || (c.u as number) < 0 || (c.u as number) > 65_535)) return null;
     bomb = { s: c.s as 'carried' | 'dropped' | 'planted', x: c.x, y: c.y, z: c.z, ...(c.u !== undefined ? { u: c.u as number } : {}) };
   }
-  return { v: 1, map: b.map.toLowerCase(), players, bomb };
+  return { v: 1, map: b.map.toLowerCase(), players, bomb, fx: parseEffects(b.fx) };
+}
+
+/** Missing (plugin 1.0) = none. A malformed grenade is skipped: it must not take the players off the radar. */
+function parseEffects(raw: unknown): RadarPayload['fx'] {
+  if (!Array.isArray(raw)) return [];
+  const out: RadarPayload['fx'] = [];
+  for (const item of raw.slice(0, MAX_EFFECTS)) {
+    const e = item as Record<string, unknown>;
+    if (!e || typeof e !== 'object' || !Number.isSafeInteger(e.i) || (e.i as number) < 0) continue;
+    const k = EFFECT_KINDS.find((v) => v === e.k);
+    const s = EFFECT_STATES.find((v) => v === e.s);
+    if (!k || !s || !finite(e.x, COORD) || !finite(e.y, COORD) || !finite(e.z, COORD)) continue;
+    const effect: RadarPayload['fx'][number] = { i: e.i as number, k, s, tm: e.tm === 2 || e.tm === 3 ? e.tm : 0, x: e.x, y: e.y, z: e.z };
+    if (finite(e.t, 60) && e.t >= 0) effect.t = e.t;
+    if (e.p !== undefined) {
+      if (!Array.isArray(e.p) || e.p.length > MAX_FLAMES || !e.p.every((f) => Array.isArray(f) && f.length === 2 && finite(f[0], COORD) && finite(f[1], COORD))) continue;
+      effect.p = e.p as [number, number][];
+    }
+    out.push(effect);
+  }
+  return out;
 }
 
 /** Public id, name and side for a connection ID (from the log). Null = not in the match: dropped from the frame. */
@@ -84,10 +132,15 @@ export function buildRadarFrame(p: RadarPayload, resolve: RadarResolver, at: num
     players.push({
       id: who.id, name: who.name, team: raw.tm === 3 ? 'CT' : 'T', alive: raw.a,
       x: round1(raw.x), y: round1(raw.y), z: round1(raw.z), yaw: Math.round((((raw.yaw % 360) + 360) % 360) * 10) / 10,
+      ...(raw.b ? { blind: round1(raw.b) } : {}),
     });
   }
   const bomb = p.bomb ? { state: p.bomb.s, x: round1(p.bomb.x), y: round1(p.bomb.y), z: round1(p.bomb.z), carrier: p.bomb.u !== undefined ? ids.get(p.bomb.u) ?? null : null } : null;
-  return { at, map: p.map, players, bomb };
+  const effects = p.fx.map((e): RadarEffect => ({
+    id: e.i, kind: e.k, state: e.s, team: e.tm === 3 ? 'CT' : e.tm === 2 ? 'T' : null, x: round1(e.x), y: round1(e.y), z: round1(e.z),
+    ...(e.t !== undefined ? { age: round1(e.t) } : {}), ...(e.p ? { flames: e.p } : {}),
+  }));
+  return { at, map: p.map, players, bomb, effects };
 }
 
 /**

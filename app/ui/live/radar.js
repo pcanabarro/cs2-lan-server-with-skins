@@ -6,6 +6,12 @@
 
 const RADAR_SIZE = 1024;
 const DEAD_MARK_MS = 2500;
+const SMOKE_RADIUS = 144; // game units
+const SMOKE_SECONDS = 20;
+const FLAME_RADIUS = 45;
+const POP_MS = 700;
+const TRAIL_MS = 1200;
+const NADE_COLORS = { smoke: '#cfd3d6', fire: '#ff8a3c', flash: '#ffffff', he: '#ff5a3c', decoy: '#9aa39a' };
 const RADAR_COLORS = { CT: '#5b9bd5', T: '#e0a84a', bomb: '#ff4d3d', text: '#f1efe6', grid: 'rgba(255,255,255,.06)' };
 
 const radar = {
@@ -19,10 +25,47 @@ const radar = {
     labels: new Map(), // level name -> last label text written
     level: 'default', // the level shown on narrow screens
     deaths: new Map(), // player id -> { at, x, y, z, team }
+    trails: new Map(), // flying grenade id -> [{ at, x, y, z }]
+    pops: new Map(), // explosion id -> { at, kind, x, y, z }
     bounds: null, // fallback calibration from the positions seen (no map image)
     raf: 0,
     enabled: false, // host option on and a server running (from the scoreboard snapshot)
 };
+
+// Each viewer picks the height of the radar (the maps are square) or folds it; remembered in this browser.
+const RADAR_SIZES = [200, 280, 360, 460, 560];
+const RADAR_VIEW_STORE = 'lanhost-radar-view';
+const radarView = { size: RADAR_SIZES.length - 1, collapsed: false };
+
+function applyRadarView() {
+    const card = $('radarCard');
+    card.style.setProperty('--radar-size', `${RADAR_SIZES[radarView.size]}px`);
+    card.classList.toggle('collapsed', radarView.collapsed);
+    $('radarSmaller').disabled = radarView.size === 0;
+    $('radarBigger').disabled = radarView.size === RADAR_SIZES.length - 1;
+    $('radarCollapse').textContent = radarView.collapsed ? 'Expand' : 'Collapse';
+    $('radarCollapse').setAttribute('aria-expanded', String(!radarView.collapsed));
+    if (radarView.collapsed) stopRadarLoop();
+    else if (radar.cur) startRadarLoop();
+}
+
+function initRadarView() {
+    if (!$('radarCard')) return;
+    try {
+        const saved = JSON.parse(localStorage.getItem(RADAR_VIEW_STORE) ?? '{}');
+        if (RADAR_SIZES[saved.size]) radarView.size = saved.size;
+        radarView.collapsed = saved.collapsed === true;
+    } catch { /* private mode or bad value: defaults */ }
+    const change = (patch) => {
+        Object.assign(radarView, patch);
+        try { localStorage.setItem(RADAR_VIEW_STORE, JSON.stringify(radarView)); } catch { /* not remembered */ }
+        applyRadarView();
+    };
+    $('radarSmaller').addEventListener('click', () => change({ size: Math.max(0, radarView.size - 1) }));
+    $('radarBigger').addEventListener('click', () => change({ size: Math.min(RADAR_SIZES.length - 1, radarView.size + 1) }));
+    $('radarCollapse').addEventListener('click', () => change({ collapsed: !radarView.collapsed }));
+    applyRadarView();
+}
 
 /** Called by live.js on every snapshot: the card shows while the host has the radar on, data or not. */
 function setRadarEnabled(on) {
@@ -65,6 +108,7 @@ function renderRadarFrame(frame) {
     }
     radar.prev = radar.cur;
     radar.cur = { ...frame, received: now };
+    trackGrenades(frame, now);
     if (!radar.assets) growBounds(frame);
     startRadarLoop();
 }
@@ -75,6 +119,8 @@ async function loadRadarMap(map) {
     radar.bounds = null;
     radar.images.clear();
     radar.deaths.clear();
+    radar.trails.clear();
+    radar.pops.clear();
     buildRadarPanes([{ name: 'default', altitudeMin: -1e9, altitudeMax: 1e9, image: null }]);
     try {
         const res = await fetch(`/api/radar/maps/${encodeURIComponent(map)}`, { cache: 'no-store' });
@@ -92,6 +138,28 @@ async function loadRadarMap(map) {
     } catch {
         // No assets: grid fallback.
     }
+}
+
+/** Remembers where grenades flew (trail) and when each explosion was first seen (it comes in several frames). */
+function trackGrenades(frame, now) {
+    for (const e of frame.effects ?? []) {
+        if (e.state === 'pop') {
+            if (!radar.pops.has(e.id)) radar.pops.set(e.id, { at: now, kind: e.kind, x: e.x, y: e.y, z: e.z });
+        } else if (e.state === 'fly') {
+            const key = `${e.kind}:${e.id}`;
+            const trail = radar.trails.get(key) ?? [];
+            const last = trail.at(-1);
+            if (last && Math.hypot(e.x - last.x, e.y - last.y) > 900) trail.length = 0; // entity number reused
+            trail.push({ at: now, x: e.x, y: e.y, z: e.z });
+            radar.trails.set(key, trail);
+        }
+    }
+    for (const [key, trail] of radar.trails) {
+        while (trail.length && now - trail[0].at > TRAIL_MS) trail.shift();
+        if (!trail.length) radar.trails.delete(key);
+    }
+    // Kept longer than drawn: the same explosion is still being repeated by the plugin.
+    for (const [id, p] of radar.pops) if (now - p.at > 5000) radar.pops.delete(id);
 }
 
 const levelLabel = (name, count) => (count < 2 ? '' : name === 'default' ? 'Upper' : name.charAt(0).toUpperCase() + name.slice(1));
@@ -177,6 +245,82 @@ function interpolated(now) {
     });
 }
 
+/** Grenades go under the players. `units` = pixels per game unit. */
+function drawGrenades(ctx, now, toPx, onLevel, units) {
+    const effects = radar.cur?.effects ?? [];
+    for (const e of effects) {
+        if (e.state !== 'on' || !onLevel(e.z)) continue;
+        if (e.kind === 'fire') {
+            const flicker = 0.4 + 0.12 * Math.sin(now / 90 + e.id);
+            ctx.fillStyle = NADE_COLORS.fire;
+            ctx.globalAlpha = flicker;
+            // One path: overlapping flames do not add up.
+            ctx.beginPath();
+            for (const f of e.flames ?? []) {
+                const [x, y] = toPx(f[0], f[1]);
+                ctx.moveTo(x + FLAME_RADIUS * units, y);
+                ctx.arc(x, y, FLAME_RADIUS * units, 0, Math.PI * 2);
+            }
+            ctx.fill();
+        } else if (e.kind === 'smoke') {
+            const [x, y] = toPx(e.x, e.y);
+            const age = (e.age ?? 0) + (now - radar.cur.received) / 1000;
+            const left = Math.max(0, 1 - age / SMOKE_SECONDS);
+            const r = SMOKE_RADIUS * units * Math.min(1, 0.35 + age * 1.3);
+            ctx.fillStyle = NADE_COLORS.smoke;
+            ctx.globalAlpha = 0.3 + 0.3 * Math.min(1, left * 6);
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.fill();
+            // Time left: the ring closes as the smoke runs out; its color is the thrower's side.
+            ctx.globalAlpha = 0.95;
+            ctx.strokeStyle = RADAR_COLORS[e.team] ?? NADE_COLORS.smoke;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2);
+            ctx.stroke();
+        }
+    }
+    const before = new Map((radar.prev?.effects ?? []).filter((e) => e.state === 'fly').map((e) => [`${e.kind}:${e.id}`, e]));
+    const t = radar.cur ? Math.max(0, Math.min(1, (now - radar.cur.received) / radar.interval)) : 1;
+    for (const e of effects) {
+        if (e.state !== 'fly' || !onLevel(e.z)) continue;
+        const key = `${e.kind}:${e.id}`;
+        let a = before.get(key);
+        if (a && Math.hypot(e.x - a.x, e.y - a.y) > 900) a = null;
+        const [x, y] = a ? toPx(lerp(a.x, e.x, t), lerp(a.y, e.y, t)) : toPx(e.x, e.y);
+        const trail = (radar.trails.get(key) ?? []).slice(0, -1); // the last point is where the dot is heading
+        ctx.strokeStyle = NADE_COLORS[e.kind];
+        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        trail.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](...toPx(p.x, p.y)));
+        if (trail.length) { ctx.lineTo(x, y); ctx.stroke(); }
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = NADE_COLORS[e.kind];
+        ctx.strokeStyle = RADAR_COLORS[e.team] ?? '#0b0d0b';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(x, y, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+    }
+    for (const p of radar.pops.values()) {
+        const k = (now - p.at) / POP_MS;
+        if (k >= 1 || !onLevel(p.z)) continue;
+        const [x, y] = toPx(p.x, p.y);
+        ctx.fillStyle = ctx.strokeStyle = NADE_COLORS[p.kind];
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(x, y, 10 + 34 * k, 0, Math.PI * 2);
+        ctx.globalAlpha = (1 - k) * (p.kind === 'flash' ? 0.85 : 0.45);
+        ctx.fill();
+        ctx.globalAlpha = 1 - k;
+        ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+}
+
 function drawRadar() {
     radar.raf = 0;
     const cal = calibration();
@@ -202,6 +346,7 @@ function drawRadar() {
         if (canvas.width !== size) canvas.width = canvas.height = size;
         const ctx = canvas.getContext('2d');
         const k = size / RADAR_SIZE;
+        const mark = Math.max(1, 480 / canvas.clientWidth);
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, size, size);
         const img = radar.images.get(name);
@@ -211,6 +356,8 @@ function drawRadar() {
         ctx.setTransform(k, 0, 0, k, 0, 0);
         const toPx = (x, y) => [(x - cal.posX) / cal.scale, (cal.posY - y) / cal.scale];
         const onLevel = (z) => radar.panes.size < 2 || levelOf(cal, z) === name;
+
+        drawGrenades(ctx, now, toPx, onLevel, 1 / cal.scale);
 
         for (const d of radar.deaths.values()) {
             if (!onLevel(d.z)) continue;
@@ -242,7 +389,12 @@ function drawRadar() {
         ctx.textAlign = 'center';
         for (const p of players) {
             if (!p.alive || !onLevel(p.z)) continue;
-            const [x, y] = toPx(p.x, p.y);
+            // Small radar: dots and names keep a readable size instead of shrinking with the map.
+            ctx.save();
+            ctx.translate(...toPx(p.x, p.y));
+            ctx.scale(mark, mark);
+            const x = 0;
+            const y = 0;
             const rad = (-p.yaw * Math.PI) / 180; // game yaw is counter-clockwise, canvas y points down
             const color = RADAR_COLORS[p.team];
             // View direction: a short wedge in front of the dot.
@@ -260,6 +412,18 @@ function drawRadar() {
             ctx.lineWidth = 3;
             ctx.strokeStyle = '#0b0d0b';
             ctx.stroke();
+            const blind = (p.blind ?? 0) - (now - radar.cur.received) / 1000;
+            if (blind > 0) {
+                // Flashed: the dot turns white and gets its color back as the sight returns.
+                ctx.fillStyle = '#ffffff';
+                ctx.globalAlpha = Math.min(1, 0.25 + blind / 2);
+                ctx.beginPath();
+                ctx.arc(x, y, 11, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+                ctx.strokeStyle = color;
+                ctx.stroke();
+            }
             if (bomb && bomb.state === 'carried' && bomb.carrier === p.id) {
                 ctx.strokeStyle = RADAR_COLORS.bomb;
                 ctx.lineWidth = 4;
@@ -273,6 +437,7 @@ function drawRadar() {
             const name = p.name.length > 10 ? p.name.slice(0, 9) + '…' : p.name;
             ctx.strokeText(name, x, y + 36);
             ctx.fillText(name, x, y + 36);
+            ctx.restore();
         }
     }
     if (radar.cur && !$('radarCard').hidden && !document.hidden) radar.raf = requestAnimationFrame(drawRadar);
@@ -293,7 +458,7 @@ function drawGrid(ctx, size) {
 }
 
 function startRadarLoop() {
-    if (!radar.raf && !document.hidden) radar.raf = requestAnimationFrame(drawRadar);
+    if (!radarView.collapsed && !radar.raf && !document.hidden) radar.raf = requestAnimationFrame(drawRadar);
 }
 function stopRadarLoop() {
     if (radar.raf) cancelAnimationFrame(radar.raf);
@@ -311,3 +476,5 @@ async function pollRadar() {
         renderRadarFrame(null);
     }
 }
+
+initRadarView();

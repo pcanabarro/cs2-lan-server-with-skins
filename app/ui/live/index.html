@@ -79,9 +79,16 @@
             <div class="radar-head">
                 <h2>Live radar</h2>
                 <div class="radar-switch" id="radarSwitch" hidden></div>
+                <div class="radar-size">
+                    <button type="button" class="radar-tab" id="radarSmaller" title="Smaller radar" aria-label="Smaller radar">−</button>
+                    <button type="button" class="radar-tab" id="radarBigger" title="Bigger radar" aria-label="Bigger radar">+</button>
+                    <button type="button" class="radar-tab" id="radarCollapse" aria-expanded="true" aria-controls="radarBody">Collapse</button>
+                </div>
             </div>
+            <div id="radarBody">
             <p class="radar-wait" id="radarWait">Waiting for radar data from the server…</p>
             <div class="radar-levels" id="radarLevels"></div>
+            </div>
         </section>
 
         <p class="empty-state" id="idleNote" hidden>The scoreboard shows up here when the server is running.</p>

@@ -70,6 +70,29 @@ describe('radar payload', () => {
   });
 });
 
+describe('radar grenades', () => {
+  const smoke = { i: 300, k: 'smoke', s: 'on', tm: 3, x: 10, y: 20, z: 30, t: 4.26 };
+  it('publishes smokes, fires, explosions and blinded players', () => {
+    const p = parseRadarPayload(payload({
+      players: [{ u: 2, tm: 3, a: true, x: 0, y: 0, z: 0, yaw: 0, b: 2.34 }],
+      fx: [smoke, { i: 301, k: 'fire', s: 'on', tm: 0, x: 0, y: 0, z: 0, p: [[1, 2], [3, 4]] }, { i: 1, k: 'flash', s: 'pop', tm: 2, x: 0, y: 0, z: 0 }],
+    }))!;
+    const frame = buildRadarFrame(p, () => ({ id: 7, name: 'Alice' }), 1000);
+    expect(frame.players[0].blind).toBe(2.3);
+    expect(frame.effects).toEqual([
+      { id: 300, kind: 'smoke', state: 'on', team: 'CT', x: 10, y: 20, z: 30, age: 4.3 },
+      { id: 301, kind: 'fire', state: 'on', team: null, x: 0, y: 0, z: 0, flames: [[1, 2], [3, 4]] },
+      { id: 1, kind: 'flash', state: 'pop', team: 'T', x: 0, y: 0, z: 0 },
+    ]);
+  });
+  it('accepts frames without grenades (plugin 1.0) and skips malformed grenades, not the frame', () => {
+    expect(parseRadarPayload(payload())?.fx).toEqual([]);
+    expect(parseRadarPayload(payload({ fx: [{ ...smoke, k: 'nuke' }, smoke] }))?.fx).toHaveLength(1);
+    expect(parseRadarPayload(payload({ fx: [{ ...smoke, p: [[1, 'x']] }] }))).toMatchObject({ fx: [], players: [{ u: 2 }, { u: 3 }] });
+    expect(parseRadarPayload(payload({ fx: Array.from({ length: 65 }, () => smoke) }))?.fx).toHaveLength(64);
+  });
+});
+
 describe('radar calibration', () => {
   it('reads overview files with vertical sections', () => {
     const cal = parseOverview(NUKE)!;

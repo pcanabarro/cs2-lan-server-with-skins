@@ -1,14 +1,14 @@
 # CLAUDE.md
 
-Servidor CS2 de LAN com skins (MetaMod + CounterStrikeSharp + Inventory Simulator) e o app **CS2 LAN Host**
+Servidor CS2 de LAN com skins (MetaMod + CounterStrikeSharp + Inventory Simulator) e o app **PixelLan Host**
 (`app/`, Electron) que substitui os `.bat` (alternativa manual em `scripts/`: `setup-server.bat`, `start-competitive.bat`,
 `start-deathmatch-bots.bat`; `web-ui/`, `start_ui.bat` e `legacy/` foram removidos). Plano, decisões e o que já foi feito em cada fase:
 `AI/PLAN-lan-host-app.md`. Detalhes do app (comandos, módulos): `app/README.md`.
 Contexto e instruções para IA ficam em `AI/` (este arquivo, plano, checklist de QA); o `CLAUDE.md` da raiz só importa
 este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code procura skills).
 
-## Estado (2026-12-15)
-- App 1.1.3 (Release `v1.1.3`); 1.1.0 foi o merge de `fix/live-after-stop` em `master`. Tags de release: `v<version>` (o electron-builder publica nelas).
+## Estado (2026-12-16)
+- App 1.2.0 (Release `v1.2.0`); 1.1.0 foi o merge de `fix/live-after-stop` em `master`. Tags de release: `v<version>` (o electron-builder publica nelas).
 - 1.1.0 trouxe: painel reorganizado (Home, Live match só com servidor ligado, Public page com Share, Veto, Matches,
   Health & updates, Settings); veto só no app (a página pública só assiste); séries com resultado automático, próximo
   mapa automático e Home pré-selecionando o próximo mapa; round faca com escolha só no app; nomes dos times no placar;
@@ -21,6 +21,11 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
   próximo mapa (changelevel zera os cvars). `server.cfg` não define `hostname` (roda de novo a cada mapa).
   Presets do painel em `cfg/lan.cfg`, `nades.cfg`, `warmup.cfg`; cfgs que faltam são copiados a cada Start do servidor.
 - 1.1.3: senha do servidor (só modo internet), barra de ações por fase em Live match (`renderActions`), mapa Cache.
+- 1.2.0: projeto renomeado para **PixelLan** (grafia exata): "PixelLan Host" no painel, "PixelLan Server" na página
+  pública. Logo: alvo (crosshair) laranja `#ff803b` (`docs/images/logo.svg`, `app/scripts/make-icon.mjs`). Ids internos
+  continuam com o nome antigo para o update não perder nada: `appId`, `executableName`, pasta de dados `CS2 LAN Host`,
+  regras de firewall, pacote `cs2-lan-host`, serviço systemd, repositório. UI retrô 16-bit (DM Mono), switches em Controls,
+  aviso de versões novas dos plugins (`core/pluginReleases.ts`, só informa), rating ao vivo `lanRating` (estimativa inspirada no HLTV 3.0; Stats segue no 1.0), `/config` em outro PC.
 - Pendente: reiniciar o app no meio da partida perde o estado ao vivo (volta no próximo Match_Start).
 - Release: criar antes com `gh release create vX.Y.Z --target <sha> --notes-file ...` (a tag dispara o build). Se o
   electron-builder criar a release, ele pode criar duas e dividir os arquivos.

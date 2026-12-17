@@ -151,6 +151,7 @@
         'Fix core.json': 'Corrigir core.json', 'Fix gameinfo.gi': 'Corrigir gameinfo.gi', 'Install (~70 GB)': 'Instalar (~70 GB)', 'Install plugins': 'Instalar plugins',
         'Remove it': 'Remover', 'Run without plugins': 'Rodar sem plugins', 'Stop FACEIT (admin)': 'Fechar FACEIT (admin)', 'Turn plugins on': 'Ligar plugins',
         'Turn skins off': 'Desligar skins', 'Update CS2 server': 'Atualizar servidor CS2', 'Update plugins': 'Atualizar plugins', 'Up to date.': 'Atualizado.',
+        'New plugin releases': 'Versões novas dos plugins', 'The verified versions are the newest ones.': 'As versões verificadas são as mais novas.', 'Could not check every plugin (offline?).': 'Não foi possível consultar todos os plugins (sem internet?).',
         'Could not ask Steam (offline?).': 'Não foi possível consultar a Steam (sem internet?).', 'Could not read free space.': 'Não foi possível ler o espaço livre.',
         'FACEIT is running and blocks the dedicated server ("Access denied").': 'O FACEIT está aberto e bloqueia o servidor dedicado ("Access denied").',
         'Internet mode without a Steam token: players outside your LAN will be rejected. Add it in Settings.': 'Modo internet sem token Steam: jogadores fora da sua LAN serão recusados. Adicione em Configurações.',
@@ -196,12 +197,12 @@
         'Password': 'Senha', 'Enter': 'Entrar', 'Wrong password.': 'Senha errada.', 'Could not log in.': 'Não foi possível entrar.',
         'Could not reach the host.': 'Não foi possível falar com o host.', '← Back to the scoreboard': '← Voltar ao placar',
         'Too many attempts. Wait a few minutes.': 'Tentativas demais. Espere alguns minutos.', 'Remote admin is disabled on the host.': 'O admin remoto está desligado no host.',
-        'Settings · CS2 LAN': 'Configurações · CS2 LAN',
+        'Settings · PixelLan Host': 'Configurações · PixelLan Host',
         'Language': 'Idioma', 'Also the default of the public page (each visitor can switch it in its footer).': 'Também é o padrão da página pública (cada visitante pode trocar no rodapé).', 'Settings saved.': 'Configurações salvas.', 'Could not save settings': 'Não foi possível salvar as configurações',
         '(not set)': '(não definido)', '(saved ✔)': '(salvo ✔)', 'Remove the saved Steam token?': 'Remover o token Steam salvo?',
 
         // ---------- wizard ----------
-        'Welcome to CS2 LAN Host': 'Bem-vindo ao CS2 LAN Host', 'This app runs a Counter-Strike 2 server on': 'Este app roda um servidor de Counter-Strike 2 neste',
+        'Welcome to PixelLan Host': 'Bem-vindo ao PixelLan Host', 'This app runs a Counter-Strike 2 server on': 'Este app roda um servidor de Counter-Strike 2 neste',
         'this PC': 'PC', 'for you and your friends: LAN or internet, with skins (optional), and it updates and repairs itself.': 'para você e seus amigos: LAN ou internet, com skins (opcional), e se atualiza e se repara sozinho.',
         'The CS2 dedicated server is about': 'O servidor dedicado do CS2 tem cerca de', '(downloaded once from Steam).': '(baixado uma vez da Steam).',
         'FACEIT Anti-Cheat must be closed while hosting.': 'O FACEIT Anti-Cheat precisa estar fechado enquanto você hospeda.',
@@ -222,7 +223,7 @@
         ': without a token, players outside your network are rejected.': ': sem token, jogadores fora da sua rede são recusados.', 'You chose': 'Você escolheu',
 
         // ---------- friends' page ----------
-        'CS2 LAN Server': 'Servidor CS2 LAN', 'Checking server...': 'Verificando o servidor...', 'Scoreboard': 'Placar', 'Stats': 'Estatísticas',
+        'Checking server...': 'Verificando o servidor...', 'Scoreboard': 'Placar', 'Stats': 'Estatísticas',
         'Join server': 'Entrar no servidor', 'Copy': 'Copiar', 'Same network as the host? Use': 'Na mesma rede do host? Use', 'instead.': 'no lugar.',
         "Could not find the host's public IP: this address only works on the host's network.": 'Não foi possível descobrir o IP público do host: este endereço só funciona na rede do host.',
         'Opens Steam and CS2 on this device. No Steam here? Paste the command in the CS2 console (~).': 'Abre a Steam e o CS2 neste aparelho. Sem Steam aqui? Cole o comando no console do CS2 (~).',
@@ -280,6 +281,7 @@
         ['Live · round {n}', 'Ao vivo · round {n}'], ['Round {n}', 'Round {n}'], ['{n} ms', '{n} ms'],
         ['All {n} checks passed.', 'Todas as {n} verificações passaram.'], ['{e} problem(s), {w} warning(s).', '{e} problema(s), {w} aviso(s).'],
         ['{n} problem', '{n} problema'], ['{n} problems', '{n} problemas'], ['{n} warning', '{n} aviso'], ['{n} warnings', '{n} avisos'],
+        ['Newer releases are out: {v}. Not verified with PixelLan yet: the app offers them once they are.', 'Saíram versões novas: {v}. Ainda não verificadas com o PixelLan: o app oferece assim que forem.'],
         ['Failed: {e}', 'Falhou: {e}'], ['{label}: confirm the administrator prompt.', '{label}: confirme o pedido de permissão de administrador.'],
         ['Join + live scoreboard: {url}', 'Entrar + placar ao vivo: {url}'], ['Or paste in the CS2 console (~): {cmd}', 'Ou cole no console do CS2 (~): {cmd}'],
         ['Server starting on {map} ({mode}, {net}).', 'Servidor iniciando em {map} ({mode}, {net}).'], ['Server starting on {map} ({mode}, {net}, no plugins).', 'Servidor iniciando em {map} ({mode}, {net}, sem plugins).'],
@@ -351,7 +353,7 @@
         ['{a} starts CT · {b} starts T (knife)', '{a} começa CT · {b} começa T (faca)'], ['Played {a}–{b} (CT–T)', 'Jogado {a}–{b} (CT–T)'], ['{team} won {a}–{b}', '{team} venceu {a}–{b}'],
         ['{f} drawn at random from {n} maps.', '{f} sorteada entre {n} mapas.'], ['{f} from {n} maps. The host bans and picks in the app; it updates here live.', '{f} com {n} mapas. O host bane e escolhe no app; atualiza aqui ao vivo.'],
         ['Drawn · {side}', 'Sorteado · {side}'], ['Decider · {side}', 'Decisivo · {side}'], ['{team} wins', '{team} vence'], ['{a} vs {b} · {f}', '{a} vs {b} · {f}'],
-        ['{name} · CS2 LAN', '{name} · CS2 LAN'], ['Knife round for sides', 'Round faca para os lados'], ['Side to be chosen', 'Lado a definir'],
+        ['Knife round for sides', 'Round faca para os lados'], ['Side to be chosen', 'Lado a definir'],
     ];
 
     const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

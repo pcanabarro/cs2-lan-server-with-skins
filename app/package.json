@@ -1,7 +1,7 @@
 {
   "name": "cs2-lan-host",
-  "productName": "CS2 LAN Host",
-  "version": "1.1.3",
+  "productName": "PixelLan Host",
+  "version": "1.2.0",
   "author": "pcanabarro",
   "license": "MIT",
   "private": true,
@@ -41,12 +41,13 @@
   "type": "module",
   "build": {
     "appId": "com.pcanabarro.cs2lanhost",
-    "productName": "CS2 LAN Host",
+    "productName": "PixelLan Host",
     "directories": {
       "output": "release"
     },
     "files": [
       "dist/**",
+      "!dist/**/*.map",
       "ui/**",
       "assets/**",
       "package.json"
@@ -63,6 +64,7 @@
     ],
     "win": {
       "target": "nsis",
+      "executableName": "CS2 LAN Host",
       "icon": "build/icon.ico",
       "requestedExecutionLevel": "asInvoker"
     },
@@ -72,8 +74,8 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "CS2 LAN Host",
-      "artifactName": "CS2-LAN-Host-Setup-${version}.${ext}",
+      "shortcutName": "PixelLan Host",
+      "artifactName": "PixelLan-Host-Setup-${version}.${ext}",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico"
     },
@@ -84,9 +86,14 @@
       ],
       "icon": "build/icon.png",
       "category": "Game",
+      "desktop": {
+        "entry": {
+          "StartupWMClass": "CS2 LAN Host"
+        }
+      },
       "executableName": "cs2-lan-host",
       "synopsis": "Host a CS2 LAN server with skins",
-      "artifactName": "CS2-LAN-Host-${version}-${arch}.${ext}",
+      "artifactName": "PixelLan-Host-${version}-${arch}.${ext}",
       "maintainer": "pcanabarro"
     },
     "deb": {

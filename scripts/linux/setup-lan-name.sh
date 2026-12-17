@@ -66,7 +66,7 @@ systemctl restart nmbd
 
 if command -v ufw >/dev/null && ufw status | grep -q 'Status: active'; then
   step "Firewall (ufw): web page, CS2 and name lookups"
-  ufw allow 80/tcp comment 'CS2 LAN Host page' >/dev/null
+  ufw allow 80/tcp comment 'PixelLan Host page' >/dev/null
   ufw allow 27015 comment 'CS2 server' >/dev/null
   ufw allow 27020/udp comment 'CS2 SourceTV' >/dev/null
   ufw allow 5353/udp comment 'mDNS lan.local' >/dev/null

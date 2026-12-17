@@ -26,7 +26,7 @@ export interface UpToDateResult {
 
 /**
  * Asks Steam whether a server build is current (same check the CS2 server does at boot).
- * `serverVersion` is ServerVersion from game/csgo/steam.inf. Returns null when offline.
+ * `serverVersion` is PatchVersion (1.42.0.1) from game/csgo/steam.inf. Returns null when offline.
  */
 export async function checkCs2UpToDate(
   serverVersion: string,
@@ -151,6 +151,7 @@ export function parsePortOwners(stdout: string): PortOwner[] {
   }
 }
 
+// Both rules keep the app's old name: the fix replaces the rule by name, so renaming would leave the old one behind.
 export const FIREWALL_RULE_NAME = 'CS2 LAN Host (cs2.exe)';
 
 /**

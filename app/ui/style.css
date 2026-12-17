@@ -810,17 +810,17 @@ input:focus, select:focus { border-color: var(--primary-hover); box-shadow: 0 0 
 .terminal-log { border-radius: 0; border-color: var(--border-strong); background: #111111; }
 .item-list li, .share-url { border-radius: 0; border-color: var(--border); }
 
-[data-map="de_dust2"] { --map-art: url("live/assets/maps/dust-ii.png"); }
-[data-map="de_mirage"] { --map-art: url("live/assets/maps/mirage.png"); }
-[data-map="de_cache"] { --map-art: url("live/assets/maps/cache.png"); }
-[data-map="de_anubis"] { --map-art: url("live/assets/maps/anubis.png"); }
-[data-map="de_ancient"] { --map-art: url("live/assets/maps/ancient.png"); }
-[data-map="de_nuke"] { --map-art: url("live/assets/maps/nuke.png"); }
-[data-map="de_inferno"] { --map-art: url("live/assets/maps/inferno.png"); }
-[data-map="de_cbble"] { --map-art: url("live/assets/maps/cobblestone.png"); }
-[data-map="de_overpass"] { --map-art: url("live/assets/maps/overpass.png"); }
-[data-map="de_train"] { --map-art: url("live/assets/maps/train.png"); }
-[data-map="de_vertigo"] { --map-art: url("live/assets/maps/vertigo.png"); }
+[data-map="de_dust2"] { --map-art: url("live/assets/maps/dust-ii.webp"); }
+[data-map="de_mirage"] { --map-art: url("live/assets/maps/mirage.webp"); }
+[data-map="de_cache"] { --map-art: url("live/assets/maps/cache.webp"); }
+[data-map="de_anubis"] { --map-art: url("live/assets/maps/anubis.webp"); }
+[data-map="de_ancient"] { --map-art: url("live/assets/maps/ancient.webp"); }
+[data-map="de_nuke"] { --map-art: url("live/assets/maps/nuke.webp"); }
+[data-map="de_inferno"] { --map-art: url("live/assets/maps/inferno.webp"); }
+[data-map="de_cbble"] { --map-art: url("live/assets/maps/cobblestone.webp"); }
+[data-map="de_overpass"] { --map-art: url("live/assets/maps/overpass.webp"); }
+[data-map="de_train"] { --map-art: url("live/assets/maps/train.webp"); }
+[data-map="de_vertigo"] { --map-art: url("live/assets/maps/vertigo.webp"); }
 
 .veto-tile {
     min-height: 112px;

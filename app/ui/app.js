@@ -89,7 +89,7 @@ function renderHomeOnline() {
     const snap = typeof liveMatch !== 'undefined' && liveMatch ? liveMatch.snapshot : null;
     const map = snap?.map ?? $('mapSelect').value;
     const opt = (id) => $(id).selectedOptions[0]?.textContent ?? '';
-    $('homeServer').textContent = $('hostnameInput').value || 'CS2 LAN Server';
+    $('homeServer').textContent = $('hostnameInput').value || 'PixelLan Server';
     $('homeTitle').textContent = mapName(map);
     const people = `${homePlayers.humans} player${homePlayers.humans === 1 ? '' : 's'}${homePlayers.bots ? ` + ${homePlayers.bots} bot${homePlayers.bots === 1 ? '' : 's'}` : ''}`;
     const phase = snap && snap.phase !== 'idle' ? ({ warmup: 'Warmup', live: `Live · round ${snap.round}`, over: 'Match over' })[snap.phase] : null;

@@ -569,17 +569,17 @@ body {
 .ct-board { box-shadow: inset 0 3px 0 var(--ct), 3px 3px 0 rgba(0,0,0,.18); }
 .t-board { box-shadow: inset 0 3px 0 var(--t), 3px 3px 0 rgba(0,0,0,.18); }
 
-[data-map="de_dust2"] { --map-art: url("assets/maps/dust-ii.png"); }
-[data-map="de_mirage"] { --map-art: url("assets/maps/mirage.png"); }
-[data-map="de_cache"] { --map-art: url("assets/maps/cache.png"); }
-[data-map="de_anubis"] { --map-art: url("assets/maps/anubis.png"); }
-[data-map="de_ancient"] { --map-art: url("assets/maps/ancient.png"); }
-[data-map="de_nuke"] { --map-art: url("assets/maps/nuke.png"); }
-[data-map="de_inferno"] { --map-art: url("assets/maps/inferno.png"); }
-[data-map="de_cbble"] { --map-art: url("assets/maps/cobblestone.png"); }
-[data-map="de_overpass"] { --map-art: url("assets/maps/overpass.png"); }
-[data-map="de_train"] { --map-art: url("assets/maps/train.png"); }
-[data-map="de_vertigo"] { --map-art: url("assets/maps/vertigo.png"); }
+[data-map="de_dust2"] { --map-art: url("assets/maps/dust-ii.webp"); }
+[data-map="de_mirage"] { --map-art: url("assets/maps/mirage.webp"); }
+[data-map="de_cache"] { --map-art: url("assets/maps/cache.webp"); }
+[data-map="de_anubis"] { --map-art: url("assets/maps/anubis.webp"); }
+[data-map="de_ancient"] { --map-art: url("assets/maps/ancient.webp"); }
+[data-map="de_nuke"] { --map-art: url("assets/maps/nuke.webp"); }
+[data-map="de_inferno"] { --map-art: url("assets/maps/inferno.webp"); }
+[data-map="de_cbble"] { --map-art: url("assets/maps/cobblestone.webp"); }
+[data-map="de_overpass"] { --map-art: url("assets/maps/overpass.webp"); }
+[data-map="de_train"] { --map-art: url("assets/maps/train.webp"); }
+[data-map="de_vertigo"] { --map-art: url("assets/maps/vertigo.webp"); }
 
 .match-hero[data-map] {
     background-image: linear-gradient(180deg, rgba(15,15,15,.28), rgba(15,15,15,.92)), var(--map-art);
@@ -587,6 +587,8 @@ body {
     background-position: center;
 }
 .map-tile {
+    /* Keeps the tile inside its column: min-height would widen it through aspect-ratio. */
+    width: 100%; min-width: 0;
     min-height: 118px;
     border-radius: 0;
     border-color: #77776f;
@@ -619,20 +621,25 @@ body {
 }
 .player-avatar.ct { color: var(--ct); }
 .player-avatar.t { color: var(--t); }
-.player-avatar.ct.avatar-1 { background-image: url("assets/agents/ct-01.png"); }
-.player-avatar.ct.avatar-2 { background-image: url("assets/agents/ct-02.png"); }
-.player-avatar.ct.avatar-3 { background-image: url("assets/agents/ct-03.png"); }
-.player-avatar.ct.avatar-4 { background-image: url("assets/agents/ct-04.png"); }
-.player-avatar.ct.avatar-5 { background-image: url("assets/agents/ct-05.png"); }
-.player-avatar.t.avatar-1 { background-image: url("assets/agents/t-01.png"); }
-.player-avatar.t.avatar-2 { background-image: url("assets/agents/t-02.png"); }
-.player-avatar.t.avatar-3 { background-image: url("assets/agents/t-03.png"); }
-.player-avatar.t.avatar-4 { background-image: url("assets/agents/t-04.png"); }
-.player-avatar.t.avatar-5 { background-image: url("assets/agents/t-05.png"); }
+.player-avatar.ct.avatar-1 { background-image: url("assets/agents/ct-01.webp"); }
+.player-avatar.ct.avatar-2 { background-image: url("assets/agents/ct-02.webp"); }
+.player-avatar.ct.avatar-3 { background-image: url("assets/agents/ct-03.webp"); }
+.player-avatar.ct.avatar-4 { background-image: url("assets/agents/ct-04.webp"); }
+.player-avatar.ct.avatar-5 { background-image: url("assets/agents/ct-05.webp"); }
+.player-avatar.t.avatar-1 { background-image: url("assets/agents/t-01.webp"); }
+.player-avatar.t.avatar-2 { background-image: url("assets/agents/t-02.webp"); }
+.player-avatar.t.avatar-3 { background-image: url("assets/agents/t-03.webp"); }
+.player-avatar.t.avatar-4 { background-image: url("assets/agents/t-04.webp"); }
+.player-avatar.t.avatar-5 { background-image: url("assets/agents/t-05.webp"); }
 tr.dead .player-avatar { filter: grayscale(1) brightness(.55); }
 .pname { gap: 8px; }
 
 @media (max-width: 520px) {
+    /* Brand, Join, Skins and the gear on one row of a phone. */
+    .topbar { column-gap: 6px; }
+    .topbar .brand { flex: 1; gap: 7px; }
+    .brand-text strong { font-size: 0.82rem; }
+    .topbar .skin-btn, .topbar .mini-join { padding-inline: 9px; }
     .player-avatar { width: 28px; height: 32px; flex-basis: 28px; }
     td.name { padding-left: 5px; }
     .map-tile { min-height: 100px; }

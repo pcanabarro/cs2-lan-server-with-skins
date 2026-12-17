@@ -70,7 +70,7 @@ function wzUpdateSkinsHint() {
 function wzSummary() {
     const items = [
         `Server folder: ${$('wzDir').value.trim()}${wz.disk?.installed ? ' (already installed)' : ''}`,
-        `Name: ${$('wzHostname').value.trim() || 'CS2 LAN Server'}`,
+        `Name: ${$('wzHostname').value.trim() || 'PixelLan Server'}`,
         `Mode: ${wzNetwork() === 'lan' ? 'LAN' : 'Internet'} · Skins ${$('wzSkins').checked ? 'ON' : 'OFF'}`,
         `Steam token: ${$('wzToken').value.trim() ? 'provided' : 'none'}`,
     ];
@@ -99,7 +99,7 @@ async function wzFinish(install) {
     try {
         const body = {
             serverDir: $('wzDir').value.trim(),
-            hostname: $('wzHostname').value.trim() || 'CS2 LAN Server',
+            hostname: $('wzHostname').value.trim() || 'PixelLan Server',
             network: wzNetwork(),
             skinsEnabled: $('wzSkins').checked,
             onboarded: true,
@@ -177,7 +177,7 @@ if (window.cs2host) {
             wzCheckDisk();
         }
     });
-    window.cs2host.version().then((v) => ($('appVersion').textContent = `CS2 LAN Host ${v}`));
+    window.cs2host.version().then((v) => ($('appVersion').textContent = `PixelLan Host ${v}`));
     $('btnUpdates').hidden = false;
     $('btnUpdates').addEventListener('click', async () => log(await window.cs2host.checkForUpdates()));
 }

@@ -1,4 +1,7 @@
-# CS2 LAN Host (app)
+# PixelLan Host (app)
+
+Until 1.1.3 the app was called **CS2 LAN Host**. The settings folder, the app id, the Windows executable, the firewall
+rules, the `.deb` package (`cs2-lan-host`) and the systemd service keep the old name so updates work in place.
 
 Electron app that replaces the `.bat` scripts (`../scripts/`): installs/updates the CS2 server, installs plugins,
 starts/stops the server and controls it via RCON. Plan: `../AI/PLAN-lan-host-app.md`.
@@ -34,7 +37,7 @@ with **`cs2lan`** (`src/cli/`, see below).
 cd app
 npm ci
 npm test
-npm run build-linux  # same as dist:linux: release/CS2-LAN-Host-<version>-x86_64.AppImage and -amd64.deb
+npm run build-linux  # same as dist:linux: release/PixelLan-Host-<version>-x86_64.AppImage and -amd64.deb
 npm run serve        # headless panel (servers without a desktop); see scripts/linux/cs2-lan-host.service
 ```
 

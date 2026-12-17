@@ -68,10 +68,14 @@ export function generateRconPassword(): string {
   return crypto.randomBytes(18).toString('base64url');
 }
 
+export const DEFAULT_HOSTNAME = 'PixelLan Server';
+/** Default up to 1.1: installs that never changed it follow the new name. */
+const OLD_DEFAULT_HOSTNAME = 'CS2 LAN Server';
+
 export function defaultSettings(): Settings {
   return {
     serverDir: DEFAULT_SERVER_DIR,
-    hostname: 'CS2 LAN Server',
+    hostname: DEFAULT_HOSTNAME,
     rconPassword: generateRconPassword(),
     gsltEncrypted: null,
     skinsEnabled: true,
@@ -180,6 +184,7 @@ export class SettingsStore {
       }
     }
     const next = { ...defaultSettings(), ...loaded };
+    if (next.hostname === OLD_DEFAULT_HOSTNAME) next.hostname = DEFAULT_HOSTNAME;
     // People upgrading from an older version already set things up: no wizard for them.
     if (!fresh && loaded.onboarded === undefined) next.onboarded = true;
     // Fields added in later versions get persisted once, so they stay stable.

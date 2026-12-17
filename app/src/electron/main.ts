@@ -39,7 +39,7 @@ let trayHintShown = false;
 /** Interface language (settings.language): the tray, notifications and dialogs follow it. */
 let uiLanguage: 'en' | 'pt-BR' = 'en';
 const PT_BR: Record<string, string> = {
-  'CS2 LAN Host is still running': 'O CS2 LAN Host continua rodando',
+  'PixelLan Host is still running': 'O PixelLan Host continua rodando',
   'It lives in the tray (next to the clock). Right-click it to quit.': 'Ele fica na bandeja (perto do relógio). Clique com o botão direito para sair.',
   'It keeps running in the background. Use the tray icon or open the app again to show it.': 'Ele continua rodando em segundo plano. Use o ícone da bandeja ou abra o app de novo para mostrar.',
   'Open panel': 'Abrir painel', 'Open friends page (join + scoreboard)': 'Abrir página pública (entrar + placar)',
@@ -51,6 +51,11 @@ const PT_BR: Record<string, string> = {
 };
 const tr = (text: string) => (uiLanguage === 'pt-BR' ? PT_BR[text] ?? text : text);
 
+// The app was called "CS2 LAN Host" up to 1.1: keep that name inside Electron, or an updated install would lose its
+// settings folder and, on Linux, the keyring entry that decrypts the Steam token.
+const DATA_NAME = 'CS2 LAN Host';
+app.setName(DATA_NAME);
+app.setPath('userData', path.join(app.getPath('appData'), DATA_NAME));
 app.setAppUserModelId('com.pcanabarro.cs2lanhost');
 
 if (!app.requestSingleInstanceLock()) {
@@ -110,7 +115,7 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     setupAutoUpdate();
   }).catch((err: Error) => {
-    dialog.showErrorBox('CS2 LAN Host', err.message);
+    dialog.showErrorBox('PixelLan Host', err.message);
     app.quit();
   });
 
@@ -127,8 +132,8 @@ function createWindow() {
   window = new BrowserWindow({
     width: 1280,
     height: 900,
-    backgroundColor: '#121412',
-    title: 'CS2 LAN Host',
+    backgroundColor: '#141414',
+    title: 'PixelLan Host',
     icon: iconPath,
     autoHideMenuBar: true,
     webPreferences: {
@@ -167,7 +172,7 @@ function createWindow() {
       trayHintShown = true;
       // Some Linux desktops (GNOME without the AppIndicator extension) show no tray icon at all.
       const body = process.platform === 'win32' ? 'It lives in the tray (next to the clock). Right-click it to quit.' : 'It keeps running in the background. Use the tray icon or open the app again to show it.';
-      new Notification({ title: tr('CS2 LAN Host is still running'), body: tr(body), icon: iconPath }).show();
+      new Notification({ title: tr('PixelLan Host is still running'), body: tr(body), icon: iconPath }).show();
     }
   });
   void window.loadURL(PANEL_URL);
@@ -193,12 +198,12 @@ async function api(method: 'GET' | 'POST', route: string, body?: unknown): Promi
 }
 
 function notify(body: string) {
-  if (Notification.isSupported()) new Notification({ title: 'CS2 LAN Host', body, icon: iconPath }).show();
+  if (Notification.isSupported()) new Notification({ title: 'PixelLan Host', body, icon: iconPath }).show();
 }
 
 function createTray() {
   tray = new Tray(iconPath);
-  tray.setToolTip('CS2 LAN Host');
+  tray.setToolTip('PixelLan Host');
   buildTrayMenu();
   tray.on('click', showWindow);
 }
@@ -258,7 +263,7 @@ function setupAutoUpdate() {
     const { response } = await dialog.showMessageBox({
       type: 'info',
       title: tr('Update ready'),
-      message: uiLanguage === 'pt-BR' ? `O CS2 LAN Host ${info.version} está pronto para instalar.` : `CS2 LAN Host ${info.version} is ready to install.`,
+      message: uiLanguage === 'pt-BR' ? `O PixelLan Host ${info.version} está pronto para instalar.` : `PixelLan Host ${info.version} is ready to install.`,
       detail: tr('Restarting the app does not stop a running CS2 server.'),
       buttons: [tr('Restart now'), tr('Later')],
       defaultId: 0,

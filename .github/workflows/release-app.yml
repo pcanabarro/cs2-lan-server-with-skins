@@ -38,7 +38,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
       # Live radar plugin (CounterStrikeSharp): bundled with the app as plugins/PixelLanRadar.
       - name: Build radar plugin
         working-directory: plugin/PixelLanRadar
@@ -68,7 +68,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
       # Live radar plugin (CounterStrikeSharp): bundled with the app as plugins/PixelLanRadar.
       - name: Build radar plugin
         working-directory: plugin/PixelLanRadar

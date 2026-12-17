@@ -30,7 +30,7 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
   Site (`docs/`) com cenas guiadas pelo scroll: `site.css` + `site.js` sem dependências, imagens em `docs/media/`. As páginas
   EN e pt-BR têm o mesmo markup: mudou uma, mude a outra. Merge em `master` publica o site.
 - Branch `feat/live-radar` (2026-12-17, não mergeado): radar ao vivo na página pública, oculto por padrão
-  (`publicShowRadar`, switch "Show live radar" em Public page). Plugin próprio `plugin/PixelLanRadar` (C#, CSSharp)
+  (`publicShowRadar`, switch "Show live radar" em Public page). Plugin próprio `plugin/PixelLanRadar` (C#, CSSharp, .NET 10)
   manda posição/lado/yaw/C4 a 4 Hz para `POST /radar/<liveToken>` (loopback); o app copia o plugin a cada Start
   (`core/radarPlugin.ts`, arquivo `VERSION`) e escreve `configs/plugins/PixelLanRadar/PixelLanRadar.json`.
   Imagens/calibração extraídas do `pak01_dir.vpk` do servidor com Source2Viewer-CLI (`core/radarAssets.ts`) para

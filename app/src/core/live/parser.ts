@@ -22,7 +22,7 @@ export type LogEvent =
   | { type: 'team_switch'; player: LogPlayer; from: Team; to: Team }
   | { type: 'entered'; player: LogPlayer }
   | { type: 'disconnected'; player: LogPlayer }
-  | { type: 'money'; player: LogPlayer; money: number }
+  | { type: 'money'; player: LogPlayer; money: number; purchase?: string }
   | { type: 'bomb'; player: LogPlayer; action: 'planted' | 'defused' | 'dropped' | 'got'; site: string | null }
   | { type: 'round_start' }
   | { type: 'round_end' }
@@ -75,6 +75,13 @@ export function stripPrefix(line: string): string {
   return line.replace(PREFIX, '').trim();
 }
 
+/** Use the log timestamp, not the arrival time of the HTTP batch, for trade windows. */
+export function logTimestamp(line: string): number | null {
+  const m = /^(?:L\s+)?(\d{2})\/(\d{2})\/(\d{4})\s+-\s+(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?/.exec(line);
+  if (!m) return null;
+  return Date.UTC(+m[3], +m[1] - 1, +m[2], +m[4], +m[5], +m[6], +(m[7] ?? '').padEnd(3, '0'));
+}
+
 export function parseLogLine(line: string): LogEvent | null {
   const msg = stripPrefix(line);
   let m: RegExpMatchArray | null;
@@ -89,7 +96,10 @@ export function parseLogLine(line: string): LogEvent | null {
   if ((m = msg.match(RE.assist))) return { type: 'assist', attacker: player(m, 1), victim: player(m, 6), flash: Boolean(m[5]) };
   if ((m = msg.match(RE.suicide))) return { type: 'suicide', player: player(m, 1), weapon: m[5] };
   if ((m = msg.match(RE.teamSwitch))) return { type: 'team_switch', player: player(m, 1), from: toTeam(m[5]), to: toTeam(m[6]) };
-  if ((m = msg.match(RE.money))) return { type: 'money', player: player(m, 1), money: Number(m[5]) };
+  if ((m = msg.match(RE.money))) {
+    const purchase = /\(purchase:\s*"?([a-z0-9_]+)"?\)/i.exec(msg.slice(m[0].length))?.[1];
+    return { type: 'money', player: player(m, 1), money: Number(m[5]), purchase };
+  }
   if ((m = msg.match(RE.bomb))) {
     const action = ({ Planted_The_Bomb: 'planted', Defused_The_Bomb: 'defused', Dropped_The_Bomb: 'dropped', Got_The_Bomb: 'got' } as const)[m[5] as 'Planted_The_Bomb'];
     return { type: 'bomb', player: player(m, 1), action, site: m[6] ?? null };

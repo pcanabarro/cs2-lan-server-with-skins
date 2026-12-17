@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CS2 LAN Host</title>
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="live/assets/mirage-animada.css">
+    <script defer src="live/assets/mirage-gif.js"></script>
     <script src="live/i18n.js"></script>
 </head>
 <body>
@@ -172,8 +174,8 @@
 
                 <div class="mh-panel" data-panel="overview">
                     <div class="grid-2">
-                        <div class="card team-card ct"><h2 id="mhNameCt">Counter-Terrorists</h2><table class="team-table"><thead><tr><th>Player</th><th>K</th><th>D</th><th>A</th><th>ADR</th><th>HS%</th></tr></thead><tbody id="mhCtBody"></tbody></table></div>
-                        <div class="card team-card t"><h2 id="mhNameT">Terrorists</h2><table class="team-table"><thead><tr><th>Player</th><th>K</th><th>D</th><th>A</th><th>ADR</th><th>HS%</th></tr></thead><tbody id="mhTBody"></tbody></table></div>
+                        <div class="card team-card ct"><h2 id="mhNameCt">Counter-Terrorists</h2><table class="team-table"><thead><tr><th>Player</th><th>K</th><th>D</th><th>A</th><th>ADR</th><th>HS%</th><th title="Local estimate inspired by HLTV Rating 3.0">Rating</th></tr></thead><tbody id="mhCtBody"></tbody></table></div>
+                        <div class="card team-card t"><h2 id="mhNameT">Terrorists</h2><table class="team-table"><thead><tr><th>Player</th><th>K</th><th>D</th><th>A</th><th>ADR</th><th>HS%</th><th title="Local estimate inspired by HLTV Rating 3.0">Rating</th></tr></thead><tbody id="mhTBody"></tbody></table></div>
                     </div>
                 </div>
 
@@ -494,6 +496,15 @@
             </section>
         </div>
     </main>
+    <footer class="host-mirage-footer">
+        <figure class="mirage-animada">
+            <picture>
+                <source data-mirage-motion media="(prefers-reduced-motion: no-preference)" srcset="live/assets/mirage-galinhas.gif">
+                <img src="live/assets/mirage-galinhas.png" width="1920" height="132" alt="">
+            </picture>
+            <button class="mirage-animada__controle" data-pausar-mirage type="button">Pause</button>
+        </figure>
+    </footer>
 </div>
 
     <div class="wizard-backdrop" id="wizard" hidden>

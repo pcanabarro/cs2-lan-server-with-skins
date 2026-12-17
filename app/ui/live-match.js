@@ -5,6 +5,11 @@
 
 const MAP_HUES = { de_ancient: 140, de_anubis: 38, de_dust2: 32, de_inferno: 12, de_mirage: 45, de_nuke: 200, de_overpass: 160, de_train: 220, de_vertigo: 190, de_cbble: 75, de_cache: 90 };
 const mapHue = (map) => MAP_HUES[map] ?? [...String(map)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+const paintHostMap = (node, map) => {
+    node.style.setProperty('--h', String(mapHue(map)));
+    if (map) node.dataset.map = map;
+    else delete node.dataset.map;
+};
 const PHASE_LABELS = { idle: 'Waiting for the map', warmup: 'Warmup', live: 'Live', over: 'Match over' };
 const REASON_ICONS = { 'bomb exploded': '✹', 'bomb defused': '✂', elimination: '☠', 'time ran out': '⏱' };
 
@@ -37,7 +42,7 @@ function renderLiveNav(data) {
 function renderLiveMatch(data) {
     const snap = data.snapshot ?? { map: null, phase: 'idle', round: 0, score: { ct: 0, t: 0 }, players: [], rounds: [] };
     const hero = $('mhHero');
-    hero.style.setProperty('--h', String(snap.map ? mapHue(snap.map) : 100));
+    paintHostMap(hero, snap.map);
     $('mhMap').textContent = snap.map ? mapName(snap.map) : 'Loading the map...';
     $('mhPhase').textContent = PHASE_LABELS[snap.phase] ?? snap.phase;
     $('mhPhase').className = `phase-pill ${snap.phase}`;
@@ -104,11 +109,12 @@ function renderTeams(snap) {
             const name = el('td', p.name, 'name');
             if (p.bot) name.append(el('span', 'BOT', 'bot-tag'));
             tr.append(name, el('td', String(p.kills), 'k'), el('td', String(p.deaths)), el('td', String(p.assists)), el('td', String(p.adr)), el('td', `${p.hsPercent}%`));
+            tr.append(el('td', Number.isFinite(p.lanRating) ? p.lanRating.toFixed(2) : '-', 'lan-rating'));
             return tr;
         }) : [(() => {
             const tr = el('tr', undefined, 'empty');
             const td = el('td', 'No players');
-            td.colSpan = 6;
+            td.colSpan = 7;
             tr.append(td);
             return tr;
         })()]));
@@ -167,7 +173,7 @@ function seriesRow(v, s, i, current) {
     const playing = !r && s.map === current;
     const state = r ? 'done' : playing ? 'playing' : pr.winner !== null ? 'skip' : i === pr.next ? 'next' : 'later';
     const li = el('li', undefined, `series-row ${state}`);
-    li.style.setProperty('--h', String(mapHue(s.map)));
+    paintHostMap(li, s.map);
     const info = el('div');
     const side = s.startsCt !== null ? `${teamName(v, s.startsCt)} starts CT${s.knife ? ' (knife)' : ''}` : s.knife ? 'knife round for sides' : 'side to be chosen';
     info.append(el('span', `Map ${i + 1}`, 'series-n'), el('strong', mapName(s.map)),

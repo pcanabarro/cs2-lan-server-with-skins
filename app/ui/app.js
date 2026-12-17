@@ -394,7 +394,7 @@ function openTab(id) {
         t.classList.toggle('active', t.dataset.tab === id);
         if (t.dataset.tab === id) $('pageTitle').textContent = t.dataset.title;
     });
-    document.querySelector('.content').scrollTop = 0;
+    document.querySelector('.app').scrollTop = 0;
     tabLoaders[id]?.();
 }
 

@@ -3,9 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#0b0d0b">
+    <meta name="theme-color" content="#141414">
     <title>CS2 LAN</title>
     <link rel="stylesheet" href="/live-assets/live.css">
+    <link rel="stylesheet" href="/live-assets/assets/mirage-animada.css">
+    <script defer src="/live-assets/assets/mirage-gif.js"></script>
     <script src="/live-assets/i18n.js"></script>
 </head>
 <body>
@@ -76,13 +78,13 @@
         <main class="grid" id="scoreGrid" hidden>
             <section class="board ct-board">
                 <table>
-                    <thead><tr><th class="name" id="boardNameCt">Counter-Terrorists</th><th>K</th><th>D</th><th>A</th><th class="opt">+/-</th><th class="opt">ADR</th><th class="opt">HS%</th><th class="opt2">Rating</th><th class="money">$</th></tr></thead>
+                    <thead><tr><th class="name" id="boardNameCt">Counter-Terrorists</th><th>K</th><th>D</th><th>A</th><th class="opt">+/-</th><th>ADR</th><th class="opt">HS%</th><th class="lan-rating" title="Local estimate inspired by HLTV Rating 3.0">Rating</th><th class="money">$</th></tr></thead>
                     <tbody id="ctBody"></tbody>
                 </table>
             </section>
             <section class="board t-board">
                 <table>
-                    <thead><tr><th class="name" id="boardNameT">Terrorists</th><th>K</th><th>D</th><th>A</th><th class="opt">+/-</th><th class="opt">ADR</th><th class="opt">HS%</th><th class="opt2">Rating</th><th class="money">$</th></tr></thead>
+                    <thead><tr><th class="name" id="boardNameT">Terrorists</th><th>K</th><th>D</th><th>A</th><th class="opt">+/-</th><th>ADR</th><th class="opt">HS%</th><th class="lan-rating" title="Local estimate inspired by HLTV Rating 3.0">Rating</th><th class="money">$</th></tr></thead>
                     <tbody id="tBody"></tbody>
                 </table>
             </section>
@@ -185,10 +187,21 @@
         </section>
     </section>
 
-    <footer class="foot"><span id="conn" class="dot"></span> <span id="connText">Connecting...</span>
-        <span class="lang-switch" data-no-i18n><button type="button" data-lang="en">EN</button><button type="button" data-lang="pt-BR">PT</button></span></footer>
+    <footer>
+        <div class="foot"><span id="conn" class="dot"></span> <span id="connText">Connecting...</span>
+            <span class="lang-switch" data-no-i18n><button type="button" data-lang="en">EN</button><button type="button" data-lang="pt-BR">PT</button></span>
+        </div>
+        <figure class="mirage-animada">
+            <picture>
+                <source data-mirage-motion media="(prefers-reduced-motion: no-preference)" srcset="/live-assets/assets/mirage-galinhas.gif">
+                <img src="/live-assets/assets/mirage-galinhas.png" width="1920" height="132" alt="">
+            </picture>
+            <button class="mirage-animada__controle" data-pausar-mirage type="button">Pause</button>
+        </figure>
+    </footer>
 
     <script src="/live-assets/common.js"></script>
+    <script src="/live-assets/kill-icons.js"></script>
     <script src="/live-assets/live.js"></script>
     <script src="/live-assets/join.js"></script>
     <script src="/live-assets/stats.js"></script>

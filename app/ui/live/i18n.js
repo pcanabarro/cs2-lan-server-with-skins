@@ -215,6 +215,7 @@
         'Opens Steam and CS2 on this device. No Steam here? Paste the command in the CS2 console (~).': 'Abre a Steam e o CS2 neste aparelho. Sem Steam aqui? Cole o comando no console do CS2 (~).',
         'Waiting for the server...': 'Aguardando o servidor...', 'Bomb planted': 'Bomba plantada', 'Round history': 'Histórico de rounds',
         'The scoreboard shows up here when the server is running.': 'O placar aparece aqui quando o servidor estiver ligado.', 'Rating': 'Rating', 'Kill feed': 'Kill feed',
+        'Local estimate inspired by HLTV Rating 3.0': 'Estimativa local inspirada no Rating 3.0 da HLTV',
         'No kills yet': 'Nenhum abate ainda', 'Top fragger': 'Top fragger', 'Every match played on this server.': 'Todas as partidas jogadas neste servidor.', 'Show bots': 'Mostrar bots',
         'Leaderboard': 'Ranking', 'Click a player for details. Click a column to sort.': 'Clique em um jogador para detalhes. Clique em uma coluna para ordenar.',
         'Form': 'Forma', 'Win%': 'Vit%', 'Entry': 'Entry', 'Clutch': 'Clutch', 'Records': 'Recordes', 'Maps': 'Mapas', 'Round wins by side': 'Rounds vencidos por lado',

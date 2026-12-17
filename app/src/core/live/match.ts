@@ -1,4 +1,5 @@
-import { parseLogLine, roundReasonLabel, stripPrefix, type LogEvent, type LogPlayer, type Team } from './parser.js';
+import { logTimestamp, parseLogLine, roundReasonLabel, stripPrefix, type LogEvent, type LogPlayer, type Team } from './parser.js';
+import { addRating, emptyRating, lanRating, playingSide, RatingRound, type RatingTotals } from './rating.js';
 import type { GameMode } from '../launcher.js';
 
 export interface LivePlayer {
@@ -20,8 +21,10 @@ export interface LivePlayer {
   health: number;
   /** Rounds this player finished on CT or T. */
   rounds: number;
-  /** HLTV 1.0 rating so far (null before the first round ends). */
+  /** Historical HLTV 1.0 metric, also kept for existing API consumers. */
   rating: number | null;
+  /** Estimated LAN rating from completed rounds and the active round. */
+  lanRating?: number | null;
 }
 
 /** Everything the stats page needs about one player in one match (not sent on the public stream). */
@@ -70,6 +73,8 @@ export interface MatchStatsSnapshot {
 
 export interface KillFeedEntry {
   at: number;
+  /** Null outside the numbered rounds (e.g. warmup). */
+  round: number | null;
   attacker: string;
   attackerTeam: Team;
   victim: string;
@@ -110,11 +115,12 @@ export interface LiveSnapshot {
   otMaxRounds: number;
 }
 
-interface PlayerState extends Omit<LivePlayer, 'adr' | 'hsPercent' | 'rating'>, Omit<PlayerMatchStats, keyof LivePlayer | 'key'> {
+interface PlayerState extends Omit<LivePlayer, 'adr' | 'hsPercent' | 'rating' | 'lanRating'>, Omit<PlayerMatchStats, keyof LivePlayer | 'key'> {
   key: string;
   userId: number;
   /** Kills this round (for multi-kills). */
   roundKills: number;
+  lanTotals: RatingTotals;
 }
 
 const GRENADE_DAMAGE = /^(hegrenade|inferno|molotov|incgrenade|flashbang|smokegrenade|decoy)$/;
@@ -142,7 +148,10 @@ export class MatchState {
   private score = { ct: 0, t: 0 };
   private players = new Map<string, PlayerState>();
   private killFeed: KillFeedEntry[] = [];
+  private lastClosedFeedRound: number | null = null;
+  private feedRoundFloor = 1;
   private rounds: RoundResult[] = [];
+  private ratingRound: RatingRound | null = null;
   private bomb = { planted: false, site: null as string | null };
   private nextId = 1;
   private mapLoads = 0;
@@ -184,7 +193,7 @@ export class MatchState {
       if (!line.trim()) continue;
       if (this.collectJson(line)) continue;
       const event = parseLogLine(line);
-      if (event && this.apply(event)) applied++;
+      if (event && this.apply(event, event.type === 'kill' ? logTimestamp(line) ?? this.now() : 0)) applied++;
     }
     if (applied) this.touch();
     return applied;
@@ -192,6 +201,7 @@ export class MatchState {
 
   snapshot(): LiveSnapshot {
     const roundsPlayed = Math.max(this.score.ct + this.score.t, 0);
+    const provisional = this.phase === 'live' ? this.ratingRound?.totals() : undefined;
     const players = [...this.players.values()]
       .filter((p) => p.connected || p.kills || p.deaths)
       .map((p): LivePlayer => {
@@ -202,7 +212,8 @@ export class MatchState {
           health: p.health, rounds: p.rounds,
           adr: rounds ? Math.round(p.damage / rounds) : p.damage,
           hsPercent: p.kills ? Math.round((p.headshots / p.kills) * 100) : 0,
-          rating: this.liveRating(p),
+          rating: this.legacyLiveRating(p),
+          lanRating: this.phase === 'live' || this.phase === 'over' ? lanRating(p.lanTotals, provisional?.get(p.key)) : null,
         };
       })
       .sort((a, b) => b.kills - a.kills || b.damage - a.damage || a.deaths - b.deaths);
@@ -237,15 +248,26 @@ export class MatchState {
     return changed;
   }
 
-  /**
-   * Rating on the scoreboard counts the round in progress too, so it shows from round 1
-   * (the archive uses finished rounds only).
-   */
-  private liveRating(p: PlayerState): number | null {
+  private legacyLiveRating(p: PlayerState): number | null {
     if (this.phase !== 'live') return hltvRating(p.rounds, p.kills, p.deaths, p.multiKills);
     const multi = [...p.multiKills];
     if (p.roundKills > 0) multi[Math.min(p.roundKills, 5) - 1]++;
     return hltvRating(p.rounds + 1, p.kills, p.deaths, multi);
+  }
+
+  private startRatingRound(): void {
+    if (this.mode === 'deathmatch') return;
+    this.ratingRound = new RatingRound(this.mode === 'competitive' ? 5 : 2);
+    for (const p of this.players.values()) this.ratingRound.join(p);
+  }
+
+  private finishRatingRound(winner: Team): void {
+    if (!this.ratingRound) return;
+    for (const [key, total] of this.ratingRound.totals(winner)) {
+      const p = this.players.get(key);
+      if (p) addRating(p.lanTotals, total);
+    }
+    this.ratingRound = null;
   }
 
   /**
@@ -289,7 +311,10 @@ export class MatchState {
     }
     for (const key of this.checkpoints.keys()) if (key > roundsPlayed) this.checkpoints.delete(key);
     this.jsonBuffer = null; this.killFeed = []; this.clutch = {}; this.roundHadKill = false;
+    this.lastClosedFeedRound = null;
+    this.feedRoundFloor = roundsPlayed + 1;
     this.bomb = { planted: false, site: null }; this.phase = 'live'; this.startedAt ??= this.now();
+    this.startRatingRound();
     this.touch();
   }
 
@@ -320,12 +345,15 @@ export class MatchState {
       Object.assign(p, {
         kills: 0, deaths: 0, assists: 0, headshots: 0, damage: 0, alive: true, health: 100, rounds: 0, roundKills: 0,
         flashAssists: 0, utilityDamage: 0, firstKills: 0, firstDeaths: 0, multiKills: [0, 0, 0, 0, 0], clutchesWon: 0,
-        clutchesLost: 0, bestClutch: 0, plants: 0, defuses: 0, weapons: {}, special: {},
+        clutchesLost: 0, bestClutch: 0, plants: 0, defuses: 0, weapons: {}, special: {}, lanTotals: emptyRating(),
       });
     }
     this.roundHadKill = false;
     this.clutch = {};
     this.killFeed = [];
+    this.ratingRound = null;
+    this.lastClosedFeedRound = null;
+    this.feedRoundFloor = 1;
     this.rounds = [];
     this.bomb = { planted: false, site: null };
   }
@@ -339,7 +367,7 @@ export class MatchState {
         key, userId: lp.userId, id: this.nextId++, name: lp.name, team: lp.team, bot, kills: 0, deaths: 0, assists: 0, headshots: 0,
         damage: 0, money: null, alive: true, connected: true, health: 100, rounds: 0, roundKills: 0,
         flashAssists: 0, utilityDamage: 0, firstKills: 0, firstDeaths: 0, multiKills: [0, 0, 0, 0, 0], clutchesWon: 0,
-        clutchesLost: 0, bestClutch: 0, plants: 0, defuses: 0, weapons: {}, special: {},
+        clutchesLost: 0, bestClutch: 0, plants: 0, defuses: 0, weapons: {}, special: {}, lanTotals: emptyRating(),
       };
       this.players.set(key, p);
     }
@@ -348,14 +376,27 @@ export class MatchState {
     for (const other of this.players.values()) if (other.key !== key && other.userId === lp.userId) other.connected = false;
     p.connected = true;
     if (lp.team !== 'NONE') p.team = lp.team;
+    this.ratingRound?.join(p);
     return p;
   }
 
-  private apply(e: LogEvent): boolean {
+  private apply(e: LogEvent, at: number): boolean {
     switch (e.type) {
       case 'kill': {
         const a = this.player(e.attacker);
         const v = this.player(e.victim);
+        if (this.ratingRound) {
+          if (playingSide(a.team) && playingSide(v.team) && a.team !== v.team) {
+            const alive = { ct: 0, t: 0 };
+            for (const p of this.players.values()) {
+              if (p.connected && p.alive && playingSide(p.team)) alive[p.team === 'CT' ? 'ct' : 't']++;
+            }
+            this.ratingRound.observeGear(a.key, e.weapon);
+            this.ratingRound.kill(a.key, v.key, a.team, at, alive, this.bomb.planted, this.players.values());
+          } else {
+            this.ratingRound.died(v.key);
+          }
+        }
         v.deaths++;
         v.alive = false;
         v.health = 0;
@@ -378,6 +419,9 @@ export class MatchState {
         this.noteClutch();
         this.killFeed.unshift({
           at: this.now(), attacker: a.name, attackerTeam: a.team, victim: v.name, victimTeam: v.team,
+          round: this.phase === 'live' || this.phase === 'over'
+            ? this.lastClosedFeedRound ?? Math.max(this.feedRoundFloor, this.score.ct + this.score.t + (this.phase === 'live' ? 1 : 0))
+            : null,
           weapon: e.weapon, headshot: e.headshot, flags: e.flags,
         });
         this.killFeed.length = Math.min(this.killFeed.length, KILL_FEED_SIZE);
@@ -385,6 +429,7 @@ export class MatchState {
       }
       case 'suicide': {
         const p = this.player(e.player);
+        this.ratingRound?.died(p.key);
         p.deaths++;
         p.alive = false;
         p.health = 0;
@@ -392,8 +437,14 @@ export class MatchState {
         return true;
       }
       case 'assist': {
-        if (e.flash) this.player(e.attacker).flashAssists++;
-        else this.player(e.attacker).assists++;
+        const a = this.player(e.attacker);
+        if (e.flash) {
+          a.flashAssists++;
+          if (this.ratingRound) {
+            const v = this.player(e.victim);
+            if (playingSide(a.team) && playingSide(v.team) && a.team !== v.team) this.ratingRound.flash(a.key, v.key);
+          }
+        } else a.assists++;
         return true;
       }
       case 'damage': {
@@ -405,12 +456,17 @@ export class MatchState {
         if (a.team !== v.team) {
           a.damage += dealt;
           if (GRENADE_DAMAGE.test(e.weapon)) a.utilityDamage += dealt;
+          if (this.ratingRound && playingSide(a.team) && playingSide(v.team)) {
+            this.ratingRound.observeGear(a.key, e.weapon);
+            this.ratingRound.hit(a.key, v.key, dealt);
+          }
         }
         return true;
       }
       case 'team_switch': {
         const p = this.player(e.player);
         p.team = e.to;
+        this.ratingRound?.join(p);
         return true;
       }
       case 'entered':
@@ -421,9 +477,12 @@ export class MatchState {
         p.connected = false;
         return true;
       }
-      case 'money':
-        this.player(e.player).money = e.money;
+      case 'money': {
+        const p = this.player(e.player);
+        p.money = e.money;
+        if (e.purchase) this.ratingRound?.observeGear(p.key, e.purchase);
         return true;
+      }
       case 'bomb':
         if (e.action === 'planted') {
           this.bomb = { planted: true, site: e.site };
@@ -435,6 +494,7 @@ export class MatchState {
         }
         return e.action === 'planted' || e.action === 'defused';
       case 'round_start':
+        this.lastClosedFeedRound = null;
         for (const p of this.players.values()) {
           p.alive = true;
           p.health = 100;
@@ -448,6 +508,7 @@ export class MatchState {
           this.phase = 'live';
           this.startedAt = this.now();
         }
+        if (this.phase === 'live') this.startRatingRound();
         return true;
       case 'round_end':
         return false;
@@ -458,10 +519,12 @@ export class MatchState {
         this.clearStats();
         this.phase = 'live';
         this.startedAt = this.now();
+        this.startRatingRound();
         return true;
       case 'warmup_start':
         this.mapLoads++;
         this.phase = 'warmup';
+        this.ratingRound = null;
         this.startedAt = null;
         return true;
       case 'warmup_end':
@@ -472,6 +535,8 @@ export class MatchState {
         if (this.phase !== 'live' || !Number.isInteger(e.ct) || !Number.isInteger(e.t) || e.ct < 0 || e.t < 0) return false;
         if (e.ct + e.t <= (this.rounds.at(-1)?.round ?? 0)) return false;
         this.score = { ct: e.ct, t: e.t };
+        this.lastClosedFeedRound = e.ct + e.t;
+        this.finishRatingRound(e.team);
         this.rounds.push({ round: e.ct + e.t, winner: e.team, reason: roundReasonLabel(e.reason) });
         this.bomb = { planted: false, site: null };
         if (this.phase === 'live') this.closeRound(e.team);
@@ -496,6 +561,7 @@ export class MatchState {
       case 'game_over':
         if (this.phase === 'over') return false;
         this.phase = 'over';
+        this.ratingRound = null;
         if (e.ct !== null && e.t !== null) this.score = { ct: e.ct, t: e.t };
         return true;
     }
@@ -563,6 +629,12 @@ export class MatchState {
       const ct = Number(json.score_ct);
       const t = Number(json.score_t);
       if (Number.isFinite(ct) && Number.isFinite(t)) {
+        // Some logs deliver the scoreboard JSON instead of a Team win notice.
+        if (this.phase === 'live' && ct + t === this.score.ct + this.score.t + 1) {
+          if (ct === this.score.ct + 1 && t === this.score.t) this.finishRatingRound('CT');
+          if (t === this.score.t + 1 && ct === this.score.ct) this.finishRatingRound('T');
+        }
+        if (this.phase === 'live' && ct + t > this.score.ct + this.score.t) this.lastClosedFeedRound = ct + t;
         this.score = { ct, t };
         this.touch();
       }

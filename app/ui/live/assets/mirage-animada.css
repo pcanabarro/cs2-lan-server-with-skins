@@ -1,0 +1,64 @@
+.mirage-animada {
+  position: relative;
+  margin: 0;
+  width: 100%;
+  isolation: isolate;
+  background: transparent;
+}
+
+.mirage-animada::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(100% / 3);
+  background: url("mirage-piso.png") left bottom / auto 100% repeat-x;
+  image-rendering: pixelated;
+  z-index: -1;
+}
+
+.mirage-animada picture {
+  display: block;
+  width: min(100%, 640px);
+  margin-inline: auto;
+  background: transparent;
+}
+
+.mirage-animada img {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  background: transparent;
+}
+
+.mirage-animada__controle {
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  padding: 4px 8px;
+  border: 1px solid #777467;
+  background: transparent;
+  color: #f5ebd5;
+  border-radius: 0;
+  font: 11px/1.4 monospace;
+  cursor: pointer;
+}
+
+.mirage-animada__controle:focus-visible {
+  outline: 2px solid #ff803b;
+  outline-offset: 2px;
+}
+
+@media (max-width: 520px) {
+  .mirage-animada__controle {
+    top: 1px;
+    right: 4px;
+    padding: 1px 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mirage-animada__controle {
+    display: none;
+  }
+}

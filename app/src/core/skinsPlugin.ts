@@ -20,7 +20,7 @@ async function updateServerCfg(paths: ServerPaths): Promise<void> {
 }
 
 /**
- * Our skins plugin (plugin/PixelSkins) ships inside the app: copied when missing or different (VERSION file), in
+ * Our skins plugin (pixelskins/plugin, a git submodule) ships inside the app: copied when missing or different (VERSION file), in
  * plugins/ or plugins/disabled/ as the setting says. Inventory Simulator, which it replaces, is moved to disabled.
  * Returns false when the app was built without the plugin (dev clone without `dotnet publish`): nothing is touched.
  */

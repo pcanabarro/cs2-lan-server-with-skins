@@ -46,7 +46,7 @@ for %%I in ("%~dp0..") do set "REPO_DIR=%%~fI\"
 
 set "METAMOD_ZIP=%TEMP_DIR%\metamod.zip"
 set "CSS_ZIP=%TEMP_DIR%\counterstrikesharp.zip"
-set "PIXELSKINS_BUILD=%REPO_DIR%plugin\PixelSkins\bin\publish"
+set "PIXELSKINS_BUILD=%REPO_DIR%pixelskins\plugin\bin\publish"
 
 set "FAILED_STEP=not-set"
 
@@ -147,7 +147,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "} else { Write-Host 'gameinfo.gi already contains MetaMod.' }" || goto :error
 
 echo [7/9] Installing PixelSkins skins plugin...
-set "FAILED_STEP=7/9 install PixelSkins (build it first: dotnet publish -c Release -o bin/publish in plugin\PixelSkins)"
+set "FAILED_STEP=7/9 install PixelSkins (build it first: dotnet publish -c Release -o bin/publish in pixelskins\plugin)"
 if not exist "%PIXELSKINS_BUILD%\PixelSkins.dll" goto :error
 xcopy "%PIXELSKINS_BUILD%\*" "%CSGO_DIR%\addons\counterstrikesharp\plugins\PixelSkins\" /E /I /Y >nul || goto :error
 copy /Y "%PIXELSKINS_BUILD%\gamedata\inventory-simulator.json" "%CSGO_DIR%\addons\counterstrikesharp\gamedata\" >nul || goto :error

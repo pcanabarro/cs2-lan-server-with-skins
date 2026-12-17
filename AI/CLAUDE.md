@@ -42,11 +42,11 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
   Armadilhas do CS2/CSSharp: linhas `money change` do log trazem o ID de conexão +1 (nunca usar como identidade);
   arrays de `Vector` (`CInferno.FirePositions`) lançam exceção, ler como `float` com `Schema.GetFixedArray<float>`.
 - Branch `feat/pixelskins` (2026-12-17, não mergeado, sai de `feat/live-radar`): **PixelSkins** substitui o Inventory Simulator.
-  Site em `pixelskins/` (Docker: site + Postgres, `localhost:3100`): versão oficial fixada + `theme/theme.css` +
-  `patches/pixelskins.patch` + `rules.sql`. Docker só pelo Windows (`docker.exe`). Próximo passo: VPS com HTTPS.
-  Plugin em `plugin/PixelSkins` (Inventory Simulator 3.8.4 modificado, cvars ainda `invsim_*`), embutido no app como o do radar:
+  Site (Docker) e plugin ficam no repositório próprio `pcanabarro/pixelskins` (`site/` e `plugin/`), aqui como submódulo em `pixelskins/`.
+  Mudou algo neles: commit e push lá, depois avance o submódulo aqui. Clone: `--recurse-submodules` (ou `git submodule update --init`).
+  Plugin: Inventory Simulator 3.8.4 modificado, cvars ainda `invsim_*`, embutido no app a partir de `pixelskins/plugin/bin/publish`:
   `core/skinsPlugin.ts` copia no Setup e a cada Start e move o InventorySimulator para `plugins/disabled`. Cfg: `cfg/PixelSkins/`.
-  **Antes de release: trocar `http://localhost:3100` pelo domínio** (`cfg/PixelSkins/config.cfg` e `Services/ConVars.cs`).
+  Site no ar: `https://skin.canabarro.me` (servidor Linux, Cloudflare Tunnel). O `Setup` não altera um `config.cfg` que já existe no servidor.
   Assinaturas novas pós-update do CS2 agora exigem release do app. `manifest.json` mantém `inventorySimulator` para apps até 1.2.x.
 - Pendente: reiniciar o app no meio da partida perde o estado ao vivo (volta no próximo Match_Start).
 - Release: criar antes com `gh release create vX.Y.Z --target <sha> --notes-file ...` (a tag dispara o build). Se o

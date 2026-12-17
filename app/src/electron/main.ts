@@ -95,7 +95,7 @@ if (!app.requestSingleInstanceLock()) {
       archiveIntervalMs: 20_000,
       bundledManifestPath: path.join(resourcesRoot, 'manifest.json'),
       cfgTemplatesDir: path.join(resourcesRoot, 'cfg'),
-  skinsPluginDir: app.isPackaged ? path.join(resourcesRoot, 'plugins', 'PixelSkins') : path.join(resourcesRoot, 'plugin', 'PixelSkins', 'bin', 'publish'),
+  skinsPluginDir: app.isPackaged ? path.join(resourcesRoot, 'plugins', 'PixelSkins') : path.join(resourcesRoot, 'pixelskins', 'plugin', 'bin', 'publish'),
       radarPluginDir: app.isPackaged ? path.join(resourcesRoot, 'plugins', 'PixelLanRadar') : path.join(resourcesRoot, 'plugin', 'PixelLanRadar', 'bin', 'publish'),
       uiDir,
     });

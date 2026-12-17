@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 /**
  * Plugin versions known to work together with a CS2 patch. Kept in /manifest.json.
  * The file still lists "inventorySimulator" for apps up to 1.2.x, which refuse a manifest without it. PixelSkins
- * (plugin/PixelSkins) replaced it and ships inside the app.
+ * (pixelskins/plugin) replaced it and ships inside the app.
  */
 export interface PluginManifest {
   cs2PatchVersion?: string;

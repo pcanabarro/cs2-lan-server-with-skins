@@ -174,7 +174,7 @@ include it.
 
 ## What else it does
 
-- **Skins:** PixelSkins ([site](pixelskins/README.md) and [plugin](plugin/PixelSkins/README.md)). Pick knives, gloves and
+- **Skins:** PixelSkins ([its own repository](https://github.com/pcanabarro/pixelskins)). Pick knives, gloves and
   skins on the site and type `!ws` in game. Only on your server.
 - **Maps:** Mirage, Inferno, Dust II, Nuke, Ancient, Anubis, Train, Overpass, Vertigo, Cobblestone, Cache and any other
   installed map.
@@ -207,7 +207,7 @@ You can control it from the desktop app, from the panel in a browser, or from a 
 with the `cs2lan` command:
 
 ```bash
-git clone https://github.com/pcanabarro/cs2-lan-server-with-skins && cd cs2-lan-server-with-skins
+git clone --recurse-submodules https://github.com/pcanabarro/cs2-lan-server-with-skins && cd cs2-lan-server-with-skins
 scripts/linux/cs2lan install   # builds the app, adds a systemd user service and ~/.local/bin/cs2lan
 cs2lan up de_mirage            # starts the app and the server, waits until players can join
 cs2lan status                  # also: setup, doctor, config set, live, rcon, console, down... (cs2lan help)
@@ -301,8 +301,8 @@ PixelSkins (**skins com `!ws`**), atualiza tudo depois de cada patch do CS2 e co
 │   ├── ui/              control panel; ui/live/ is the public public page
 │   └── test/            vitest
 ├── cfg/                 server configs copied into the CS2 server (server.cfg, presets, PixelSkins)
-├── plugin/              our CounterStrikeSharp plugins: PixelSkins (skins) and PixelLanRadar (live radar)
-├── pixelskins/          the PixelSkins site (Docker)
+├── plugin/              our CounterStrikeSharp plugin: PixelLanRadar (live radar)
+├── pixelskins/          skins site and plugin, a submodule: github.com/pcanabarro/pixelskins
 ├── scripts/             manual alternative to the app (Windows .bat)
 ├── AI/                  project context and plan (for contributors and AI assistants)
 ├── docs/                project website (GitHub Pages) and screenshots in docs/images/

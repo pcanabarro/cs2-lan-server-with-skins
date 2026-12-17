@@ -49,7 +49,7 @@ export interface AppContext {
   uiDir: string;
   /** Build of plugin/PixelLanRadar shipped with the app (missing in dev clones without `dotnet publish`). */
   radarPluginDir?: string;
-  /** Built PixelSkins plugin (plugin/PixelSkins). */
+  /** Built PixelSkins plugin (pixelskins/plugin). */
   skinsPluginDir?: string;
   /** Live scoreboard server (separate port, LAN-visible). */
   live?: {

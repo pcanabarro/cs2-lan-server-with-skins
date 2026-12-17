@@ -34,7 +34,7 @@ done
 Regras de escolha:
 - **MetaMod**: a última tag `2.0.0.NNNN` (ignore a linha `1.12.x`, que é do CS:GO). `METAMOD_VERSION=2.0.0-gitNNNN`.
 - **CounterStrikeSharp**: a última `v1.0.NNN`. `COUNTERSTRIKESHARP_VERSION=1.0.NNN` (sem o `v`). As release notes costumam citar "Game Update 1.4x.y.z"; compare com o `PatchVersion` do CS2.
-- **PixelSkins** (`plugin/PixelSkins`): é nosso, não é baixado. Compare a versão base citada no `README.md` dele com a última tag do `cs2-css-inventory-simulator`. Se houver versão nova (assinaturas em `gamedata/` ou correções em `source/`), traga o diff entre as duas tags para cá mantendo os trechos marcados `PixelSkins`, suba `Version` no `.csproj` e atualize o README dele. **Chega aos amigos só com uma release do app**, não pelo `manifest.json`.
+- **PixelSkins** (submódulo `pixelskins/`, plugin em `pixelskins/plugin`, repositório `pcanabarro/pixelskins`): é nosso, não é baixado. Compare a versão base citada no `README.md` dele com a última tag do `cs2-css-inventory-simulator`. Se houver versão nova (assinaturas em `gamedata/` ou correções em `source/`), traga o diff entre as duas tags para cá mantendo os trechos marcados `PixelSkins`, suba `Version` no `.csproj` e `ModuleVersion`, atualize o README dele, dê push lá e avance o submódulo aqui. **Chega aos amigos só com uma release do app**, não pelo `manifest.json`.
 - Leia as release notes intermediárias atrás de breaking changes (`body` das releases).
 
 ## 3. Validar as URLs antes de editar

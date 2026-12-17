@@ -9,7 +9,7 @@
 **Host a Counter-Strike 2 server on your Windows or Linux PC in a few clicks.** No console commands, no config files, no
 SteamCMD by hand: the app installs the CS2 dedicated server, MetaMod, CounterStrikeSharp and PixelSkins
 (skins with `!ws`), helps you update them after a CS2 patch, and gives your friends a web page to join, follow the
-scoreboard on a TV and see the stats.
+scoreboard and the live radar on a TV, and see the stats.
 
 [![Download](https://img.shields.io/github/v/release/pcanabarro/cs2-lan-server-with-skins?label=download&color=ff803b&style=for-the-badge)](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-5b9bd5?style=for-the-badge&logo=windows)
@@ -18,7 +18,7 @@ scoreboard on a TV and see the stats.
 
 [**Download for Windows or Linux**](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest) · [Website](https://pcanabarro.com/) · [Tour of the app](#pixellan-host-the-control-panel) · [How to host](#how-to-host-a-cs2-server-for-your-friends) · [FAQ](#faq) · [Em português](#em-português)
 
-<img src="docs/images/friends-scoreboard.png" alt="PixelLan Server, the public page: join button, BO3 series, live CS2 score on Inferno, player stats and kill feed" width="900">
+<img src="docs/images/friends-scoreboard.png" alt="PixelLan Server, the public page: join button, BO3 series, live CS2 score on Inferno, live radar and player stats" width="900">
 
 </div>
 
@@ -36,8 +36,8 @@ PixelLan has two parts:
 ## Contents
 
 - **PixelLan Host:** [Home](#home) · [Live match](#live-match) ([Overview](#overview), [Controls](#controls), [Rounds](#rounds), [Series](#series), [Knife round](#knife-round)) · [Public page](#public-page) · [Veto](#veto) · [Matches](#matches) · [Health & updates](#health--updates) · [Settings](#settings)
-- **PixelLan Server:** [Scoreboard](#scoreboard) · [Stats](#stats) · [Veto](#veto-public-page) · [On a phone](#on-a-phone) · [Joining with a password](#joining-with-a-password)
-- [How to host](#how-to-host-a-cs2-server-for-your-friends) · [Linux](#linux) · [FAQ](#faq) · [Security](#security)
+- **PixelLan Server:** [Scoreboard](#scoreboard) · [Live radar](#live-radar) · [Stats](#stats) · [Veto](#veto-public-page) · [On a phone](#on-a-phone) · [Joining with a password](#joining-with-a-password)
+- [PixelSkins](#pixelskins-the-skins-site) · [How to host](#how-to-host-a-cs2-server-for-your-friends) · [Linux](#linux) · [FAQ](#faq) · [Security](#security)
 
 # PixelLan Host: the control panel
 
@@ -98,7 +98,8 @@ switch**, and the match starts.
 ## Public page
 
 A preview of what your friends see. **Share** opens the link, a QR code for phones and an invite message ready for your
-group chat (in internet mode, it includes the server password).
+group chat (in internet mode, it includes the server password). **Show health & money** and **Show live radar** choose
+what the page gives away; both are off by default.
 
 <p align="center"><img src="docs/images/app-public-page.png" alt="Public page tab with the Share drawer: link, QR code, invite message and WhatsApp button" width="90%"></p>
 
@@ -140,18 +141,29 @@ Read-only: it cannot control the server.
 ## Scoreboard
 
 The image at the top of this page. A **Join server** button that opens CS2, the `connect` command to copy, the series,
-the live score, who is alive, the round history, player stats and the kill feed. Made to stay open on a TV: health and
+the live score, the [radar](#live-radar), who is alive, the round history, player stats and the kill feed. Made to stay open on a TV: health and
 money are hidden by default, so nobody gets an advantage from looking at it.
 
 The live **Rating** is a local estimate inspired by HLTV Rating 3.0, not an official HLTV number. The Stats tab uses the
 HLTV 1.0 formula, so the two can differ.
 
+## Live radar
+
+Players and where they look, the C4, grenades in the air, smokes, fire, explosions and who is flashed, on the map of the
+match. Each viewer can resize or collapse it.
+
+It is **off by default**, because it shows both teams: turn on **Show live radar** in the **Public page** tab. For serious
+matches, use event mode (it delays the page) or leave the radar off.
+
+<p align="center"><img src="docs/images/friends-radar.png" alt="Live radar on Inferno: both teams, the C4 carrier, a smoke, a molotov and a flashed player" width="90%"></p>
+
 ## Stats
 
 Leaderboard with win rate, K/D, ADR, headshot %, entry kills, clutches, aces and rating, plus records, maps and weapons
-across every match. Click a player for details.
+across every match. Click a player for details. **Filter** by period (today, 7 days, 30 days or your own dates) and by
+matches (the last 1, 5 or 10, or the ones you choose).
 
-<p align="center"><img src="docs/images/friends-stats.png" alt="Stats tab: leaderboard, records, maps and weapons of every match played on the server" width="90%"></p>
+<p align="center"><img src="docs/images/friends-stats.png" alt="Stats tab: filters by period and matches, leaderboard, records, maps and weapons" width="90%"></p>
 
 <h2 id="veto-public-page">Veto (public page)</h2>
 
@@ -172,10 +184,16 @@ include it.
 
 <p align="center"><img src="docs/images/friends-password.png" alt="Public page with the server password typed in: the Join button and the connect command include it" width="90%"></p>
 
+# PixelSkins: the skins site
+
+Sign in with Steam at [skin.canabarro.me](https://skin.canabarro.me), equip knives, gloves and skins, and type `!ws` in
+game. You can also copy skins from other players. The app installs the server plugin by itself, and the skins show only on
+your server. Code and self-hosting: [pcanabarro/pixelskins](https://github.com/pcanabarro/pixelskins).
+
+<p align="center"><img src="docs/images/pixelskins.png" alt="PixelSkins inventory: weapon categories, other players to copy skins from, and the equipped knife, gloves and skins" width="90%"></p>
+
 ## What else it does
 
-- **Skins:** PixelSkins ([its own repository](https://github.com/pcanabarro/pixelskins)). Pick knives, gloves and
-  skins on the site and type `!ws` in game. Only on your server.
 - **Maps:** Mirage, Inferno, Dust II, Nuke, Ancient, Anubis, Train, Overpass, Vertigo, Cobblestone, Cache and any other
   installed map.
 - **Match length:** read from the server (`mp_maxrounds`), so MR12, MR8 or a quick MR2 all show correctly.
@@ -287,8 +305,8 @@ PixelSkins (**skins com `!ws`**), atualiza tudo depois de cada patch do CS2 e co
   Controle pelo app, pelo painel no navegador ou pelo terminal (também por SSH) com o comando `cs2lan`.
 - **Jogar CS2 com amigos na LAN ou pela internet:** os amigos abrem `http://<seu-pc>.local/` no celular e clicam em **Join**.
 - **Interface em português (pt-BR):** escolha em Configurações → App → Idioma; a página pública também tem EN/PT no rodapé.
-- **Veto de mapas (MD1, MD3, MD5, MD7)**, **round faca** com escolha de lado, **placar ao vivo para a TV**, **estatísticas**
-  (ADR, HS%, rating HLTV, clutches) e **histórico de partidas** com demos e restauração de rounds.
+- **Veto de mapas (MD1, MD3, MD5, MD7)**, **round faca** com escolha de lado, **placar e radar ao vivo para a TV**, **estatísticas**
+  (ADR, HS%, rating HLTV, clutches, com filtros por período e partidas) e **histórico de partidas** com demos e restauração de rounds.
 
 ## Repository layout
 
@@ -298,7 +316,7 @@ PixelSkins (**skins com `!ws`**), atualiza tudo depois de cada patch do CS2 e co
 │   ├── src/core/        server logic: setup, doctor, RCON, matches, stats, veto, knife round, live log parser
 │   ├── src/server/      control panel API (127.0.0.1:3000) and public page (port 80)
 │   ├── src/electron/    desktop shell, tray, auto-update
-│   ├── ui/              control panel; ui/live/ is the public public page
+│   ├── ui/              control panel; ui/live/ is the public page
 │   └── test/            vitest
 ├── cfg/                 server configs copied into the CS2 server (server.cfg, presets, PixelSkins)
 ├── plugin/              our CounterStrikeSharp plugin: PixelLanRadar (live radar)

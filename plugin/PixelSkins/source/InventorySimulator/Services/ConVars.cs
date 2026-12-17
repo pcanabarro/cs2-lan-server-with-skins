@@ -13,7 +13,7 @@ public static class ConVars
     public static readonly FakeConVar<string> Url = new(
         "invsim_url",
         "API URL for the Inventory Simulator service.",
-        "http://localhost:3100"
+        "https://skin.canabarro.me"
     );
 
     public static readonly FakeConVar<string> ApiKey = new(

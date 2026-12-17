@@ -14,7 +14,7 @@ public partial class InventorySimulator : BasePlugin
     public override string ModuleAuthor => "Ian Lucas, PixelLan";
     public override string ModuleDescription => "PixelSkins, based on Inventory Simulator";
     public override string ModuleName => "PixelSkins";
-    public override string ModuleVersion => "1.0.0";
+    public override string ModuleVersion => "1.0.1";
 
     public override void Load(bool hotReload)
     {

@@ -530,7 +530,7 @@ $('btnRcon').addEventListener('click', () => {
     $('rconInput').value = '';
 });
 $('rconInput').addEventListener('keydown', (e) => e.key === 'Enter' && $('btnRcon').click());
-document.querySelectorAll('[data-rcon]').forEach((b) => b.addEventListener('click', () => sendRcon(b.dataset.rcon)));
+document.querySelectorAll('[data-rcon]').forEach((b) => b.addEventListener('click', () => (!b.dataset.confirm || confirm(b.dataset.confirm)) && sendRcon(b.dataset.rcon)));
 document.querySelectorAll('.tab-btn').forEach((b) =>
     b.addEventListener('click', () => {
         openTab(b.dataset.tab);

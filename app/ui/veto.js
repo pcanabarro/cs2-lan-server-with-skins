@@ -5,7 +5,7 @@
 
 const VETO_ALL_MAPS = ['de_ancient', 'de_anubis', 'de_dust2', 'de_inferno', 'de_mirage', 'de_nuke', 'de_overpass', 'de_train', 'de_vertigo', 'de_cbble', 'de_cache'];
 const VETO_DEFAULT_POOL = ['de_ancient', 'de_anubis', 'de_dust2', 'de_inferno', 'de_mirage', 'de_nuke', 'de_train'];
-const VETO_NEED = { bo1: 1, bo3: 3, bo5: 5 };
+const VETO_NEED = { bo1: 1, bo3: 3, bo5: 5, bo7: 7 };
 
 const vetoSetup = { format: 'bo3', mode: 'veto', pool: new Set(VETO_DEFAULT_POOL), extra: [] };
 let vetoState = null;      // host view: veto + remaining/current/progress, or null

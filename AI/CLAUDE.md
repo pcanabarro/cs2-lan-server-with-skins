@@ -7,8 +7,8 @@ Servidor CS2 de LAN com skins (MetaMod + CounterStrikeSharp + Inventory Simulato
 Contexto e instruções para IA ficam em `AI/` (este arquivo, plano, checklist de QA); o `CLAUDE.md` da raiz só importa
 este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code procura skills).
 
-## Estado (2026-12-16)
-- App 1.2.0 (Release `v1.2.0`); 1.1.0 foi o merge de `fix/live-after-stop` em `master`. Tags de release: `v<version>` (o electron-builder publica nelas).
+## Estado (2026-12-17)
+- App 1.2.1 (Release `v1.2.1`); 1.1.0 foi o merge de `fix/live-after-stop` em `master`. Tags de release: `v<version>` (o electron-builder publica nelas).
 - 1.1.0 trouxe: painel reorganizado (Home, Live match só com servidor ligado, Public page com Share, Veto, Matches,
   Health & updates, Settings); veto só no app (a página pública só assiste); séries com resultado automático, próximo
   mapa automático e Home pré-selecionando o próximo mapa; round faca com escolha só no app; nomes dos times no placar;
@@ -26,6 +26,9 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
   continuam com o nome antigo para o update não perder nada: `appId`, `executableName`, pasta de dados `CS2 LAN Host`,
   regras de firewall, pacote `cs2-lan-host`, serviço systemd, repositório. UI retrô 16-bit (DM Mono), switches em Controls,
   aviso de versões novas dos plugins (`core/pluginReleases.ts`, só informa), rating ao vivo `lanRating` (estimativa inspirada no HLTV 3.0; Stats segue no 1.0), `/config` em outro PC.
+- 1.2.1: BO7 no veto (7 mapas = 6 picks + decider; primeiro a 4), textos de leitura maiores no painel com o peso Medium da DM Mono.
+  Site (`docs/`) com cenas guiadas pelo scroll: `site.css` + `site.js` sem dependências, imagens em `docs/media/`. As páginas
+  EN e pt-BR têm o mesmo markup: mudou uma, mude a outra. Merge em `master` publica o site.
 - Pendente: reiniciar o app no meio da partida perde o estado ao vivo (volta no próximo Match_Start).
 - Release: criar antes com `gh release create vX.Y.Z --target <sha> --notes-file ...` (a tag dispara o build). Se o
   electron-builder criar a release, ele pode criar duas e dividir os arquivos.

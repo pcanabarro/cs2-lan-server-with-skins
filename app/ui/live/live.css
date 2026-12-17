@@ -522,6 +522,13 @@ th.name .team-name { color: var(--text); font-size: 0.82rem; letter-spacing: 0.0
     src: url("assets/fonts/DMMono_400Regular.ttf") format("truetype");
     font-display: swap;
 }
+/* The real Medium for everything heavier: without it the browser smears the regular letters to fake a bold. */
+@font-face {
+    font-family: "DM Mono";
+    font-weight: 500 900;
+    src: url("assets/fonts/DMMono_500Medium.ttf") format("truetype");
+    font-display: swap;
+}
 :root {
     --bg: #141414;
     --bg2: #181818;
@@ -644,3 +651,7 @@ tr.dead .player-avatar { filter: grayscale(1) brightness(.55); }
     td.name { padding-left: 5px; }
     .map-tile { min-height: 100px; }
 }
+
+/* Text people read in sentences: bigger, with more air and contrast. */
+.join-hint, .footnote { font-size: 0.86rem; line-height: 1.6; letter-spacing: -0.01em; text-wrap: pretty; }
+.join-hint:not(.warn) { color: #d3ccbd; }

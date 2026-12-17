@@ -9,12 +9,12 @@
  */
 import { randomBytes, randomInt } from 'node:crypto';
 
-export type VetoFormat = 'bo1' | 'bo3' | 'bo5';
+export type VetoFormat = 'bo1' | 'bo3' | 'bo5' | 'bo7';
 export type VetoMode = 'veto' | 'random';
 export type TeamIndex = 0 | 1;
 export type Side = 'CT' | 'T' | 'knife';
 
-export const MAPS_IN_SERIES: Record<VetoFormat, number> = { bo1: 1, bo3: 3, bo5: 5 };
+export const MAPS_IN_SERIES: Record<VetoFormat, number> = { bo1: 1, bo3: 3, bo5: 5, bo7: 7 };
 const MAP_RE = /^[a-z0-9_]{2,40}$/;
 
 export interface VetoStep {
@@ -78,8 +78,8 @@ export interface VetoSetup {
 /** Cleans what the page sent. Returns an error message when the setup cannot work. */
 export function parseSetup(body: unknown): VetoSetup | string {
   const b = (body ?? {}) as Record<string, unknown>;
-  const format = b.format === 'bo3' || b.format === 'bo5' ? b.format : b.format === 'bo1' ? 'bo1' : null;
-  if (!format) return 'Choose BO1, BO3 or BO5.';
+  const format = typeof b.format === 'string' && Object.hasOwn(MAPS_IN_SERIES, b.format) ? (b.format as VetoFormat) : null;
+  if (!format) return 'Choose BO1, BO3, BO5 or BO7.';
   const mode: VetoMode = b.mode === 'random' ? 'random' : 'veto';
   const rawTeams = Array.isArray(b.teams) ? b.teams : [];
   const teams = [0, 1].map((i) => cleanTeamName(rawTeams[i], i === 0 ? 'Team A' : 'Team B')) as [string, string];

@@ -306,6 +306,14 @@ export class MatchState {
         if (p.name !== name) { p.name = name; changed = true; }
       }
     }
+    // Marked as gone by mistake (e.g. `status` read while the map was loading): back with the same ID and name,
+    // unless someone else took that connection ID meanwhile.
+    for (const [userId, name] of ids) {
+      const all = [...this.players.values()];
+      if (all.some((p) => p.connected && p.userId === userId)) continue;
+      const back = all.findLast((p) => p.userId === userId && p.name === name);
+      if (back) { back.connected = true; changed = true; }
+    }
     if (changed) this.touch();
   }
 
@@ -391,6 +399,16 @@ export class MatchState {
     if (lp.team !== 'NONE') p.team = lp.team;
     this.ratingRound?.join(p);
     return p;
+  }
+
+  /**
+   * The player of a "money change" line. CS2 writes another connection ID there (one higher than in every other
+   * line, in `status` and in the radar plugin), so it must never be stored nor used to identify anyone.
+   */
+  private moneyPlayer(lp: LogPlayer): PlayerState | null {
+    if (lp.steamId !== 'BOT') return this.players.get(lp.steamId) ?? null;
+    const bots = [...this.players.values()].filter((p) => p.bot && p.connected && p.name === lp.name);
+    return bots.length === 1 ? bots[0] : bots.find((p) => p.userId === lp.userId - 1) ?? null;
   }
 
   private apply(e: LogEvent, at: number): boolean {
@@ -491,7 +509,8 @@ export class MatchState {
         return true;
       }
       case 'money': {
-        const p = this.player(e.player);
+        const p = this.moneyPlayer(e.player);
+        if (!p) return false;
         p.money = e.money;
         if (e.purchase) this.ratingRound?.observeGear(p.key, e.purchase);
         return true;

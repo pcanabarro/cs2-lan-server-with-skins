@@ -100,7 +100,7 @@ The page has three public tabs (`#score`, `#stats`, `#veto`; scripts `common.js`
   (CT/T round split), weapons, match history. Names only: SteamIDs stay on disk. Deleting a match deletes its stats file.
 - **Veto** (`src/core/veto.ts`): read-only here (`GET /api/veto`); the host runs it in the panel's **Veto** tab
   (`ui/veto.js`, `/api/host/veto*`) and bans/picks for both teams. One session persisted in `lan-host/veto.json`.
-  Pool + BO1/BO3/BO5, ban & pick (two bans, picks, remaining bans, decider; the other team picks the side, or knife)
+  Pool + BO1/BO3/BO5/BO7, ban & pick (two bans, picks, remaining bans, decider; the other team picks the side, or knife)
   or random draw. **Load on server** (panel) sets `mp_teamname_1/2` and runs `changelevel`.
 - **Language** (`ui/live/i18n.js`, loaded by the friends' page and the panel): English is the source and the default;
   Brazilian Portuguese is a translation layer applied as texts reach the page (MutationObserver), keyed by the English

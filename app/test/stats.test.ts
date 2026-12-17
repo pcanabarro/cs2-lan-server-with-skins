@@ -202,7 +202,7 @@ describe('stats report', () => {
 
 describe('map veto', () => {
   const MAPS = ['de_ancient', 'de_anubis', 'de_dust2', 'de_inferno', 'de_mirage', 'de_nuke', 'de_train'];
-  const setup = (format: 'bo1' | 'bo3' | 'bo5', pool = MAPS): VetoSetup => parseSetup({ format, pool, teams: ['Alpha', 'Bravo'] }) as VetoSetup;
+  const setup = (format: 'bo1' | 'bo3' | 'bo5' | 'bo7', pool = MAPS): VetoSetup => parseSetup({ format, pool, teams: ['Alpha', 'Bravo'] }) as VetoSetup;
 
   it('plans the usual tournament order', () => {
     expect(planSteps(7, 3).map((s) => `${s.team}${s.action}`)).toEqual(['0ban', '1ban', '0pick', '1pick', '0ban', '1ban']);
@@ -240,6 +240,22 @@ describe('map veto', () => {
       { map: 'de_inferno', pickedBy: 1, startsCt: null, knife: true },
       { map: 'de_dust2', pickedBy: null, startsCt: 1, knife: false },
     ]);
+  });
+
+  it('runs a BO7: seven maps are only picks and a decider, extra maps add bans, first to 4', () => {
+    expect(parseSetup({ format: 'bo7', pool: MAPS.slice(1) })).toMatch(/at least 7/);
+    expect(planSteps(9, 7).map((s) => s.action)).toEqual(['ban', 'ban', ...Array(6).fill('pick')]);
+    const v = createVeto(setup('bo7'));
+    while (v.status === 'running') {
+      const step = currentStep(v)!;
+      expect(applyVetoAction(v, step.team, step.action === 'side' ? { action: 'side', side: 'CT' } : { action: step.action, map: remainingMaps(v)[0] })).toBeNull();
+    }
+    expect(v.series.map((m) => m.map)).toEqual(MAPS);
+    expect(v.series.map((m) => m.pickedBy)).toEqual([0, 1, 0, 1, 0, 1, null]);
+    for (const i of [0, 1, 2]) setMapResult(v, i, 0);
+    expect(seriesProgress(v)).toMatchObject({ needed: 4, winner: null, next: 3 });
+    setMapResult(v, 3, 0);
+    expect(seriesProgress(v)).toMatchObject({ winner: 0, next: null });
   });
 
   it('with exactly the maps of the series, only orders them', () => {

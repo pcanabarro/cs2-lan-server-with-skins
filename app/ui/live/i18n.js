@@ -263,7 +263,7 @@
         'Clear the current veto before changing its server folder.': 'Apague o veto atual antes de mudar a pasta do servidor.',
         'The friends page is off, so there is no veto.': 'A página pública está desligada, então não há veto.', 'Map not found in the series.': 'Mapa não encontrado na série.',
         'No veto in progress.': 'Nenhum veto em andamento.', 'The veto is over.': 'O veto acabou.', 'That map is not available.': 'Esse mapa não está disponível.',
-        'Choose BO1, BO3 or BO5.': 'Escolha BO1, BO3 ou BO5.', 'Choose CT, T or knife.': 'Escolha CT, T ou faca.',
+        'Choose BO1, BO3, BO5 or BO7.': 'Escolha BO1, BO3, BO5 ou BO7.', 'Choose CT, T or knife.': 'Escolha CT, T ou faca.',
         'Knife round starting: knives only, the winners pick their side here.': 'Round faca começando: só faca, os vencedores escolhem o lado aqui.',
         'Knife round cancelled: back to warmup.': 'Round faca cancelado: de volta ao aquecimento.', 'Live match tracking is off.': 'O acompanhamento da partida está desligado.',
         'No knife round is waiting for a choice.': 'Nenhum round faca aguardando escolha.', 'Choose stay or switch.': 'Escolha ficar ou trocar.',

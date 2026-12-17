@@ -83,7 +83,7 @@ mistake.
 
 ### Series
 
-The maps of the BO1, BO3 or BO5. Results are recorded by themselves and the next map loads after each game over. You can
+The maps of the BO1, BO3, BO5 or BO7. Results are recorded by themselves and the next map loads after each game over. You can
 also fix a result or load a map by hand.
 
 <p align="center"><img src="docs/images/app-series.png" alt="Live match, Series: BO3 with the result of Mirage, Inferno being played and Dust II next" width="90%"></p>
@@ -104,7 +104,7 @@ group chat (in internet mode, it includes the server password).
 
 ## Veto
 
-Choose the two teams, the map pool and BO1, BO3 or BO5, then click the maps as the teams **ban, pick and choose sides**,
+Choose the two teams, the map pool and BO1, BO3, BO5 or BO7, then click the maps as the teams **ban, pick and choose sides**,
 or let the app draw them at random. Everyone follows it live on the public page. When it ends, the series is ready.
 
 <p align="center"><img src="docs/images/app-veto.png" alt="Map veto BO3 in PixelLan Host: banned, picked and available maps, the series and the veto log" width="90%"></p>
@@ -267,7 +267,7 @@ The public page follows the host's language, and each visitor can switch EN/PT i
 <details>
 <summary><b>Can I run competitive matches with a short format, overtime, BO3 series?</b></summary>
 
-Yes. Change `mp_maxrounds` in the console and the scoreboards follow it. Series (BO1/BO3/BO5) come from the map veto,
+Yes. Change `mp_maxrounds` in the console and the scoreboards follow it. Series (BO1/BO3/BO5/BO7) come from the map veto,
 with automatic results and the next map loaded after each game over. Overtime (MR3) is on by default in `server.cfg`,
 and match rules changed in the console (rounds, overtime, freeze time...) carry over to the next map of the series.
 </details>
@@ -287,7 +287,7 @@ Inventory Simulator (**skins com `!ws`**), atualiza tudo depois de cada patch do
   Controle pelo app, pelo painel no navegador ou pelo terminal (também por SSH) com o comando `cs2lan`.
 - **Jogar CS2 com amigos na LAN ou pela internet:** os amigos abrem `http://<seu-pc>.local/` no celular e clicam em **Join**.
 - **Interface em português (pt-BR):** escolha em Configurações → App → Idioma; a página pública também tem EN/PT no rodapé.
-- **Veto de mapas (MD1, MD3, MD5)**, **round faca** com escolha de lado, **placar ao vivo para a TV**, **estatísticas**
+- **Veto de mapas (MD1, MD3, MD5, MD7)**, **round faca** com escolha de lado, **placar ao vivo para a TV**, **estatísticas**
   (ADR, HS%, rating HLTV, clutches) e **histórico de partidas** com demos e restauração de rounds.
 
 ## Repository layout

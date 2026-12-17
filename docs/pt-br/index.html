@@ -4,20 +4,24 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PixelLan: servidor de CS2 com skins grátis para LAN e amigos</title>
-<meta name="description" content="Crie um servidor dedicado de Counter-Strike 2 no seu PC com Windows ou Linux: skins com !ws, veto de mapas MD1/MD3/MD5, round faca, placar ao vivo para a TV e estatísticas. Grátis e de código aberto.">
+<meta name="description" content="Crie um servidor dedicado de Counter-Strike 2 no seu PC com Windows ou Linux: skins com !ws, veto de mapas MD1/MD3/MD5/MD7, round faca, placar ao vivo para a TV e estatísticas. Grátis e de código aberto.">
 <link rel="canonical" href="https://pcanabarro.com/pt-br/">
 <link rel="alternate" hreflang="en" href="https://pcanabarro.com/">
 <link rel="alternate" hreflang="pt-BR" href="https://pcanabarro.com/pt-br/">
 <link rel="alternate" hreflang="x-default" href="https://pcanabarro.com/">
 <meta name="theme-color" content="#141414">
 <link rel="icon" type="image/svg+xml" href="../images/logo.svg">
+<link rel="preload" as="image" href="../media/map-mirage-full.webp" fetchpriority="high">
+<link rel="preload" as="font" type="font/ttf" href="../fonts/DMMono_500Medium.ttf" crossorigin>
 <link rel="stylesheet" href="../site.css">
+<script>(function(d){d.className='js'+(matchMedia('(prefers-reduced-motion: reduce)').matches||innerHeight<540?'':' anim')})(document.documentElement)</script>
+<script src="../site.js" defer></script>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PixelLan">
 <meta property="og:locale" content="pt_BR">
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:title" content="PixelLan: servidor de CS2 com skins grátis para LAN e amigos">
-<meta property="og:description" content="Crie um servidor dedicado de Counter-Strike 2 no seu PC com Windows ou Linux: skins com !ws, veto de mapas MD1/MD3/MD5, round faca, placar ao vivo para a TV e estatísticas. Grátis e de código aberto.">
+<meta property="og:description" content="Crie um servidor dedicado de Counter-Strike 2 no seu PC com Windows ou Linux: skins com !ws, veto de mapas MD1/MD3/MD5/MD7, round faca, placar ao vivo para a TV e estatísticas. Grátis e de código aberto.">
 <meta property="og:url" content="https://pcanabarro.com/pt-br/">
 <meta property="og:image" content="https://pcanabarro.com/images/social-preview.png">
 <meta property="og:image:width" content="1280">
@@ -25,197 +29,195 @@
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
 {
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "PixelLan",
-  "alternateName": [
-    "PixelLan Host",
-    "CS2 LAN Host"
-  ],
-  "operatingSystem": "Windows 10, Windows 11, Linux",
-  "applicationCategory": "GameApplication",
-  "description": "Crie um servidor dedicado de Counter-Strike 2 no seu PC com Windows ou Linux: skins com !ws, veto de mapas MD1/MD3/MD5, round faca, placar ao vivo para a TV e estatísticas. Grátis e de código aberto.",
-  "url": "https://pcanabarro.com/pt-br/",
-  "downloadUrl": "https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest",
-  "image": "https://pcanabarro.com/images/app-live-match.png",
-  "license": "https://opensource.org/licenses/MIT",
-  "inLanguage": [
-    "en",
-    "pt-BR"
-  ],
-  "offers": {
-    "@type": "Offer",
-    "price": "0",
-    "priceCurrency": "USD"
-  }
+ "@context": "https://schema.org",
+ "@type": "SoftwareApplication",
+ "name": "PixelLan",
+ "alternateName": [
+  "PixelLan Host",
+  "CS2 LAN Host"
+ ],
+ "operatingSystem": "Windows 10, Windows 11, Linux",
+ "applicationCategory": "GameApplication",
+ "description": "Crie um servidor dedicado de Counter-Strike 2 no seu PC com Windows ou Linux: skins com !ws, veto de mapas MD1/MD3/MD5/MD7, round faca, placar ao vivo para a TV e estatísticas. Grátis e de código aberto.",
+ "url": "https://pcanabarro.com/pt-br/",
+ "downloadUrl": "https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest",
+ "image": "https://pcanabarro.com/images/app-live-match.png",
+ "license": "https://opensource.org/licenses/MIT",
+ "inLanguage": [
+  "en",
+  "pt-BR"
+ ],
+ "offers": {
+  "@type": "Offer",
+  "price": "0",
+  "priceCurrency": "USD"
+ }
 }
 </script>
 <script type="application/ld+json">
 {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  "mainEntity": [
-    {
-      "@type": "Question",
-      "name": "O PixelLan é grátis?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Sim. É código aberto sob a licença MIT, e o servidor dedicado do CS2 é gratuito na Steam."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Eu usava o CS2 LAN Host. Perco alguma coisa?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Não. O PixelLan é o mesmo app com nome e visual novos. Suas configurações, partidas e estatísticas continuam lá."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Meus amigos precisam instalar alguma coisa?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Não. Eles jogam com o CS2 normal e abrem a página pública no navegador."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "As skins mudam meu inventário da Steam?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Não. Elas aparecem só no seu servidor. As regras da Valve não permitem skins em servidores públicos: este projeto é para LANs e jogos privados, e as skins podem ser desligadas."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "O servidor parou de funcionar depois de um update do CS2",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Abra Saúde e atualizações e use a opção de instalar / atualizar. Se os plugins ainda não estiverem prontos para a versão nova, desligue-os nas Configurações e jogue sem skins até saírem."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "\"Access denied\" ao ligar o servidor",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "O FACEIT Anti-Cheat bloqueia o servidor dedicado no Windows. Feche o FACEIT; a aba Saúde e atualizações oferece parar o serviço dele."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "O rating é o oficial da HLTV?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Não. O placar ao vivo usa uma estimativa própria inspirada no HLTV Rating 3.0. A aba Estatísticas usa a fórmula do HLTV 1.0."
-      }
-    }
-  ]
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "O PixelLan é grátis?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Sim. É código aberto sob a licença MIT, e o servidor dedicado do CS2 é gratuito na Steam."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Eu usava o CS2 LAN Host. Perco alguma coisa?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Não. O PixelLan é o mesmo app com nome e visual novos. Suas configurações, partidas e estatísticas continuam lá."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Meus amigos precisam instalar alguma coisa?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Não. Eles jogam com o CS2 normal e abrem a página pública no navegador."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "As skins mudam meu inventário da Steam?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Não. Elas aparecem só no seu servidor. As regras da Valve não permitem skins em servidores públicos: este projeto é para LANs e jogos privados, e as skins podem ser desligadas."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "O servidor parou de funcionar depois de um update do CS2",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Abra Saúde e atualizações e use a opção de instalar / atualizar. Se os plugins ainda não estiverem prontos para a versão nova, desligue-os nas Configurações e jogue sem skins até saírem."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "\"Access denied\" ao ligar o servidor",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "O FACEIT Anti-Cheat bloqueia o servidor dedicado no Windows. Feche o FACEIT; a aba Saúde e atualizações oferece parar o serviço dele."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "O rating é o oficial da HLTV?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Não. O placar ao vivo usa uma estimativa própria inspirada no HLTV Rating 3.0. A aba Estatísticas usa a fórmula do HLTV 1.0."
+   }
+  }
+ ]
 }
 </script>
 </head>
 <body>
-<header class="top"><div class="wrap">
-<a class="brand" href="#"><img src="../images/logo.svg" alt="" width="30" height="30"><span>Pixel<b>Lan</b></span></a>
+<a class="skip" href="#start">Pular para o conteúdo</a>
+<header class="top">
+<div class="wrap">
+<a class="brand" href="#top"><img src="../images/logo.svg" alt="" width="30" height="30"><span>Pixel<b>Lan</b></span></a>
 <nav>
-<a href="#host">PixelLan Host</a><a href="#server">PixelLan Server</a><a href="#how">Como hospedar</a><a href="#faq">FAQ</a><a href="https://github.com/pcanabarro/cs2-lan-server-with-skins">GitHub</a>
+<a href="#host">PixelLan Host</a><a href="#how">Como hospedar</a><a href="#faq">FAQ</a><a href="https://github.com/pcanabarro/cs2-lan-server-with-skins">GitHub</a>
 <span class="lang"><a href="../" lang="en" hreflang="en">EN</a><a href="./" aria-current="page" lang="pt-BR" hreflang="pt-BR">PT</a></span>
-<a class="cta-sm" href="https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest">Baixar</a>
+<a class="btn primary" href="https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest">Baixar</a>
 </nav>
-</div></header>
-<main>
-<div class="hero"><div class="wrap">
-<h1>Seu próprio <em>servidor de CS2</em> para LAN e amigos, em poucos cliques</h1>
-<p class="lead">O PixelLan instala e roda um servidor dedicado de Counter-Strike 2 no seu PC, com skins (<code>!ws</code>), veto de mapas, round faca, placar ao vivo para a TV e estatísticas. Sem comandos no console, sem arquivos de configuração.</p>
-<div class="ctas"><a class="btn primary" href="https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest">Baixar para Windows ou Linux</a><a class="btn" href="https://github.com/pcanabarro/cs2-lan-server-with-skins">Ver no GitHub</a></div>
-<p class="fine">Grátis e de código aberto. PixelLan é o novo nome do CS2 LAN Host. O instalador do Windows não é assinado: no aviso do SmartScreen clique em <em>Mais informações → Executar assim mesmo</em>.</p>
-<img class="shot" src="../images/friends-scoreboard-pt.png" width="1440" height="1250" alt="Página pública PixelLan Server: botão de entrar, série MD3, placar ao vivo de CS2 na Inferno, estatísticas e kill feed">
-</div></div>
-
-<section id="host"><div class="wrap">
-<h2>PixelLan Host: o painel de controle</h2>
-<p class="sub">Para quem cuida do servidor. Use o app no computador ou abra <code>/config</code> em outro PC com a senha de administração. Cada aba cuida de uma coisa. As telas abaixo estão em inglês; o app também tem português.</p>
-<div class="jump"><a href="#home">Início</a><a href="#live">Partida ao vivo</a><a href="#public">Página pública</a><a href="#veto">Veto</a><a href="#matches">Partidas</a><a href="#health">Saúde e atualizações</a><a href="#settings">Configurações</a></div>
-<article class="tab-sec" id="home">
-<h3>Início</h3>
-<p>Escolha o mapa, o modo de jogo e LAN ou internet, e clique em <strong>Ligar servidor</strong>. Com ele ligado, o Início mostra quem está jogando e o endereço para compartilhar.</p>
-<img class="shot" src="../images/app-home.png" width="1440" height="900" loading="lazy" alt="Aba Início do PixelLan Host: mapa, modo de jogo, rede e botão de ligar o servidor">
-</article><article class="tab-sec" id="live">
-<h3>Partida ao vivo</h3>
-<p>Aparece quando o servidor está ligado. No topo ficam o placar e os botões do momento: encerrar aquecimento, pausar, retomar, reiniciar. Abaixo há quatro abas.</p>
-<div class="sub-tab"><h4>Visão geral</h4><p>Os dois times com kills, mortes, assistências, ADR, % de headshot e rating.</p><img class="shot" src="../images/app-live-match.png" width="1440" height="900" loading="lazy" alt="Partida ao vivo: placar, histórico de rounds, pausar, retomar e reiniciar, e os dois times"></div><div class="sub-tab"><h4>Controles</h4><p>Predefinições para partida de LAN, treino de granadas, mata-mata no aquecimento e round faca. As chaves mostram o que está ligado agora, e o console aceita qualquer outro comando. Um aviso aparece se cheats ou opções de treino ficaram ligados.</p><img class="shot" src="../images/app-controls.png" width="1440" height="1480" loading="lazy" alt="Controles: predefinições, aquecimento, bots, regras, compra, treino e console"></div><div class="two"><div class="sub-tab"><h4>Rounds</h4><p>Volte ao início de qualquer round depois de uma queda ou de um erro, com o placar e o dinheiro.</p><img class="shot" src="../images/app-restore-round.png" width="1440" height="900" loading="lazy" alt="Rounds: um botão de restaurar para cada round"></div><div class="sub-tab"><h4>Série</h4><p>MD1, MD3 ou MD5. O resultado é registrado e o próximo mapa carrega sozinho.</p><img class="shot" src="../images/app-series.png" width="1440" height="900" loading="lazy" alt="Série: resultado da Mirage, Inferno em jogo e Dust II a seguir"></div></div><div class="sub-tab"><h4>Round faca</h4><p>Só faca. O servidor pausa no fim: informe quem ganhou e se fica ou troca de lado, e a partida começa.</p><img class="shot" src="../images/app-knife-round.png" width="1440" height="900" loading="lazy" alt="Fim do round faca: escolher quem ganhou e se fica ou troca de lado"></div>
-</article><article class="tab-sec" id="public">
-<h3>Página pública</h3>
-<p>Veja o que os seus amigos veem. <strong>Compartilhar</strong> traz o link, um QR code e uma mensagem de convite para o grupo.</p>
-<img class="shot" src="../images/app-public-page.png" width="1440" height="900" loading="lazy" alt="Aba Página pública com link, QR code e mensagem de convite">
-</article><article class="tab-sec" id="veto">
-<h3>Veto</h3>
-<p>Dois times, os mapas da disputa e MD1, MD3 ou MD5. Clique nos mapas conforme os times banem, escolhem e definem o lado, ou sorteie.</p>
-<img class="shot" src="../images/app-veto.png" width="1440" height="1000" loading="lazy" alt="Veto de mapas MD3: mapas banidos, escolhidos e disponíveis">
-</article><article class="tab-sec" id="matches">
-<h3>Partidas</h3>
-<p>Todas as partidas com placar, jogadores e demo. Filtre por jogador, mapa ou data e restaure um round de uma partida antiga.</p>
-<img class="shot" src="../images/app-matches.png" width="1440" height="900" loading="lazy" alt="Histórico de partidas com filtros, jogadores, demo e pontos de restauração">
-</article><article class="tab-sec" id="health">
-<h3>Saúde e atualizações</h3>
-<p>Verifica a versão do CS2, os plugins, o disco, a porta e, no Windows, o FACEIT e o firewall. <strong>Corrigir tudo</strong> resolve o que for possível; a opção de instalar / atualizar é a que você usa depois de um update do CS2.</p>
-<img class="shot" src="../images/app-health.png" width="1440" height="900" loading="lazy" alt="Versões, lista de verificações e botão de instalar / atualizar">
-</article><article class="tab-sec" id="settings">
-<h3>Configurações</h3>
-<p>Nome e pasta do servidor, skins e plugins ligados ou não, a senha do servidor e o token da Steam para o modo internet, e o idioma.</p>
-<img class="shot" src="../images/app-settings.png" width="1440" height="1080" loading="lazy" alt="Configurações do servidor, do modo internet e do app">
-</article>
-</div></section>
-
-<section id="server" class="alt"><div class="wrap">
-<h2>PixelLan Server: a página para todo mundo</h2>
-<p class="sub">Os amigos abrem <code>http://seu-pc.local/</code> no celular, no PC ou na TV. O placar no topo deste site é essa página: botão de entrar, série, placar ao vivo, estatísticas dos jogadores e kill feed. Ela só mostra, não controla nada, e esconde vida e dinheiro por padrão.</p>
-<div class="jump"><a href="#stats">Estatísticas</a><a href="#public-veto">Veto</a><a href="#phone">No celular</a><a href="#password">Entrar com senha</a></div>
-<article class="tab-sec" id="stats">
-<h3>Estatísticas</h3>
-<p>Ranking com ADR, % de headshot, entry kills, clutches e rating, mais recordes, mapas e armas de todas as partidas do seu servidor.</p>
-<img class="shot" src="../images/friends-stats.png" width="1440" height="1500" loading="lazy" alt="Estatísticas: ranking, recordes, mapas e armas">
-</article><article class="tab-sec" id="public-veto">
-<h3>Veto</h3>
-<p>Todo mundo acompanha os bans e picks na hora.</p>
-<img class="shot" src="../images/friends-veto.png" width="1440" height="1000" loading="lazy" alt="Veto de mapas ao vivo na página pública">
-</article><article class="tab-sec phone" id="phone"><div><h3>No celular</h3><p class="sub">Aponte a câmera para o QR code, clique em Entrar ou acompanhe a partida do sofá.</p></div><img class="shot" src="../images/friends-phone.png" width="390" height="1150" loading="lazy" alt="PixelLan Server no celular: botão de entrar, placar ao vivo e jogadores"></article><article class="tab-sec" id="password">
-<h3>Entrar com senha</h3>
-<p>No modo internet, os amigos digitam a senha do servidor uma vez. O botão Entrar e o comando <code>connect</code> passam a incluí-la.</p>
-<img class="shot" src="../images/friends-password.png" width="1440" height="560" loading="lazy" alt="Página pública com a senha do servidor digitada">
-</article>
-</div></section>
-
-<section id="more"><div class="wrap">
-<h2>Também vem com</h2>
-<dl class="facts"><div><dt>Skins no seu servidor</dt><dd>Escolha facas, luvas e skins em inventory.cstrike.app e digite <code>!ws</code> no jogo. Dá para desligar.</dd></div><div><dt>Mapas e modos</dt><dd>Competitivo, Wingman, Casual e Deathmatch com bots nos mapas atuais do CS2, Cache, Cobblestone e qualquer outro mapa instalado.</dd></div><div><dt>Servidor nativo no Linux</dt><dd>AppImage e .deb, sem Wine. O comando <code>cs2lan</code> controla tudo pelo terminal, também por SSH.</dd></div><div><dt>Português e inglês</dt><dd>Escolha o idioma do app nas Configurações. Cada visitante pode trocar o da página pública.</dd></div></dl>
-</div></section>
-
-<section id="how" class="alt"><div class="wrap">
-<h2>Como criar um servidor de CS2 para os amigos</h2>
-<p class="sub">Uns dez minutos do seu tempo, mais o download único do servidor dedicado do CS2 (cerca de 70 GB).</p>
-<ol class="steps"><li><strong>Baixe e instale</strong><p>Pegue o <code>PixelLan-Host-Setup-&lt;versão&gt;.exe</code> no Windows, ou o AppImage ou .deb no Linux, na versão mais recente.</p></li><li><strong>Siga o assistente</strong><p>Ele baixa o servidor do CS2 e instala o MetaMod, o CounterStrikeSharp e o Inventory Simulator.</p></li><li><strong>Ligue o servidor</strong><p>Escolha o mapa e o modo e clique em <strong>Ligar servidor</strong>.</p></li><li><strong>Os amigos entram</strong><p>Eles abrem <code>http://seu-pc.local/</code> e clicam em <strong>Entrar</strong>, ou colam o comando <code>connect</code> no console do CS2.</p></li></ol>
-<p class="note">Pela internet: escolha o modo Internet, adicione um token de servidor da Steam (GSLT, App ID 730) e redirecione a porta 27015 TCP e UDP no roteador. Defina uma senha do servidor para barrar desconhecidos.</p>
-</div></section>
-
-<section id="faq"><div class="wrap">
-<h2>Perguntas frequentes</h2>
-<div class="faq">
-<details><summary>O PixelLan é grátis?</summary><p>Sim. É código aberto sob a licença MIT, e o servidor dedicado do CS2 é gratuito na Steam.</p></details>
-<details><summary>Eu usava o CS2 LAN Host. Perco alguma coisa?</summary><p>Não. O PixelLan é o mesmo app com nome e visual novos. Suas configurações, partidas e estatísticas continuam lá.</p></details>
-<details><summary>Meus amigos precisam instalar alguma coisa?</summary><p>Não. Eles jogam com o CS2 normal e abrem a página pública no navegador.</p></details>
-<details><summary>As skins mudam meu inventário da Steam?</summary><p>Não. Elas aparecem só no seu servidor. As regras da Valve não permitem skins em servidores públicos: este projeto é para LANs e jogos privados, e as skins podem ser desligadas.</p></details>
-<details><summary>O servidor parou de funcionar depois de um update do CS2</summary><p>Abra <strong>Saúde e atualizações</strong> e use a opção de instalar / atualizar. Se os plugins ainda não estiverem prontos para a versão nova, desligue-os nas Configurações e jogue sem skins até saírem.</p></details>
-<details><summary>"Access denied" ao ligar o servidor</summary><p>O FACEIT Anti-Cheat bloqueia o servidor dedicado no Windows. Feche o FACEIT; a aba Saúde e atualizações oferece parar o serviço dele.</p></details>
-<details><summary>O rating é o oficial da HLTV?</summary><p>Não. O placar ao vivo usa uma estimativa própria inspirada no HLTV Rating 3.0. A aba Estatísticas usa a fórmula do HLTV 1.0.</p></details>
 </div>
-<div class="ctas" style="justify-content:flex-start"><a class="btn primary" href="https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest">Baixar para Windows ou Linux</a></div>
+<div class="rounds-bar" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+</header>
+
+<main id="top">
+<section class="hero" data-scene="hero"><div class="stage">
+<div class="scope"><div class="scope-art"></div></div>
+<svg class="ring" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>
+<div class="wrap hero-copy"><div>
+<h1>Seu próprio <em>servidor de CS2</em>, no seu PC</h1>
+<p class="body">O PixelLan instala e roda. Seus amigos abrem uma página no celular, clicam em Entrar e jogam. Com skins, veto de mapas e placar ao vivo.</p>
+<div class="ctas"><a class="btn primary" href="https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest">Baixar o PixelLan</a><a class="btn" href="https://github.com/pcanabarro/cs2-lan-server-with-skins">Ver no GitHub</a></div>
+<p class="fine">Grátis e de código aberto, para Windows e Linux. PixelLan é o novo nome do CS2 LAN Host.</p>
+</div></div>
+<div class="hero-end"><div class="wrap"><p>Hoje, o servidor é o PC debaixo da sua mesa.</p></div></div>
+</div></section>
+
+<section class="start" id="start"><div class="stage"><div class="wrap">
+<div>
+<h2>Aperte start. Eles entram.</h2>
+<p class="body">Escolha o mapa, o modo e LAN ou internet. O PixelLan confere o CS2 e os plugins, corrige o que der e liga o servidor.</p>
+<p class="fine">Na primeira vez, ele também baixa o servidor dedicado do CS2: cerca de 70 GB, uma vez só.</p>
+<div class="console" aria-hidden="true"><div class="btn primary">SERVIDOR PRONTO</div><ul><li><span>Servidor CS2</span><span>atualizado</span></li><li><span>MetaMod, CounterStrikeSharp</span><span>carregados</span></li><li><span>Skins</span><span>ligadas</span></li><li><span>Mapa</span><span>Mirage</span></li><li><span>Os amigos abrem</span><span>gaming-pc.local</span></li></ul></div>
+</div>
+<div class="lobby" aria-hidden="true"><div class="squad ct"><h3>Night Owls <span data-count>5/5</span></h3><ul><li data-n="0"><img src="../media/agent-ct-01.webp" width="160" height="160" alt=""><span>Vega</span></li><li data-n="2"><img src="../media/agent-ct-02.webp" width="160" height="160" alt=""><span>Maddox</span></li><li data-n="4"><img src="../media/agent-ct-03.webp" width="160" height="160" alt=""><span>Kestrel</span></li><li data-n="6"><img src="../media/agent-ct-04.webp" width="160" height="160" alt=""><span>Juno</span></li><li data-n="8"><img src="../media/agent-ct-05.webp" width="160" height="160" alt=""><span>Bento</span></li></ul></div><div class="squad t"><h3>Pixel Pirates <span data-count>5/5</span></h3><ul><li data-n="1"><img src="../media/agent-t-01.webp" width="160" height="160" alt=""><span>Ronin</span></li><li data-n="3"><img src="../media/agent-t-02.webp" width="160" height="160" alt=""><span>Sable</span></li><li data-n="5"><img src="../media/agent-t-03.webp" width="160" height="160" alt=""><span>Pixie</span></li><li data-n="7"><img src="../media/agent-t-04.webp" width="160" height="160" alt=""><span>Otto</span></li><li data-n="9"><img src="../media/agent-t-05.webp" width="160" height="160" alt=""><span>Tango</span></li></ul></div></div>
+</div></div></section>
+
+<section class="veto" id="veto"><div class="wrap">
+<div class="veto-head"><h2>Decida os mapas.<br>Vai, bane um.</h2><p class="body">Você é o Night Owls. Escolha a série e jogue na mesma ordem que o app usa. No veto de verdade, todo mundo acompanha pelo celular.</p></div>
+<div class="formats" id="vetoFormat" role="group" aria-label="Série"><button type="button" data-n="1" aria-pressed="false">MD1</button><button type="button" data-n="3" aria-pressed="true">MD3</button><button type="button" data-n="5" aria-pressed="false">MD5</button><button type="button" data-n="7" aria-pressed="false">MD7</button></div>
+<p class="veto-turn" id="vetoTurn" aria-live="polite"></p>
+<div class="maps"><button class="map" type="button" data-map="ancient" style="--art:url('../media/map-ancient.webp')" disabled><span><b>Ancient</b><small></small></span></button><button class="map" type="button" data-map="anubis" style="--art:url('../media/map-anubis.webp')" disabled><span><b>Anubis</b><small></small></span></button><button class="map" type="button" data-map="dust-ii" style="--art:url('../media/map-dust-ii.webp')" disabled><span><b>Dust II</b><small></small></span></button><button class="map" type="button" data-map="inferno" style="--art:url('../media/map-inferno.webp')" disabled><span><b>Inferno</b><small></small></span></button><button class="map" type="button" data-map="mirage" style="--art:url('../media/map-mirage.webp')" disabled><span><b>Mirage</b><small></small></span></button><button class="map" type="button" data-map="nuke" style="--art:url('../media/map-nuke.webp')" disabled><span><b>Nuke</b><small></small></span></button><button class="map" type="button" data-map="train" style="--art:url('../media/map-train.webp')" disabled><span><b>Train</b><small></small></span></button></div>
+<div class="veto-foot"><button class="btn" type="button" id="vetoRandom">Sortear</button><button class="btn" type="button" id="vetoAgain" hidden>Jogar de novo</button><p id="vetoDone" hidden>Continue rolando: o seu primeiro mapa vai para a TV.</p></div>
+</div></section>
+
+<section class="match" id="server" data-scene="match"><div class="stage"><div class="wrap">
+<div class="beats"><div class="beat on"><h2>Ponha o placar na TV.</h2><p class="body">Qualquer TV, PC ou celular com navegador mostra a partida ao vivo. Continue rolando para jogar os 23 rounds.</p></div><div class="beat"><h2>Round ruim? Volte.</h2><p class="body">Todo round fica salvo. Clique num quadradinho abaixo do placar e a partida volta para ele, como o host faz no app depois de uma queda.</p></div><div class="beat"><h2>Depois, discutam as estatísticas.</h2><p class="body">Kills, ADR, clutches e recordes de todas as partidas ficam no seu servidor. Na próxima, já tem revanche marcada.</p></div></div>
+<div class="screens">
+<div class="tv" id="tv" role="group" aria-label="Exemplo do placar ao vivo"><div class="sb">
+<div class="sb-hero" style="--art:url('../media/map-inferno.webp')" data-match-art><div class="sb-team is-ct" data-side="0">Night Owls<div class="alive"></div></div><div class="sb-score"><span data-score="0"></span><small><span id="sbRound"></span><i id="sbState"></i><span data-match-map>Inferno</span></small><span data-score="1"></span></div><div class="sb-team is-t" data-side="1">Pixel Pirates<div class="alive"></div></div></div>
+<div class="slots"></div>
+<div class="sb-boards"><table class="is-ct" data-side="0"><thead><tr><th>Night Owls</th><th>K</th><th>D</th><th class="adr">ADR</th></tr></thead><tbody></tbody></table><table class="is-t" data-side="1"><thead><tr><th>Pixel Pirates</th><th>K</th><th>D</th><th class="adr">ADR</th></tr></thead><tbody></tbody></table></div>
+<ul class="feed" aria-hidden="true"></ul>
+</div></div>
+<div class="phone" aria-hidden="true"><div><div class="ph-top" style="--art:url('../media/map-inferno.webp')" data-match-art><div data-match-map>Inferno</div><div class="ph-score"><span data-score="0"></span> : <span data-score="1"></span></div></div><div class="ph-join">Entrar</div><ul><li><span>Vega</span><span></span></li><li><span>Maddox</span><span></span></li><li><span>Kestrel</span><span></span></li><li><span>Juno</span><span></span></li><li><span>Bento</span><span></span></li><li><span>Ronin</span><span></span></li><li><span>Sable</span><span></span></li><li><span>Pixie</span><span></span></li><li><span>Otto</span><span></span></li><li><span>Tango</span><span></span></li></ul></div></div>
+</div>
+</div></div></section>
+
+<section class="skins" data-scene="skins"><div class="stage">
+<div class="parade" aria-hidden="true"><div class="ws">!ws</div></div>
+<div class="wrap inspect">
+<div><h2>Traga a faca que nunca caiu para você.</h2><p class="body">Escolha facas, luvas e skins em inventory.cstrike.app, digite <code>!ws</code> no chat e elas aparecem no seu servidor. O inventário da Steam de ninguém muda, e dá para desligar.</p><p class="fine">A Valve não permite skins em servidores públicos: use em LANs e jogos privados.</p></div>
+<div class="viewer"><div class="hold"><div class="gun"><img src="../media/skins/awp-dragon-lore.webp" width="492" height="184" loading="lazy" decoding="async" alt="AWP | Dragon Lore"></div></div>
+<p class="plate" style="--rare:#eb4b4b">AWP | Dragon Lore</p>
+<div class="picks"><button type="button" aria-label="AWP | Dragon Lore" aria-pressed="true" data-rare="#eb4b4b"><img src="../media/skins/awp-dragon-lore.webp" width="492" height="184" loading="lazy" decoding="async" alt=""></button><button type="button" aria-label="Karambit | Fade" aria-pressed="false" data-rare="#eb4b4b" data-knife=1><img src="../media/skins/karambit-fade.webp" width="466" height="329" loading="lazy" decoding="async" alt=""></button><button type="button" aria-label="AK-47 | Wild Lotus" aria-pressed="false" data-rare="#eb4b4b"><img src="../media/skins/ak-wild-lotus.webp" width="499" height="250" loading="lazy" decoding="async" alt=""></button><button type="button" aria-label="Butterfly Knife | Fade" aria-pressed="false" data-rare="#eb4b4b" data-knife=1><img src="../media/skins/butterfly-fade.webp" width="441" height="364" loading="lazy" decoding="async" alt=""></button><button type="button" aria-label="M4A4 | Howl" aria-pressed="false" data-rare="#e4ae39"><img src="../media/skins/m4-howl.webp" width="500" height="281" loading="lazy" decoding="async" alt=""></button><button type="button" aria-label="AWP | Gungnir" aria-pressed="false" data-rare="#eb4b4b"><img src="../media/skins/awp-gungnir.webp" width="492" height="184" loading="lazy" decoding="async" alt=""></button></div></div>
+</div></div></section>
+
+<section class="tour" id="host" data-scene="tour"><div class="stage"><div class="wrap">
+<div><h2>Você controla tudo em um painel.</h2><ul class="tabs"><li class="tab on"><h3><button class="tab-btn" type="button">Início</button></h3><p><span>Escolha o mapa, o modo de jogo e LAN ou internet, e clique em <strong>Ligar servidor</strong>. Com ele ligado, o Início mostra quem está jogando e o endereço para compartilhar.</span></p><img src="../media/app-home.webp" width="1440" height="900" loading="lazy" decoding="async" alt="Aba Início do PixelLan Host: mapa, modo de jogo, rede e botão de ligar o servidor"></li><li class="tab"><h3><button class="tab-btn" type="button">Partida ao vivo</button></h3><p><span>Aparece quando o servidor está ligado. No topo ficam o placar e os botões do momento: encerrar aquecimento, pausar, retomar, reiniciar. Abaixo há quatro abas.</span></p><img src="../media/app-live-match.webp" width="1440" height="900" loading="lazy" decoding="async" alt="Partida ao vivo: placar, histórico de rounds, pausar, retomar e reiniciar, e os dois times"></li><li class="tab"><h3><button class="tab-btn" type="button">Controles</button></h3><p><span>Predefinições para partida de LAN, treino de granadas, mata-mata no aquecimento e round faca. As chaves mostram o que está ligado agora, e o console aceita qualquer outro comando. Um aviso aparece se cheats ou opções de treino ficaram ligados.</span></p><img src="../media/app-controls.webp" width="1440" height="1480" loading="lazy" decoding="async" alt="Controles: predefinições, aquecimento, bots, regras, compra, treino e console"></li><li class="tab"><h3><button class="tab-btn" type="button">Página pública</button></h3><p><span>Veja o que os seus amigos veem. <strong>Compartilhar</strong> traz o link, um QR code e uma mensagem de convite para o grupo.</span></p><img src="../media/app-public-page.webp" width="1440" height="900" loading="lazy" decoding="async" alt="Aba Página pública com link, QR code e mensagem de convite"></li><li class="tab"><h3><button class="tab-btn" type="button">Veto</button></h3><p><span>Dois times, os mapas da disputa e MD1, MD3, MD5 ou MD7. Clique nos mapas conforme os times banem, escolhem e definem o lado, ou sorteie.</span></p><img src="../media/app-veto.webp" width="1440" height="1000" loading="lazy" decoding="async" alt="Veto de mapas MD3: mapas banidos, escolhidos e disponíveis"></li><li class="tab"><h3><button class="tab-btn" type="button">Partidas</button></h3><p><span>Todas as partidas com placar, jogadores e demo. Filtre por jogador, mapa ou data e restaure um round de uma partida antiga.</span></p><img src="../media/app-matches.webp" width="1440" height="900" loading="lazy" decoding="async" alt="Histórico de partidas com filtros, jogadores, demo e pontos de restauração"></li><li class="tab"><h3><button class="tab-btn" type="button">Saúde e atualizações</button></h3><p><span>Verifica a versão do CS2, os plugins, o disco, a porta e, no Windows, o FACEIT e o firewall. <strong>Corrigir tudo</strong> resolve o que for possível; a opção de instalar / atualizar é a que você usa depois de um update do CS2.</span></p><img src="../media/app-health.webp" width="1440" height="900" loading="lazy" decoding="async" alt="Versões, lista de verificações e botão de instalar / atualizar"></li><li class="tab"><h3><button class="tab-btn" type="button">Configurações</button></h3><p><span>Nome e pasta do servidor, skins e plugins ligados ou não, a senha do servidor e o token da Steam para o modo internet, e o idioma.</span></p><img src="../media/app-settings.webp" width="1440" height="1080" loading="lazy" decoding="async" alt="Configurações do servidor, do modo internet e do app"></li></ul></div>
+<div class="shots"><a href="../images/app-home.png" class="on"><img src="../media/app-home.webp" width="1440" height="900" loading="lazy" decoding="async" alt="Aba Início do PixelLan Host: mapa, modo de jogo, rede e botão de ligar o servidor"></a><a href="../images/app-live-match.png"><img src="../media/app-live-match.webp" width="1440" height="900" loading="lazy" decoding="async" alt="Partida ao vivo: placar, histórico de rounds, pausar, retomar e reiniciar, e os dois times"></a><a href="../images/app-controls.png"><img src="../media/app-controls.webp" width="1440" height="1480" loading="lazy" decoding="async" alt="Controles: predefinições, aquecimento, bots, regras, compra, treino e console"></a><a href="../images/app-public-page.png"><img src="../media/app-public-page.webp" width="1440" height="900" loading="lazy" decoding="async" alt="Aba Página pública com link, QR code e mensagem de convite"></a><a href="../images/app-veto.png"><img src="../media/app-veto.webp" width="1440" height="1000" loading="lazy" decoding="async" alt="Veto de mapas MD3: mapas banidos, escolhidos e disponíveis"></a><a href="../images/app-matches.png"><img src="../media/app-matches.webp" width="1440" height="900" loading="lazy" decoding="async" alt="Histórico de partidas com filtros, jogadores, demo e pontos de restauração"></a><a href="../images/app-health.png"><img src="../media/app-health.webp" width="1440" height="900" loading="lazy" decoding="async" alt="Versões, lista de verificações e botão de instalar / atualizar"></a><a href="../images/app-settings.png"><img src="../media/app-settings.webp" width="1440" height="1080" loading="lazy" decoding="async" alt="Configurações do servidor, do modo internet e do app"></a></div>
+</div></div></section>
+
+<section class="strip" data-scene="strip"><div class="stage"><div class="track">
+<div class="intro"><h2>Os detalhes da noite de jogo</h2><p class="body">Tudo aqui é o app de verdade. As telas estão em inglês, mas ele também fala português.</p></div>
+<figure style="--ar:1.600"><img src="../media/app-knife-round.webp" width="1440" height="900" loading="lazy" decoding="async" alt="Round faca: Só faca, e o servidor pausa no fim. Quem ganhou diz se fica ou troca, você confirma e a partida começa."><figcaption><strong>Round faca</strong>Só faca, e o servidor pausa no fim. Quem ganhou diz se fica ou troca, você confirma e a partida começa.</figcaption></figure><figure style="--ar:1.600"><img src="../media/app-series.webp" width="1440" height="900" loading="lazy" decoding="async" alt="Série: MD1, MD3, MD5 ou MD7. O resultado é registrado e o próximo mapa carrega sozinho."><figcaption><strong>Série</strong>MD1, MD3, MD5 ou MD7. O resultado é registrado e o próximo mapa carrega sozinho.</figcaption></figure><figure style="--ar:1.600"><img src="../media/app-restore-round.webp" width="1440" height="900" loading="lazy" decoding="async" alt="Restaurar um round: Placar e dinheiro voltam a ser o que eram."><figcaption><strong>Restaurar um round</strong>Placar e dinheiro voltam a ser o que eram.</figcaption></figure><figure style="--ar:0.960"><img src="../media/friends-stats.webp" width="1440" height="1500" loading="lazy" decoding="async" alt="Estatísticas: Ranking, recordes, mapas e armas de todas as partidas."><figcaption><strong>Estatísticas</strong>Ranking, recordes, mapas e armas de todas as partidas.</figcaption></figure><figure style="--ar:0.339"><img src="../media/friends-phone.webp" width="390" height="1150" loading="lazy" decoding="async" alt="No celular: Aponte para o QR code e entre."><figcaption><strong>No celular</strong>Aponte para o QR code e entre.</figcaption></figure><figure style="--ar:1.600"><img src="../media/friends-password.webp" width="1440" height="900" loading="lazy" decoding="async" alt="Senha do servidor: Pela internet, os amigos digitam uma vez e o botão Entrar lembra."><figcaption><strong>Senha do servidor</strong>Pela internet, os amigos digitam uma vez e o botão Entrar lembra.</figcaption></figure>
+</div></div></section>
+
+<section class="plain" id="how"><div class="wrap">
+<h2>Do download ao primeiro round</h2>
+<ol class="steps"><li><h3>Baixe e instale</h3><p>Pegue o <code>PixelLan-Host-Setup-&lt;versão&gt;.exe</code> no Windows, ou o AppImage ou .deb no Linux, na versão mais recente.</p></li><li><h3>Siga o assistente</h3><p>Ele baixa o servidor do CS2 e instala o MetaMod, o CounterStrikeSharp e o Inventory Simulator.</p></li><li><h3>Ligue o servidor</h3><p>Escolha o mapa e o modo e clique em <strong>Ligar servidor</strong>.</p></li><li><h3>Os amigos entram</h3><p>Eles abrem <code>http://seu-pc.local/</code> e clicam em <strong>Entrar</strong>, ou colam o comando <code>connect</code> no console do CS2.</p></li></ol>
+<p class="body" style="margin-top:50px;max-width:78ch">Pela internet: escolha o modo Internet, adicione um token de servidor da Steam (GSLT, App ID 730) e redirecione a porta 27015 TCP e UDP no roteador. Defina uma senha do servidor para barrar desconhecidos.</p>
+</div></section>
+
+<section class="plain" id="faq" style="padding-top:0"><div class="wrap two">
+<h2>Perguntas frequentes</h2>
+<div class="faq"><details><summary>O PixelLan é grátis?</summary><p>Sim. É código aberto sob a licença MIT, e o servidor dedicado do CS2 é gratuito na Steam.</p></details><details><summary>Eu usava o CS2 LAN Host. Perco alguma coisa?</summary><p>Não. O PixelLan é o mesmo app com nome e visual novos. Suas configurações, partidas e estatísticas continuam lá.</p></details><details><summary>Meus amigos precisam instalar alguma coisa?</summary><p>Não. Eles jogam com o CS2 normal e abrem a página pública no navegador.</p></details><details><summary>As skins mudam meu inventário da Steam?</summary><p>Não. Elas aparecem só no seu servidor. As regras da Valve não permitem skins em servidores públicos: este projeto é para LANs e jogos privados, e as skins podem ser desligadas.</p></details><details><summary>O servidor parou de funcionar depois de um update do CS2</summary><p>Abra <strong>Saúde e atualizações</strong> e use a opção de instalar / atualizar. Se os plugins ainda não estiverem prontos para a versão nova, desligue-os nas Configurações e jogue sem skins até saírem.</p></details><details><summary>"Access denied" ao ligar o servidor</summary><p>O FACEIT Anti-Cheat bloqueia o servidor dedicado no Windows. Feche o FACEIT; a aba Saúde e atualizações oferece parar o serviço dele.</p></details><details><summary>O rating é o oficial da HLTV?</summary><p>Não. O placar ao vivo usa uma estimativa própria inspirada no HLTV Rating 3.0. A aba Estatísticas usa a fórmula do HLTV 1.0.</p></details></div>
+</div></section>
+
+<section class="end" data-scene="end"><div class="stage">
+<div class="scope"><div class="scope-art"></div></div>
+<svg class="ring" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+<div class="wrap end-copy"><h2>Boa sorte,<br>divirta-se.</h2><p class="body">Grátis, de código aberto e pronto para a sua próxima LAN.</p><div class="ctas"><a class="btn primary" href="https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest">Baixar o PixelLan</a></div></div>
 </div></section>
 </main>
+
 <footer><div class="wrap">
-<span>PixelLan · Licença MIT · Feito por <a href="https://github.com/pcanabarro">pcanabarro</a></span>
+<span>PixelLan. Licença MIT. Feito por <a href="https://github.com/pcanabarro">pcanabarro</a></span>
 <span>Feito com MetaMod:Source, CounterStrikeSharp e CS2 Inventory Simulator. Sem vínculo com a Valve. Counter-Strike é marca registrada da Valve Corporation.</span>
 </div></footer>
+<script type="application/json" id="i18n" data-media="../media/">{"round": "Round {n}", "over": "Fim de jogo", "live": "AO VIVO", "wins": "{team} venceu", "roundWin": "Round do {team}", "goRound": "Voltar ao round {n}", "startBtn": "LIGAR SERVIDOR", "starting": "LIGANDO...", "ready": "SERVIDOR PRONTO", "yourTurn": "Sua vez", "youBan": "Clique no mapa que você nunca mais quer ver.", "youPick": "Agora escolha aquele que você sempre ganha.", "theyBan": "está banindo um mapa...", "theyPick": "está escolhendo um mapa...", "clickBan": "Clique para banir", "clickPick": "Clique para escolher", "bannedBy": "Banido por {team}", "pickedBy": "Mapa {n}, {team}", "decider": "Mapa {n}, decisivo", "vetoDone": "Veto pronto", "vetoSeries": "Vocês jogam {maps}.", "maps": {"ancient": "Ancient", "anubis": "Anubis", "dust-ii": "Dust II", "inferno": "Inferno", "mirage": "Mirage", "nuke": "Nuke", "train": "Train"}}</script>
 </body>
 </html>

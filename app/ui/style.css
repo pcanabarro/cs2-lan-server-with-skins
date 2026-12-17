@@ -735,6 +735,13 @@ li.confirming { border-color: rgba(214, 84, 70, 0.5) !important; }
     src: url("live/assets/fonts/DMMono_400Regular.ttf") format("truetype");
     font-display: swap;
 }
+/* The real Medium for everything heavier: without it the browser smears the regular letters to fake a bold. */
+@font-face {
+    font-family: "DM Mono";
+    font-weight: 500 900;
+    src: url("live/assets/fonts/DMMono_500Medium.ttf") format("truetype");
+    font-display: swap;
+}
 
 :root {
     --bg: #141414;
@@ -854,3 +861,13 @@ input:focus, select:focus { border-color: var(--primary-hover); box-shadow: 0 0 
     .veto-tile { min-height: 96px; }
     .veto-grid.big .veto-tile { min-height: 110px; }
 }
+
+/* Text people read in sentences: same size, spacing and contrast idea as the site. */
+.hint, .page-intro, .mh-hint, .doctor-summary, .doctor-list li > span:nth-child(3) {
+    font-size: 14px; line-height: 1.6; letter-spacing: -0.01em; text-wrap: pretty;
+}
+.hint:not(.ok):not(.bad):not(.ok-text):not(.error-text), .page-intro, .mh-hint { color: #d3ccbd; }
+.hint { margin-top: 8px; max-width: 72ch; }
+.form-group { margin-bottom: 20px; }
+label { font-size: 13px; font-weight: 500; color: var(--text); }
+.form-group > :is(.hint, input) + label:not(.toggle) { margin-top: 16px; }

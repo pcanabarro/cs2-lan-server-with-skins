@@ -25,6 +25,7 @@ import type { PublicServerInfo } from './serverInfo.js';
 /** Port 80 so friends just type http://<pc>.local; FALLBACK_LIVE_PORT when 80 is taken (IIS, Skype, ...). */
 export const DEFAULT_LIVE_PORT = 80;
 export const FALLBACK_LIVE_PORT = 3001;
+const SKINS_SITE_URL = 'https://skin.canabarro.me/';
 
 export interface LiveServerOptions {
   publicPolicy?: () => { eventMode: boolean; spectatorDelaySeconds: number; showHealthMoney?: boolean; showRadar?: boolean; language?: string };
@@ -107,6 +108,11 @@ export function createLiveApp(opts: LiveServerOptions) {
   const match = opts.match ?? new MatchState();
   const app = express();
   app.disable('x-powered-by');
+  // Short address of the skins site on the LAN. Redirected, not proxied: the Steam sign-in needs its HTTPS address.
+  app.use((req, res, next) => {
+    if (isSkinsHost(req.headers.host)) res.set('Cache-Control', 'no-store').redirect(SKINS_SITE_URL);
+    else next();
+  });
   const policy = () => opts.publicPolicy?.() ?? { eventMode: false, spectatorDelaySeconds: 30 };
   const delay = () => policy().eventMode ? Math.max(15, Math.min(300, policy().spectatorDelaySeconds || 30)) : 0;
   const view = new PublicMatchView();
@@ -481,6 +487,11 @@ export function createLiveApp(opts: LiveServerOptions) {
     return true;
   };
   return { app, match, setServerInfo, setPanel, setHooks, getVeto, recordResult, setResult, vetoHost, teamNames, setKnife, setKnifeStart };
+}
+
+/** http://skin/ and http://skin.local (mDNS), or http://skin.lan (needs a DNS entry on the router). */
+export function isSkinsHost(header: string | undefined): boolean {
+  return /^skins?(\.(lan|local))?$/.test(hostNameOf(header) ?? '');
 }
 
 /** The name in a Host header ("lan", "lan.local"), or null for IPs, localhost and odd values. */

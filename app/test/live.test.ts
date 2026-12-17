@@ -515,4 +515,10 @@ describe('remote admin', () => {
     expect(hostNameOf('[::1]:80')).toBeNull();
     expect(hostNameOf(undefined)).toBeNull();
   });
+
+  it('knows the short names of the skins site', async () => {
+    const { isSkinsHost } = await import('../src/server/live.js');
+    for (const host of ['skin', 'skin.lan', 'skin.local', 'SKINS.local:80']) expect(isSkinsHost(host)).toBe(true);
+    for (const host of ['lan', 'lan.local', '192.168.0.105', 'skin.lan.evil.com', undefined]) expect(isSkinsHost(host)).toBe(false);
+  });
 });

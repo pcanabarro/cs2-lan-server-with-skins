@@ -90,7 +90,10 @@
         'The public page is off: ports 80 and 3001 are both used by other programs.': 'A página pública está desligada: as portas 80 e 3001 estão em uso por outros programas.',
         'What everyone on your network sees at': 'O que todos na sua rede veem em',
         "Off by default: a TV in the room would show everyone's health and money": 'Desligado por padrão: uma TV na sala mostraria a vida e o dinheiro de todos',
-        'Show health & money': 'Mostrar vida e dinheiro', 'Reload the page': 'Recarregar a página', 'Reload': 'Recarregar',
+        'Live radar': 'Radar ao vivo', 'Waiting for radar data from the server…': 'Esperando os dados do radar do servidor…', 'Smaller radar': 'Diminuir radar', 'Bigger radar': 'Aumentar radar', 'Collapse': 'Recolher', 'Expand': 'Expandir', 'Upper': 'Superior', 'Lower': 'Inferior',
+        'Show health & money': 'Mostrar vida e dinheiro', 'Show live radar': 'Mostrar radar ao vivo',
+        "Off by default: a TV in the room would show where everyone is": 'Desligado por padrão: uma TV na sala mostraria onde cada um está',
+        'Public page: live radar shown.': 'Página pública: radar ao vivo visível.', 'Public page: live radar hidden.': 'Página pública: radar ao vivo oculto.', 'Reload the page': 'Recarregar a página', 'Reload': 'Recarregar',
         'Open in browser ↗': 'Abrir no navegador ↗', 'Share': 'Compartilhar', 'Close': 'Fechar',
         'Anyone on your network opens this address on a phone, PC or TV:': 'Qualquer pessoa na sua rede abre este endereço no celular, PC ou TV:',
         'Join': 'Entrar', 'button, live scoreboard, stats and the map veto. Read-only: it cannot control the server.': 'botão, placar ao vivo, estatísticas e o veto de mapas. Só leitura: não controla o servidor.',
@@ -277,6 +280,7 @@
     const PATTERNS = [
         // home / status
         ['{map} · {mode} · {n} players', '{map} · {mode} · {n} jogadores'], ['{map} · {mode} · {n} player', '{map} · {mode} · {n} jogador'],
+        ['Upper · {n}', 'Superior · {n}'], ['Lower · {n}', 'Inferior · {n}'],
         ['{n} player', '{n} jogador'], ['{n} players', '{n} jogadores'], ['{n} players · {b} bots', '{n} jogadores · {b} bots'], ['{n} player · {b} bots', '{n} jogador · {b} bots'],
         ['Live · round {n}', 'Ao vivo · round {n}'], ['Round {n}', 'Round {n}'], ['{n} ms', '{n} ms'],
         ['All {n} checks passed.', 'Todas as {n} verificações passaram.'], ['{e} problem(s), {w} warning(s).', '{e} problema(s), {w} aviso(s).'],

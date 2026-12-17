@@ -9,6 +9,7 @@ import {
   type Side, type TeamIndex, type VetoAction, type VetoState,
 } from '../core/veto.js';
 import { PublicMatchView } from '../core/live/publicView.js';
+import { buildRadarFrame, parseRadarPayload, RadarFeed, type RadarFrame } from '../core/live/radar.js';
 import { isTrustedHostRequest, markAdminRequest } from './security.js';
 import { validSavedVeto } from './vetoStorage.js';
 
@@ -24,7 +25,11 @@ export const DEFAULT_LIVE_PORT = 80;
 export const FALLBACK_LIVE_PORT = 3001;
 
 export interface LiveServerOptions {
-  publicPolicy?: () => { eventMode: boolean; spectatorDelaySeconds: number; showHealthMoney?: boolean; language?: string };
+  publicPolicy?: () => { eventMode: boolean; spectatorDelaySeconds: number; showHealthMoney?: boolean; showRadar?: boolean; language?: string };
+  /** Calibration + image names of a map's radar (extracted from the CS2 server files). Null = not available. */
+  radarMap?: (map: string) => Promise<unknown | null>;
+  /** Absolute path of a radar image written by the extraction, or null. */
+  radarImage?: (file: string) => Promise<string | null>;
   /** Secret path segment for the log endpoint, so nobody on the LAN can inject fake kills. */
   token: string;
   /** Folder with the scoreboard page only (ui/live), never the control panel. */
@@ -110,7 +115,20 @@ export function createLiveApp(opts: LiveServerOptions) {
     const snap = view.read(match.snapshot(), delay());
     const showHealthMoney = policy().showHealthMoney === true;
     const players = showHealthMoney ? snap.players : snap.players.map((p) => ({ ...p, health: null, money: null }));
-    return { ...snap, players, showHealthMoney, teamNames: teamNamesFor(snap), knife: knifeView, spectatorDelaySeconds: delay() };
+    const showRadar = policy().showRadar === true;
+    return { ...snap, players, showHealthMoney, showRadar, teamNames: teamNamesFor(snap), knife: knifeView, spectatorDelaySeconds: delay() };
+  };
+  /**
+   * Live radar (PixelLanRadar plugin, ~4 frames/s). Nothing leaves this PC unless the host turned it on:
+   * with the option off the stream sends `null` and /api/radar answers 404.
+   */
+  const radar = new RadarFeed();
+  const publicRadar = (): RadarFrame | null => (policy().showRadar === true ? radar.read(delay()) : null);
+  let radarCache: { frame: RadarFrame | null; data: string } | null = null;
+  const radarEvent = () => {
+    const frame = publicRadar();
+    if (!radarCache || radarCache.frame !== frame) radarCache = { frame, data: `event: radar\ndata: ${JSON.stringify(frame)}\n\n` };
+    return radarCache;
   };
   const clients = new Set<Response>();
   /**
@@ -121,7 +139,7 @@ export function createLiveApp(opts: LiveServerOptions) {
   const streamFrame = () => {
     if (frameCache && Date.now() - frameCache.at < 100) return frameCache;
     const snapshot = publicSnapshot();
-    const key = `${snapshot.version}:${snapshot.spectatorDelaySeconds}:${snapshot.showHealthMoney}:${JSON.stringify(snapshot.teamNames)}:${JSON.stringify(snapshot.knife)}`;
+    const key = `${snapshot.version}:${snapshot.spectatorDelaySeconds}:${snapshot.showHealthMoney}:${snapshot.showRadar}:${JSON.stringify(snapshot.teamNames)}:${JSON.stringify(snapshot.knife)}`;
     frameCache = frameCache && frameCache.key === key ? { ...frameCache, at: Date.now() } : { at: Date.now(), key, data: `data: ${JSON.stringify(snapshot)}\n\n` };
     return frameCache;
   };
@@ -135,6 +153,40 @@ export function createLiveApp(opts: LiveServerOptions) {
   }, express.text({ type: () => true, limit: '2mb' }), (req: Request, res: Response) => {
     match.ingest(typeof req.body === 'string' ? req.body : '');
     res.status(200).end();
+  });
+
+  app.post('/radar/:token', (req, res, next) => {
+    if (req.params.token !== opts.token || !isLoopback(req.socket.remoteAddress)) {
+      res.status(403).end();
+      return;
+    }
+    next();
+  }, express.json({ limit: '64kb' }), (req: Request, res: Response) => {
+    const payload = parseRadarPayload(req.body);
+    if (!payload) return res.status(400).end();
+    radar.push(buildRadarFrame(payload, (userId) => match.radarIdentity(userId), Date.now()));
+    res.status(204).end();
+  });
+
+  app.get('/api/radar', (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (policy().showRadar !== true) return res.status(404).json({ available: false });
+    res.json({ available: true, frame: publicRadar() });
+  });
+
+  /** Map calibration and level images (only while the radar is on). */
+  app.get('/api/radar/maps/:map', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const map = String(req.params.map).toLowerCase();
+    if (policy().showRadar !== true || !/^[a-z0-9_]{1,64}$/.test(map)) return res.status(404).json({ available: false });
+    const assets = opts.radarMap ? await opts.radarMap(map).catch(() => null) : null;
+    res.json(assets ? { available: true, ...(assets as object) } : { available: false, map });
+  });
+  app.get('/api/radar/images/:file', async (req, res) => {
+    if (policy().showRadar !== true) return res.status(404).end();
+    const file = opts.radarImage ? await opts.radarImage(String(req.params.file)).catch(() => null) : null;
+    if (!file) return res.status(404).end();
+    res.set('Cache-Control', 'public, max-age=300').sendFile(file, (err) => { if (err && !res.headersSent) res.status(404).end(); });
   });
 
   app.get('/api/live', (_req, res) => {
@@ -155,6 +207,18 @@ export function createLiveApp(opts: LiveServerOptions) {
       res.write(frame.data);
     };
     send();
+    let lastRadar: string | null = null;
+    const sendRadar = () => {
+      if (res.writableLength > 256 * 1024) return;
+      const event = radarEvent();
+      if (event.data === lastRadar) return;
+      // Off and never sent: stay silent (pages from before the radar ignore unknown events anyway).
+      if (lastRadar === null && event.frame === null) return;
+      lastRadar = event.data;
+      res.write(event.data);
+    };
+    sendRadar();
+    const offRadar = radar.onChange(sendRadar);
     let timer: NodeJS.Timeout | null = null;
     const off = match.onChange(() => {
       timer ??= setTimeout(() => {
@@ -163,13 +227,14 @@ export function createLiveApp(opts: LiveServerOptions) {
       }, 250);
     });
     const ping = setInterval(() => res.write(': ping\n\n'), 20_000);
-    const matured = setInterval(send, 1000);
+    const matured = setInterval(() => { send(); sendRadar(); }, 1000);
     let closed = false;
     const cleanup = () => {
       if (closed) return;
       closed = true;
       clients.delete(res);
       off();
+      offRadar();
       clearInterval(ping);
       clearInterval(matured);
       if (timer) clearTimeout(timer);

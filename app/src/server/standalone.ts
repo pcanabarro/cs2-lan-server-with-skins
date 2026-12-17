@@ -5,6 +5,8 @@
  * Also the headless Linux mode (`npm run serve`, `scripts/linux/cs2-lan-host.service`).
  */
 import os from 'node:os';
+import { radarImagePath, readRadarMap } from '../core/radarAssets.js';
+import { serverPaths } from '../core/paths.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importLegacyEnv, plainCodec, SettingsStore } from '../core/settings.js';
@@ -28,7 +30,9 @@ if (await importLegacyEnv(settings, path.join(repoRoot, '.env'))) console.log('I
 const publicIp = createPublicIpProvider();
 const currentSettings = await settings.load();
 const live = createLiveApp({ token: currentSettings.liveToken, liveUiDir: path.join(appRoot, 'ui', 'live'), publicIp,
-  publicPolicy: () => ({ eventMode: currentSettings.eventMode, spectatorDelaySeconds: currentSettings.spectatorDelaySeconds, showHealthMoney: currentSettings.publicShowHealthMoney, language: currentSettings.language }),
+  publicPolicy: () => ({ eventMode: currentSettings.eventMode, spectatorDelaySeconds: currentSettings.spectatorDelaySeconds, showHealthMoney: currentSettings.publicShowHealthMoney, showRadar: currentSettings.publicShowRadar, language: currentSettings.language }),
+  radarMap: async (map) => readRadarMap(serverPaths(currentSettings.serverDir), map),
+  radarImage: async (file) => radarImagePath(serverPaths(currentSettings.serverDir), file),
   adminPassword: () => currentSettings.adminPassword });
 live.match.reset(null, currentSettings.mode);
 const serverInfo = createServerInfoProvider(settings, live.match);
@@ -46,6 +50,7 @@ const app = createApp({
   archiveIntervalMs: 20_000,
   bundledManifestPath: path.join(repoRoot, 'manifest.json'),
   cfgTemplatesDir: path.join(repoRoot, 'cfg'),
+  radarPluginDir: path.join(repoRoot, 'plugin', 'PixelLanRadar', 'bin', 'publish'),
   uiDir: path.join(appRoot, 'ui'),
 });
 live.setPanel(app, path.join(appRoot, 'ui'));

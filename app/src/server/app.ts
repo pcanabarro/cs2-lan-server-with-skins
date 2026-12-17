@@ -31,6 +31,8 @@ import { statsDir } from '../core/stats.js';
 export { isOwnHostName } from './security.js';
 import type { PublicServerInfo } from './serverInfo.js';
 import { recoverSetup } from '../core/setupTransaction.js';
+import { ensureRadarAssets } from '../core/radarAssets.js';
+import { syncRadarPlugin, writeRadarPluginConfig } from '../core/radarPlugin.js';
 
 /** "mp_maxrounds = 4" (CS2 may add flags/help after the value): the limits found in an RCON answer. */
 export function parseRoundLimits(out: string): { maxRounds?: number; otMaxRounds?: number } {
@@ -44,6 +46,8 @@ export interface AppContext {
   bundledManifestPath: string;
   cfgTemplatesDir: string;
   uiDir: string;
+  /** Build of plugin/PixelLanRadar shipped with the app (missing in dev clones without `dotnet publish`). */
+  radarPluginDir?: string;
   /** Live scoreboard server (separate port, LAN-visible). */
   live?: {
     port: number;
@@ -169,6 +173,7 @@ export function createApp(ctx: AppContext) {
     if (typeof b.eventMode === 'boolean') patch.eventMode = b.eventMode;
     if (b.language === 'en' || b.language === 'pt-BR') patch.language = b.language;
     if (typeof b.publicShowHealthMoney === 'boolean') patch.publicShowHealthMoney = b.publicShowHealthMoney;
+    if (typeof b.publicShowRadar === 'boolean') patch.publicShowRadar = b.publicShowRadar;
     if (b.spectatorDelaySeconds !== undefined) patch.spectatorDelaySeconds = b.spectatorDelaySeconds;
     if (b.setupBackupKeepCount !== undefined) patch.setupBackupKeepCount = b.setupBackupKeepCount;
     if (b.setupBackupMaxMB !== undefined) patch.setupBackupMaxMB = b.setupBackupMaxMB;
@@ -188,8 +193,19 @@ export function createApp(ctx: AppContext) {
     if (saved.serverPassword !== passwordBefore && saved.network === 'internet' && (await findDedicatedServers(await paths())).length > 0) {
       passwordApplied = await sendRcon(`sv_password "${saved.serverPassword}"`, { password: saved.rconPassword, timeoutMs: 3000 }).then(() => true, () => false);
     }
+    if (b.publicShowRadar === true && !job.running) prepareRadarImages();
     res.json({ success: true, settings: await ctx.settings.toPublic(), ...(passwordApplied === undefined ? {} : { passwordApplied }) });
   }));
+
+  /** Radar images for this CS2 version, in the background (download + extraction take a minute the first time). */
+  const prepareRadarImages = () => {
+    void (async () => {
+      const p = await paths();
+      const installed = await readInstalledCs2(p);
+      if (!installed.installed) return;
+      await ensureRadarAssets(p, installed.patchVersion, (m) => log(m));
+    })().catch((err: Error) => log(`Radar images: ${err.message}`));
+  };
 
   app.get('/api/manifest', wrap(async (req, res) => {
     res.json(await getManifest(req.query.refresh === '1'));
@@ -299,6 +315,16 @@ export function createApp(ctx: AppContext) {
     await syncArchive();
     // New or missing cfgs (presets, server.cfg) reach servers installed by an older version without a Setup run.
     await syncCfgTemplates(ctx.cfgTemplatesDir, input.paths.cfgDir).catch((err: Error) => log(`Server cfgs: ${err.message}`));
+    // Live radar plugin: kept in step with the app at every start (no Setup needed). Loads with CounterStrikeSharp.
+    if (s.pluginsEnabled && ctx.live && ctx.radarPluginDir) {
+      const radarDir = ctx.radarPluginDir;
+      const live = ctx.live;
+      await (async () => {
+        if (!(await syncRadarPlugin(input.paths, radarDir))) return log('Radar plugin not bundled with this build: the live radar stays empty.');
+        await writeRadarPluginConfig(input.paths, `http://127.0.0.1:${live.port}/radar/${s.liveToken}`);
+      })().catch((err: Error) => log(`Radar plugin: ${err.message}`));
+    }
+    if (s.publicShowRadar) prepareRadarImages();
     const pid = await launchServer(input.paths, {
       ...req, hostname: s.hostname, rconPassword: s.rconPassword, gslt, serverPassword: activeServerPassword(s), skinsEnabled: skins,
       maxPlayers: req.mode === 'deathmatch' ? 16 : undefined,

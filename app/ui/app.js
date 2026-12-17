@@ -224,6 +224,7 @@ async function loadSettings() {
     $('eventModeToggle').checked = settings.eventMode;
     $('spectatorDelayInput').value = settings.spectatorDelaySeconds;
     $('publicHealthMoney').checked = settings.publicShowHealthMoney;
+    $('publicRadar').checked = settings.publicShowRadar === true;
     $('languageSelect').value = settings.language;
     $('wzLanguage').value = settings.language;
     I18N.setLang(settings.language);
@@ -488,6 +489,14 @@ $('publicHealthMoney').addEventListener('change', async (e) => {
     const on = e.target.checked;
     const data = await api('PUT', '/api/settings', { publicShowHealthMoney: on }).catch(() => ({ success: false }));
     if (data.success) log(on ? 'Public page: health and money shown.' : 'Public page: health and money hidden.', 'success');
+    else { e.target.checked = !on; log(data.error ?? 'Could not save the option', 'error'); }
+});
+
+// Live radar on the public page (needs the PixelLanRadar plugin; map images come from the CS2 install).
+$('publicRadar').addEventListener('change', async (e) => {
+    const on = e.target.checked;
+    const data = await api('PUT', '/api/settings', { publicShowRadar: on }).catch(() => ({ success: false }));
+    if (data.success) log(on ? 'Public page: live radar shown.' : 'Public page: live radar hidden.', 'success');
     else { e.target.checked = !on; log(data.error ?? 'Could not save the option', 'error'); }
 });
 

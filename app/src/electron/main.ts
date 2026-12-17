@@ -1,4 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, safeStorage, shell, Tray } from 'electron';
+import { radarImagePath, readRadarMap } from '../core/radarAssets.js';
+import { serverPaths } from '../core/paths.js';
 import electronUpdater from 'electron-updater';
 import type { Server } from 'node:http';
 import path from 'node:path';
@@ -73,7 +75,9 @@ if (!app.requestSingleInstanceLock()) {
     const publicIp = createPublicIpProvider();
     const currentSettings = await settings.load();
     const live = createLiveApp({ token: currentSettings.liveToken, liveUiDir: path.join(uiDir, 'live'), publicIp,
-      publicPolicy: () => ({ eventMode: currentSettings.eventMode, spectatorDelaySeconds: currentSettings.spectatorDelaySeconds, showHealthMoney: currentSettings.publicShowHealthMoney, language: currentSettings.language }),
+      publicPolicy: () => ({ eventMode: currentSettings.eventMode, spectatorDelaySeconds: currentSettings.spectatorDelaySeconds, showHealthMoney: currentSettings.publicShowHealthMoney, showRadar: currentSettings.publicShowRadar, language: currentSettings.language }),
+  radarMap: async (map) => readRadarMap(serverPaths(currentSettings.serverDir), map),
+  radarImage: async (file) => radarImagePath(serverPaths(currentSettings.serverDir), file),
       adminPassword: () => currentSettings.adminPassword });
     live.match.reset(null, currentSettings.mode);
     const serverInfo = createServerInfoProvider(settings, live.match);
@@ -91,6 +95,7 @@ if (!app.requestSingleInstanceLock()) {
       archiveIntervalMs: 20_000,
       bundledManifestPath: path.join(resourcesRoot, 'manifest.json'),
       cfgTemplatesDir: path.join(resourcesRoot, 'cfg'),
+  radarPluginDir: app.isPackaged ? path.join(resourcesRoot, 'plugins', 'PixelLanRadar') : path.join(resourcesRoot, 'plugin', 'PixelLanRadar', 'bin', 'publish'),
       uiDir,
     });
     live.setPanel(httpApp, uiDir);

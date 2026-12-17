@@ -193,7 +193,7 @@ echo - PlayerSettings
 echo - WeaponPaints
 echo.
 echo Next steps:
-echo 1) Start the server from the CS2 LAN Host app (or scripts\start-competitive.bat)
+echo 1) Start the server from the PixelLan Host app (or scripts\start-competitive.bat)
 echo 2) Join the server in CS2
 echo 3) Type "meta list" and "css_plugins list" in the server console to confirm plugins loaded
 echo 4) Use !ws in chat to refresh skins

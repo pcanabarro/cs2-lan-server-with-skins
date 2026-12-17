@@ -1,4 +1,4 @@
-# Headless CS2 LAN Host (no window): scoreboard + password-protected panel (/config) on port 80 for the LAN,
+# Headless PixelLan Host (no window): scoreboard + password-protected panel (/config) on port 80 for the LAN,
 # panel also on 127.0.0.1:3000. Port 80 as a normal user and the "lan" name: sudo bash scripts/linux/setup-lan-name.sh
 # (without it the page falls back to port 3001).
 # Easier: "scripts/linux/cs2lan install" writes this unit with the right paths and adds the cs2lan command.
@@ -9,7 +9,7 @@
 #   loginctl enable-linger "$USER"   # keep it running after logout
 # Logs: journalctl --user -u cs2-lan-host -f
 [Unit]
-Description=CS2 LAN Host (headless panel)
+Description=PixelLan Host (headless panel)
 After=network-online.target
 
 [Service]

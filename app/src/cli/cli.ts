@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * cs2lan: control CS2 LAN Host from a terminal (e.g. over SSH). It talks to the panel API on
+ * cs2lan: control PixelLan Host from a terminal (e.g. over SSH). It talks to the panel API on
  * 127.0.0.1:3000 (the same one the GUI uses) and runs the headless app as a systemd user service
  * ("cs2lan install"), or as a detached process when no service is installed.
  */
@@ -298,7 +298,7 @@ async function setup(a: ParsedArgs): Promise<void> {
 function printChecks(checks: any[]): void {
   const icon: Record<string, string> = { ok: green('ok  '), warn: yellow('warn'), error: red('FAIL'), skip: dim('skip') };
   for (const ch of checks) {
-    console.log(`${icon[ch.status] ?? ch.status} ${ch.title}${ch.status === 'ok' ? '' : `: ${ch.message}`}${ch.fix && ch.status !== 'ok' ? dim(`  [fix: cs2lan doctor fix ${ch.id}]`) : ''}`);
+    console.log(`${icon[ch.status] ?? ch.status} ${ch.title}${ch.status === 'ok' && !ch.info ? '' : `: ${ch.message}`}${ch.fix && ch.status !== 'ok' ? dim(`  [fix: cs2lan doctor fix ${ch.id}]`) : ''}`);
   }
 }
 
@@ -488,7 +488,7 @@ const SHORTCUTS: Record<string, { cmd: string; help: string }> = {
   'bot-kick': { cmd: 'bot_kick', help: 'kick all bots' },
 };
 
-const HELP = `${bold('cs2lan')}: control CS2 LAN Host from the terminal (works over SSH)
+const HELP = `${bold('cs2lan')}: control PixelLan Host from the terminal (works over SSH)
 
 ${bold('App')} (the panel that runs and watches the CS2 server)
   install                    systemd user service + "cs2lan" in ~/.local/bin (once)

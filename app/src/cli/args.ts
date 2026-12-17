@@ -95,7 +95,7 @@ export function newLogLines(logs: string[], lastPrinted: string | null, printedC
 export function renderUnit(appRoot: string, nodePath: string, port: number): string {
   return `# Written by "cs2lan install". Control it with cs2lan (app start/stop/status/logs).
 [Unit]
-Description=CS2 LAN Host (headless panel)
+Description=PixelLan Host (headless panel)
 After=network-online.target
 
 [Service]

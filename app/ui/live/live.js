@@ -8,7 +8,7 @@ let lastVersion = -1;
 let lastSnapshot = null;
 
 let shownKills = new Set();
-const killKey = (k) => `${k.at}|${k.attacker}|${k.victim}|${k.weapon}`;
+const killKey = (k) => `${k.round}|${k.at}|${k.attacker}|${k.victim}|${k.weapon}`;
 
 function render(s) {
     const key = `${s.version}:${s.spectatorDelaySeconds ?? 0}:${s.showHealthMoney}:${JSON.stringify(s.teamNames ?? null)}:${JSON.stringify(s.knife ?? null)}`;
@@ -44,16 +44,23 @@ function render(s) {
     // Only kills not shown before slide in (the whole list is rebuilt on every update).
     const seen = shownKills;
     shownKills = new Set(s.killFeed.map(killKey));
-    $('feed').replaceChildren(...(s.killFeed.length ? s.killFeed.map((k) => {
+    const feedItems = [];
+    let lastRound;
+    for (const k of s.killFeed) {
+        if (k.round !== lastRound && k.round !== undefined) {
+            const header = el('li', undefined, 'feed-round');
+            header.append(el('h3', k.round === null ? 'Warmup' : `Round ${k.round}`));
+            feedItems.push(header);
+        }
+        lastRound = k.round;
         const li = el('li', undefined, seen.has(killKey(k)) || !seen.size ? '' : 'new');
-        li.append(el('span', k.attacker, 'who ' + teamClass(k.attackerTeam)), el('span', weaponName(k.weapon), 'weapon'));
-        if (k.headshot) li.append(el('span', 'HS', 'tag hs'));
-        if (k.flags.includes('penetrated')) li.append(el('span', 'WALL', 'tag'));
-        if (k.flags.includes('noscope')) li.append(el('span', 'NOSCOPE', 'tag'));
-        if (k.flags.includes('throughsmoke')) li.append(el('span', 'SMOKE', 'tag'));
-        li.append(el('span', k.victim, 'who ' + teamClass(k.victimTeam)));
-        return li;
-    }) : [el('li', 'No kills yet', 'muted')]));
+        const attacker = el('span', undefined, 'kill-attacker');
+        if (k.flags.includes('attackerinair')) attacker.append(killModifier('attackerinair'));
+        attacker.append(el('span', k.attacker, 'who ' + teamClass(k.attackerTeam)));
+        li.append(attacker, killDetails(k), el('span', k.victim, 'who ' + teamClass(k.victimTeam)));
+        feedItems.push(li);
+    }
+    $('feed').replaceChildren(...(feedItems.length ? feedItems : [el('li', 'No kills yet', 'muted')]));
 
     const tf = $('topFragger');
     tf.replaceChildren();
@@ -113,11 +120,13 @@ function renderTeam(tbody, players, live) {
         tbody.replaceChildren(tr);
         return;
     }
-    tbody.replaceChildren(...players.map((p) => {
+    tbody.replaceChildren(...players.map((p, index) => {
         const tr = el('tr', undefined, p.alive || !live ? '' : 'dead');
         const name = el('td', undefined, 'name');
         const line = el('div', undefined, 'pname');
-        line.append(el('span', p.name, 'n'));
+        const avatar = el('span', undefined, `player-avatar ${teamClass(p.team)} avatar-${index % 5 + 1}`);
+        avatar.setAttribute('aria-hidden', 'true');
+        line.append(avatar, el('span', p.name, 'n'));
         if (p.bot) line.append(el('span', 'BOT', 'bot'));
         name.append(line);
         if (live && p.health !== null && p.health !== undefined) {
@@ -135,9 +144,9 @@ function renderTeam(tbody, players, live) {
             el('td', p.deaths),
             el('td', p.assists),
             el('td', diff > 0 ? `+${diff}` : diff, 'opt ' + (diff > 0 ? 'pos' : diff < 0 ? 'neg' : '')),
-            el('td', p.adr, 'opt'),
+            el('td', p.adr),
             el('td', `${p.hsPercent}%`, 'opt'),
-            el('td', p.rating === null || p.rating === undefined ? '-' : p.rating.toFixed(2), 'opt2 ' + (p.rounds >= 2 ? ratingClass(p.rating) : '')),
+            el('td', Number.isFinite(p.lanRating) ? p.lanRating.toFixed(2) : '-', 'lan-rating ' + (p.rounds >= 2 ? ratingClass(p.lanRating) : '')),
             el('td', p.money === null || p.money === undefined ? '-' : `$${p.money}`, 'money'),
         );
         return tr;

@@ -51,5 +51,5 @@ const app = createApp({
 live.setPanel(app, path.join(appRoot, 'ui'));
 app.listen(port, '127.0.0.1', (err?: Error) => {
   if (err) { console.error(`Panel: port ${port} unavailable (${err.message}). Set PORT.`); process.exit(1); }
-  console.log(`CS2 LAN Host (dev) at http://localhost:${port}  settings: ${settingsFile}`);
+  console.log(`PixelLan Host (dev) at http://localhost:${port}  settings: ${settingsFile}`);
 });

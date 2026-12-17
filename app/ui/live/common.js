@@ -5,6 +5,9 @@
 const $ = (id) => document.getElementById(id);
 // Inside the host app (Public page tab): no Join card, the host is already on the server PC.
 if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('embed');
+if (window.self !== window.top && document.documentElement.classList.contains('embed')) {
+    document.documentElement.classList.add('host-frame');
+}
 const el = (tag, text, className) => {
     const n = document.createElement(tag);
     if (text !== undefined && text !== null) n.textContent = String(text);
@@ -21,8 +24,11 @@ const MAP_NAMES = {
 const MAP_HUES = { de_ancient: 140, de_anubis: 38, de_dust2: 32, de_inferno: 12, de_mirage: 45, de_nuke: 200, de_overpass: 160, de_train: 220, de_vertigo: 190, de_cbble: 75, de_cache: 90 };
 const mapName = (map) => MAP_NAMES[map] ?? (map ? map.replace(/^[a-z]+_/, '').replace(/^\w/, (c) => c.toUpperCase()) : '');
 const mapHue = (map) => MAP_HUES[map] ?? ([...String(map)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7));
-/** Sets the map color on a tile (CSS uses --h). */
-const paintMap = (node, map) => node.style.setProperty('--h', String(mapHue(map)));
+/** Sets the map color and artwork hook on a tile (CSS uses --h and data-map). */
+const paintMap = (node, map) => {
+    node.style.setProperty('--h', String(mapHue(map)));
+    node.dataset.map = map;
+};
 
 const WEAPON_NAMES = {
     ak47: 'AK-47', m4a1: 'M4A4', m4a1_silencer: 'M4A1-S', m4a1_silencer_off: 'M4A1-S', awp: 'AWP', deagle: 'Desert Eagle', usp_silencer: 'USP-S',

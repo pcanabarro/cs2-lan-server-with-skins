@@ -5,6 +5,7 @@ import { readMetamodEnabled, setMetamodEnabledFile } from './gameinfo.js';
 import type { PluginManifest } from './manifest.js';
 import { HOST_PLATFORM, IS_LINUX, type HostPlatform, type ServerPaths } from './paths.js';
 import { disableLegacyPlugins, isSkinsPluginActive, LEGACY_PLUGINS, readInstallMarker, setSkinsEnabled, type InstallMarker } from './plugins.js';
+import { createLatestPlugins, newerPlugins, PLUGIN_NAMES, type LatestPlugins } from './pluginReleases.js';
 import { findDedicatedServers, isFaceitRunning } from './processes.js';
 import type { Settings } from './settings.js';
 import { readInstalledCs2, type InstalledCs2 } from './steamcmd.js';
@@ -40,6 +41,8 @@ export interface CheckResult {
   status: CheckStatus;
   message: string;
   fix?: { kind: FixKind; label: string };
+  /** Worth reading although nothing is wrong (the CLI prints the message of these too). */
+  info?: boolean;
   /** The server cannot start while this check fails. */
   blocksStart?: boolean;
 }
@@ -74,6 +77,8 @@ export interface DoctorProbes {
   isSkinsPluginActive(paths: ServerPaths): Promise<boolean>;
   /** Linux only: steamcmd's 32-bit libraries. null = not applicable (Windows). */
   steamcmdLibs?(): Promise<boolean | null>;
+  /** Newest plugin versions published by their authors. */
+  latestPlugins?(): Promise<LatestPlugins>;
 }
 
 const GB = 1024 ** 3;
@@ -84,8 +89,9 @@ export const realProbes: DoctorProbes = {
   freeDiskBytes,
   readInstalledCs2,
   serverVersion: async (paths) => {
+    // PatchVersion (1.42.0.1), not ServerVersion (2000951): Steam answers "up to date" to any number that high.
     const text = await fs.readFile(paths.steamInf, 'utf8').catch(() => '');
-    return text.match(/^ServerVersion=(\d+)/m)?.[1] ?? null;
+    return text.match(/^PatchVersion=([\d.]+)/m)?.[1] ?? null;
   },
   checkCs2UpToDate: (v) => checkCs2UpToDate(v),
   readInstallMarker,
@@ -119,6 +125,7 @@ export const realProbes: DoctorProbes = {
   },
   isSkinsPluginActive,
   steamcmdLibs: async () => (IS_LINUX ? hasSteamcmdLibs() : null),
+  latestPlugins: createLatestPlugins(),
 };
 
 /** cfg/*.cfg plus one level of sub folders (cfg/InventorySimulator/config.cfg). */
@@ -164,6 +171,8 @@ export async function runDoctor(input: DoctorInput, probes: DoctorProbes = realP
   const steamLibs = probes.steamcmdLibs ? await safe(probes.steamcmdLibs(), null) : null;
   const liveFirewall = input.live ? await safe(probes.firewallAllowsProgram(input.live.exe, 'TCP', input.live.port), null) : null;
   const upToDate = cs2.installed && serverVersion ? await safe(probes.checkCs2UpToDate(serverVersion), null) : null;
+
+  const latest = cs2.installed && settings.pluginsEnabled && probes.latestPlugins ? await safe(probes.latestPlugins(), null) : null;
 
   const results: CheckResult[] = [];
   const add = (r: CheckResult) => results.push(r);
@@ -243,6 +252,22 @@ export async function runDoctor(input: DoctorInput, probes: DoctorProbes = realP
             fix: { kind: 'setup', label: 'Update plugins' },
           }
         : { id: 'plugins', title: 'Plugins', status: 'ok', message: `MetaMod ${marker.metamod}, CSS ${marker.counterstrikesharp}, InvSim ${marker.inventorySimulator}.` });
+    }
+    // Information only: the app installs the versions verified in the manifest, never an untested release.
+    if (latest) {
+      const newer = newerPlugins(manifest, latest);
+      const unknown = Object.values(latest).some((v) => !v);
+      if (newer.length) {
+        add({
+          id: 'plugins-latest', title: 'New plugin releases', status: 'ok', info: true,
+          message: `Newer releases are out: ${newer.map((k) => `${PLUGIN_NAMES[k]} ${manifest[k]} → ${latest[k]}`).join(', ')}. ` +
+            'Not verified with PixelLan yet: the app offers them once they are.',
+        });
+      } else {
+        add(unknown
+          ? { id: 'plugins-latest', title: 'New plugin releases', status: 'skip', message: 'Could not check every plugin (offline?).' }
+          : { id: 'plugins-latest', title: 'New plugin releases', status: 'ok', message: 'The verified versions are the newest ones.' });
+      }
     }
     // Patch day: CS2 moved ahead of the versions known to work.
     if (cs2.patchVersion && manifest.cs2PatchVersion && compareVersions(cs2.patchVersion, manifest.cs2PatchVersion) > 0) {

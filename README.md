@@ -1,90 +1,190 @@
 <div align="center">
 
-<img src="docs/images/logo.png" alt="CS2 LAN Host logo" width="120">
+<img src="docs/images/logo.png" alt="PixelLan logo: an orange crosshair" width="120">
 
-# CS2 LAN Host
+# PixelLan
 
 ### Free one-click CS2 dedicated server for LAN parties and friends, with skins, map veto, knife round, live scoreboard and stats
 
 **Host a Counter-Strike 2 server on your Windows or Linux PC in a few clicks.** No console commands, no config files, no
 SteamCMD by hand: the app installs the CS2 dedicated server, MetaMod, CounterStrikeSharp and Inventory Simulator
-(skins with `!ws`), keeps them updated after every CS2 patch, and gives your friends a web page to join, follow the
+(skins with `!ws`), helps you update them after a CS2 patch, and gives your friends a web page to join, follow the
 scoreboard on a TV and see the stats.
 
-[![Download](https://img.shields.io/github/v/release/pcanabarro/cs2-lan-server-with-skins?label=download&color=6f8f5c&style=for-the-badge)](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest)
+[![Download](https://img.shields.io/github/v/release/pcanabarro/cs2-lan-server-with-skins?label=download&color=ff803b&style=for-the-badge)](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-5b9bd5?style=for-the-badge&logo=windows)
 ![Linux](https://img.shields.io/badge/Linux-x64-c98a3d?style=for-the-badge&logo=linux&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/license-MIT-e0a84a?style=for-the-badge)](LICENSE)
 
-[**Download for Windows or Linux**](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest) · [Website](https://pcanabarro.com/) · [Features](#features) · [How to host](#how-to-host-a-cs2-server-for-your-friends) · [FAQ](#faq) · [Em português](#em-português)
+[**Download for Windows or Linux**](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest) · [Website](https://pcanabarro.com/) · [Tour of the app](#pixellan-host-the-control-panel) · [How to host](#how-to-host-a-cs2-server-for-your-friends) · [FAQ](#faq) · [Em português](#em-português)
 
-<img src="docs/images/friends-scoreboard.png" alt="CS2 live scoreboard on a web page: team names, score, round history, kill feed, ADR, HS% and HLTV rating" width="900">
+<img src="docs/images/friends-scoreboard.png" alt="PixelLan Server, the public page: join button, BO3 series, live CS2 score on Inferno, player stats and kill feed" width="900">
 
 </div>
 
 ---
 
-## Features
+PixelLan has two parts:
 
-| | |
-|---|---|
-| **One-click CS2 server** | First-run wizard, Start/Stop, **LAN or internet** mode, the CS2 map pool and more (Mirage, Inferno, Dust II, Nuke, Ancient, Anubis, Train, Overpass, Vertigo, Cobblestone, Cache, any other installed map) and game modes: Competitive 5v5, Wingman 2v2, Casual, Deathmatch with bots. |
-| **CS2 skins on your server** | [Inventory Simulator](https://github.com/ianlucas/cs2-inventory-simulator-plugin): pick knives, gloves and skins at [inventory.cstrike.app](https://inventory.cstrike.app) and type `!ws` in game. Can be turned off. |
-| **Map veto (BO1 / BO3 / BO5)** | Ban & pick or random draw, run by the host in the app. Everyone watches it live on their phone. The series then **loads the next map by itself** after each game over and records the results. |
-| **Knife round** | Knives-only round to decide sides. The server pauses and the host enters **stay or switch** in the app. |
-| **Live scoreboard for the TV** | `http://<your-pc>.local/` on any phone, PC or smart TV: **Join** button, score, team names per side, round history, kill feed, bomb status. Health and money are hidden by default (no ghosting from the TV). |
-| **Stats and leaderboard** | K/D, **ADR, HS%, HLTV 1.0 rating**, entry kills, clutches, aces, records, maps and weapons, across every match played on your server. |
-| **Match history, demos, round restore** | Every match is saved round by round with its demo. Restore any round after a crash or a mistake. |
-| **Doctor: auto-fix after CS2 updates** | Checks CS2 and plugin versions, `gameinfo.gi`, FACEIT, Windows Firewall and ports, and fixes them with one click. |
-| **Server commands and console** | Buttons for warmup, bots, training and nade practice, and a console for any other server command, all from the app. |
-| **Server password (internet mode)** | Keeps strangers out. The invite message includes it; on the friends page each friend types it once and **Join** uses it. Change it while the server runs. |
-| **Custom match length** | Reads `mp_maxrounds` from the server: MR12, MR8 or a quick MR2 all show correctly. |
-| **English and Portuguese** | The app and the friends page are in English by default, with full **Brazilian Portuguese (pt-BR)** support: pick it in Settings; each visitor of the friends page can switch EN/PT in its footer. |
-| **Light on the TV** | The friends page uses little CPU (about 2% of one core on a PC during a match), so it runs on smart TVs and old phones. |
-| **Self-updating** | The app updates itself from GitHub Releases; plugin versions are verified for each CS2 patch. |
+| | Who uses it | Where |
+|---|---|---|
+| **PixelLan Host** | You, the host: start the server, run the match and the veto, fix problems. | The desktop app, or `http://<your-pc>.local/config` from another PC (asks for the admin password). |
+| **PixelLan Server** | Everyone else: join, follow the match, see the stats. | `http://<your-pc>.local/` on any phone, PC or TV on your network. Nothing to install. |
 
-## Screenshots
+> **Used it before 1.2.0?** PixelLan is the new name of **CS2 LAN Host**. Your settings, matches and stats are kept.
 
-### The app (host PC)
+## Contents
 
-<p align="center"><img src="docs/images/app-live-match.png" alt="CS2 LAN Host live match: score, round history, team names per side, pause, resume, restart" width="90%"></p>
+- **PixelLan Host:** [Home](#home) · [Live match](#live-match) ([Overview](#overview), [Controls](#controls), [Rounds](#rounds), [Series](#series), [Knife round](#knife-round)) · [Public page](#public-page) · [Veto](#veto) · [Matches](#matches) · [Health & updates](#health--updates) · [Settings](#settings)
+- **PixelLan Server:** [Scoreboard](#scoreboard) · [Stats](#stats) · [Veto](#veto-public-page) · [On a phone](#on-a-phone) · [Joining with a password](#joining-with-a-password)
+- [How to host](#how-to-host-a-cs2-server-for-your-friends) · [Linux](#linux) · [FAQ](#faq) · [Security](#security)
 
-<p align="center">
-  <img src="docs/images/app-controls.png" alt="CS2 server commands in one click: warmup, bots, training and nade practice, plus an RCON console" width="49%">
-  <img src="docs/images/app-restore-round.png" alt="Restore any round of the CS2 match being played, with its score and time" width="49%">
-</p>
+# PixelLan Host: the control panel
 
-<p align="center">
-  <img src="docs/images/app-home.png" alt="Start a CS2 server: map, game mode, LAN or internet, next map of the series preselected" width="49%">
-  <img src="docs/images/app-veto.png" alt="CS2 map veto BO3: ban and pick for both teams, side choice, veto log" width="49%">
-</p>
+## Home
 
-<p align="center">
-  <img src="docs/images/app-knife-round.png" alt="CS2 knife round: the winners choose stay or switch in the app" width="49%">
-  <img src="docs/images/app-public-page.png" alt="The friends page embedded in the app, with a Share drawer for the link, QR code and invite" width="49%">
-</p>
+Pick the **map**, the **game mode** (Competitive 5v5, Wingman 2v2, Casual or Deathmatch with bots) and the **network**
+(LAN only or internet), then press **Start server**. In a series, the next map is already selected.
 
-<p align="center">
-  <img src="docs/images/app-matches.png" alt="CS2 match history with round backups, restore points and demos" width="49%">
-  <img src="docs/images/app-health.png" alt="Doctor health checks: CS2 server version, plugins, FACEIT, firewall, port 27015" width="49%">
-</p>
+<p align="center"><img src="docs/images/app-home.png" alt="PixelLan Host, Home tab: map, game mode, network and the Start server button" width="90%"></p>
 
-<p align="center">
-  <img src="docs/images/app-server-password.png" alt="Settings of the CS2 server app: server password and Steam token for internet mode" width="49%">
-</p>
+While the server runs, Home shows the map, the players with their ping, the address to share and the **Stop** button.
+**Friends can't join?** walks through the usual causes.
 
-### The friends page (any phone, PC or TV on your network)
+<p align="center"><img src="docs/images/app-home-live.png" alt="PixelLan Host, Home tab with a match live: ten players with ping, public page address and Stop button" width="90%"></p>
 
-<p align="center">
-  <img src="docs/images/friends-stats.png" alt="CS2 stats leaderboard: ADR, HS%, HLTV rating, entry kills, clutches and records" width="68%">
-  <img src="docs/images/friends-phone.png" alt="CS2 scoreboard and join button on a phone" width="25%">
-</p>
-<p align="center"><img src="docs/images/friends-password.png" alt="Join a password-protected CS2 server: the password typed on the page goes into the Join button and the connect command" width="90%"></p>
-<p align="center"><img src="docs/images/friends-veto.png" alt="CS2 map veto followed live on the friends page" width="90%"></p>
+## Live match
+
+This tab appears when the server is on, with the name of the map. The top always shows the score, the round and the
+buttons that fit the moment (end warmup, pause, resume, restart), then the current mode, the round history and the
+series. Below that there are four tabs.
+
+### Overview
+
+Both teams with kills, deaths, assists, ADR, headshot % and rating. Dead players are dimmed.
+
+<p align="center"><img src="docs/images/app-live-match.png" alt="Live match, Overview: Inferno 9 to 7, pause, resume and restart, round history and both teams" width="90%"></p>
+
+### Controls
+
+Server commands without typing. **Presets** set up a LAN match, nades practice, a warmup deathmatch or a knife round.
+Below them are **on/off switches** that show what is on right now: overtime, friendly fire, buy anywhere, infinite ammo,
+nade preview, frozen bots and more. Anything else goes in the **console**. If practice settings or cheats are still on
+during a match, a notice says so.
+
+<p align="center"><img src="docs/images/app-controls.png" alt="Live match, Controls: presets, warmup, bots, match rules, buying and training switches, and the console" width="90%"></p>
+
+### Rounds
+
+Every round is saved. **Restore** goes back to the start of any round, with its score and money, after a crash or a
+mistake.
+
+<p align="center"><img src="docs/images/app-restore-round.png" alt="Live match, Rounds: a Restore button for each round with its score and time" width="90%"></p>
+
+### Series
+
+The maps of the BO1, BO3 or BO5. Results are recorded by themselves and the next map loads after each game over. You can
+also fix a result or load a map by hand.
+
+<p align="center"><img src="docs/images/app-series.png" alt="Live match, Series: BO3 with the result of Mirage, Inferno being played and Dust II next" width="90%"></p>
+
+### Knife round
+
+A knives-only round to decide sides. The server pauses when it ends: say which team won and whether they **stay or
+switch**, and the match starts.
+
+<p align="center"><img src="docs/images/app-knife-round.png" alt="Knife round over: choose which team won and whether it stays or switches sides" width="90%"></p>
+
+## Public page
+
+A preview of what your friends see. **Share** opens the link, a QR code for phones and an invite message ready for your
+group chat (in internet mode, it includes the server password).
+
+<p align="center"><img src="docs/images/app-public-page.png" alt="Public page tab with the Share drawer: link, QR code, invite message and WhatsApp button" width="90%"></p>
+
+## Veto
+
+Choose the two teams, the map pool and BO1, BO3 or BO5, then click the maps as the teams **ban, pick and choose sides**,
+or let the app draw them at random. Everyone follows it live on the public page. When it ends, the series is ready.
+
+<p align="center"><img src="docs/images/app-veto.png" alt="Map veto BO3 in PixelLan Host: banned, picked and available maps, the series and the veto log" width="90%"></p>
+
+## Matches
+
+Every match played on your server, with its score, players and demo. Filter by player, map or date, download the demo, or
+restore a round of an older match.
+
+<p align="center"><img src="docs/images/app-matches.png" alt="Matches tab: match history with filters, players, demo download and restore points" width="90%"></p>
+
+## Health & updates
+
+Checks the CS2 version, the plugins, `gameinfo.gi`, disk space, the port and, on Windows, FACEIT and the firewall.
+**Fix everything** repairs what it can. **Setup / Update** installs or updates the CS2 server and the plugins: run it
+after a CS2 patch. It installs the plugin versions verified to work; **New plugin releases** tells you when an author
+published something newer.
+
+<p align="center"><img src="docs/images/app-health.png" alt="Health and updates tab: versions of CS2 and the plugins, a list of checks and the Setup / Update button" width="90%"></p>
+
+## Settings
+
+Server name, remote admin password, server folder, **skins** and **plugins** on or off, event mode (delays the public
+scoreboard), the **server password** and Steam token for internet mode, and the language (English or Brazilian
+Portuguese).
+
+<p align="center"><img src="docs/images/app-settings.png" alt="Settings tab: server name, passwords, server folder, skins, plugins, event mode, internet mode and language" width="90%"></p>
+
+# PixelLan Server: the public page
+
+Read-only: it cannot control the server.
+
+## Scoreboard
+
+The image at the top of this page. A **Join server** button that opens CS2, the `connect` command to copy, the series,
+the live score, who is alive, the round history, player stats and the kill feed. Made to stay open on a TV: health and
+money are hidden by default, so nobody gets an advantage from looking at it.
+
+The live **Rating** is a local estimate inspired by HLTV Rating 3.0, not an official HLTV number. The Stats tab uses the
+HLTV 1.0 formula, so the two can differ.
+
+## Stats
+
+Leaderboard with win rate, K/D, ADR, headshot %, entry kills, clutches, aces and rating, plus records, maps and weapons
+across every match. Click a player for details.
+
+<p align="center"><img src="docs/images/friends-stats.png" alt="Stats tab: leaderboard, records, maps and weapons of every match played on the server" width="90%"></p>
+
+<h2 id="veto-public-page">Veto (public page)</h2>
+
+The bans and picks as the host makes them, with the series and the log.
+
+<p align="center"><img src="docs/images/friends-veto.png" alt="Map veto followed live on the PixelLan Server public page" width="90%"></p>
+
+## On a phone
+
+The same page, sized for the phone: scan the QR code, then press **Join** or follow the match.
+
+<p align="center"><img src="docs/images/friends-phone.png" alt="PixelLan Server on a phone: join button, series, live score and player stats" width="300"></p>
+
+## Joining with a password
+
+In internet mode with a server password, each friend types it once. The **Join** button and the `connect` command then
+include it.
+
+<p align="center"><img src="docs/images/friends-password.png" alt="Public page with the server password typed in: the Join button and the connect command include it" width="90%"></p>
+
+## What else it does
+
+- **Skins:** [Inventory Simulator](https://github.com/ianlucas/cs2-inventory-simulator-plugin). Pick knives, gloves and
+  skins at [inventory.cstrike.app](https://inventory.cstrike.app) and type `!ws` in game. Only on your server.
+- **Maps:** Mirage, Inferno, Dust II, Nuke, Ancient, Anubis, Train, Overpass, Vertigo, Cobblestone, Cache and any other
+  installed map.
+- **Match length:** read from the server (`mp_maxrounds`), so MR12, MR8 or a quick MR2 all show correctly.
+- **Terminal control on Linux**, also over SSH: the [`cs2lan`](#linux) command.
+- **App updates** come from GitHub Releases (Windows installer and Linux AppImage).
 
 ## How to host a CS2 server for your friends
 
-1. **Download** `CS2-LAN-Host-Setup-<version>.exe` from [Releases](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest)
+1. **Download** `PixelLan-Host-Setup-<version>.exe` from [Releases](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest)
    and install it. The installer is not signed: on the SmartScreen prompt click **More info → Run anyway**.
 2. **Follow the wizard.** It downloads the CS2 dedicated server (about 70 GB, once) to `C:\cs2server` and installs the
    plugins.
@@ -99,7 +199,7 @@ forward port `27015` TCP+UDP on your router. Set a **server password** in Settin
 ### Linux
 
 Linux (x64) is supported with the **native Linux CS2 dedicated server**, no Wine. Download
-`CS2-LAN-Host-<version>-x86_64.AppImage` (auto-updates) or `CS2-LAN-Host-<version>-amd64.deb` from
+`PixelLan-Host-<version>-x86_64.AppImage` (auto-updates) or `PixelLan-Host-<version>-amd64.deb` from
 [Releases](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest); the server goes to `~/cs2server`.
 On Debian/Ubuntu, SteamCMD needs `lib32gcc-s1` (the Doctor offers to install it).
 
@@ -112,7 +212,7 @@ scripts/linux/cs2lan install   # builds the app, adds a systemd user service and
 cs2lan up de_mirage            # starts the app and the server, waits until players can join
 cs2lan status                  # also: setup, doctor, config set, live, rcon, console, down... (cs2lan help)
 ```
-Optional: `sudo bash scripts/linux/setup-lan-name.sh` lets the friends page use port 80 and lets friends reach this PC
+Optional: `sudo bash scripts/linux/setup-lan-name.sh` lets the public page use port 80 and lets friends reach this PC
 as `lan` (`http://lan/`, `connect lan`). Details: [app/README.md](app/README.md#linux).
 
 ## FAQ
@@ -120,13 +220,13 @@ as `lan` (`http://lan/`, `connect lan`). Details: [app/README.md](app/README.md#
 <details>
 <summary><b>Is it free?</b></summary>
 
-Yes. CS2 LAN Host is open source under the MIT license. The CS2 dedicated server is free from Steam.
+Yes. PixelLan is open source under the MIT license. The CS2 dedicated server is free from Steam.
 </details>
 
 <details>
 <summary><b>Do my friends need to install anything?</b></summary>
 
-No. They play with their normal CS2 and open the friends page in a browser to join and follow the match.
+No. They play with their normal CS2 and open the public page in a browser to join and follow the match.
 </details>
 
 <details>
@@ -161,7 +261,7 @@ internet mode, a missing Steam token or port forward. Without a token, players f
 <summary><b>Is it available in Portuguese?</b></summary>
 
 Yes. English is the default; choose **Português (Brasil)** in Settings → App → Language (or in the first-run wizard).
-The friends page follows the host's language, and each visitor can switch EN/PT in its footer.
+The public page follows the host's language, and each visitor can switch EN/PT in its footer.
 </details>
 
 <details>
@@ -174,17 +274,19 @@ and match rules changed in the console (rounds, overtime, freeze time...) carry 
 
 ## Em português
 
-**Servidor de CS2 para LAN e amigos, com skins, em um clique.** O CS2 LAN Host é um app gratuito para Windows e Linux que cria
+[Site completo em português](https://pcanabarro.com/pt-br/) · o PixelLan é o novo nome do CS2 LAN Host.
+
+**Servidor de CS2 para LAN e amigos, com skins, em um clique.** O PixelLan é um app gratuito para Windows e Linux que cria
 e mantém um **servidor dedicado de Counter-Strike 2** no seu PC: instala o servidor, o MetaMod, o CounterStrikeSharp e o
 Inventory Simulator (**skins com `!ws`**), atualiza tudo depois de cada patch do CS2 e corrige os problemas comuns
 (FACEIT, firewall, `gameinfo.gi`).
 
 - **Como criar um servidor de CS2 com skins:** baixe o instalador em [Releases](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest),
-  siga o assistente e clique em **Start server**.
+  siga o assistente e clique em **Start server** (**Ligar servidor** em português).
 - **Linux (x64):** baixe o `.AppImage` ou o `.deb` em Releases; usa o servidor dedicado nativo do CS2 para Linux (sem Wine).
   Controle pelo app, pelo painel no navegador ou pelo terminal (também por SSH) com o comando `cs2lan`.
 - **Jogar CS2 com amigos na LAN ou pela internet:** os amigos abrem `http://<seu-pc>.local/` no celular e clicam em **Join**.
-- **Interface em português (pt-BR):** escolha em Configurações → App → Idioma; a página dos amigos também tem EN/PT no rodapé.
+- **Interface em português (pt-BR):** escolha em Configurações → App → Idioma; a página pública também tem EN/PT no rodapé.
 - **Veto de mapas (MD1, MD3, MD5)**, **round faca** com escolha de lado, **placar ao vivo para a TV**, **estatísticas**
   (ADR, HS%, rating HLTV, clutches) e **histórico de partidas** com demos e restauração de rounds.
 
@@ -192,11 +294,11 @@ Inventory Simulator (**skins com `!ws`**), atualiza tudo depois de cada patch do
 
 ```
 .
-├── app/                 CS2 LAN Host (Electron + Express, TypeScript)
+├── app/                 PixelLan Host (Electron + Express, TypeScript)
 │   ├── src/core/        server logic: setup, doctor, RCON, matches, stats, veto, knife round, live log parser
-│   ├── src/server/      control panel API (127.0.0.1:3000) and friends page (port 80)
+│   ├── src/server/      control panel API (127.0.0.1:3000) and public page (port 80)
 │   ├── src/electron/    desktop shell, tray, auto-update
-│   ├── ui/              control panel; ui/live/ is the public friends page
+│   ├── ui/              control panel; ui/live/ is the public public page
 │   └── test/            vitest
 ├── cfg/                 server configs copied into the CS2 server (server.cfg, presets, Inventory Simulator)
 ├── scripts/             manual alternative to the app (Windows .bat)
@@ -242,8 +344,10 @@ Inventory Simulator settings in `cfg/InventorySimulator/config.cfg`.
 ## Security
 
 - Secrets live in `.env` (scripts) or the app settings (Steam token encrypted with Windows DPAPI). Never commit them.
-- The friends page exposes no RCON, settings or SteamIDs and cannot control the server. The map veto and the knife
-  round choice are made only in the app, which answers only on the host PC. Event mode delays public match data.
+- The public page exposes no RCON, settings or SteamIDs and cannot control the server. Event mode delays public match
+  data.
+- The control panel also opens from other PCs on your network at `/config`, behind the **remote admin password**. Its
+  default is `nitron`: change it in Settings if you do not trust everyone on the network.
 
 ## Contributing
 

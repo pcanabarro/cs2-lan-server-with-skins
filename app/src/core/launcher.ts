@@ -96,7 +96,7 @@ export const LAUNCH_CFG = 'lanhost_launch.cfg';
 
 export function buildLaunchCfg(o: LaunchOptions): string {
   validateLaunchOptions(o);
-  const lines = ['// Written by CS2 LAN Host at every start. Edits are overwritten.', `hostname "${o.hostname}"`];
+  const lines = ['// Written by PixelLan Host at every start. Edits are overwritten.', `hostname "${o.hostname}"`];
   if (o.logUrl) lines.push('log on', 'mp_logdetail 3', 'mp_logmoney 1', 'logaddress_delall_http', `logaddress_add_http "${o.logUrl}"`);
   return lines.join('\n') + '\n';
 }

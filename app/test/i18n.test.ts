@@ -12,7 +12,7 @@ function load(stored: string | null): I18n {
   const context = {
     window,
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) },
-    document: { documentElement: { lang: 'en' }, body: null, title: 'CS2 LAN Host' },
+    document: { documentElement: { lang: 'en' }, body: null, title: 'PixelLan Host' },
     MutationObserver: class { observe() { /* no DOM here */ } },
     NodeFilter: { SHOW_ELEMENT: 1, SHOW_TEXT: 4 },
     location: { reload: () => undefined },

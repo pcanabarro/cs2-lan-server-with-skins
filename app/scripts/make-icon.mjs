@@ -1,12 +1,11 @@
-// Generates build/icon.png (512) and build/icon.ico (16-256) with no image dependencies.
+// Generates build/icon.png (512) and build/icon.ico (16-256), their runtime copies in assets/ and docs/images/logo.png,
+// with no image dependencies.
 // Run: node scripts/make-icon.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
-const BG = [18, 20, 18];
-const FG = [123, 148, 110];
-const ACCENT = [224, 168, 74];
+const ORANGE = [255, 128, 59];
 
 function crc32(buf) {
   let c, crc = 0xffffffff;
@@ -36,24 +35,13 @@ function png(size, pixels) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
-/** Coverage (0..1) of each shape at a point in a 1x1 unit square centered at 0.5. */
-function sample(x, y) {
-  const dx = x - 0.5, dy = y - 0.5;
-  const r = Math.hypot(dx, dy);
-  // rounded square background
-  const q = Math.max(Math.abs(dx), Math.abs(dy));
-  const corner = 0.11, half = 0.48;
-  const ax = Math.max(Math.abs(dx) - (half - corner), 0), ay = Math.max(Math.abs(dy) - (half - corner), 0);
-  const inBg = q <= half && Math.hypot(ax, ay) <= corner;
-  if (!inBg) return null;
-  // ring with 4 gaps
-  const gap = Math.abs(dx) < 0.045 || Math.abs(dy) < 0.045;
-  if (r > 0.27 && r < 0.34 && !gap) return FG;
-  // cross lines (outside the center)
-  const line = (Math.abs(dx) < 0.028 && Math.abs(dy) > 0.1 && Math.abs(dy) < 0.42) || (Math.abs(dy) < 0.028 && Math.abs(dx) > 0.1 && Math.abs(dx) < 0.42);
-  if (line) return FG;
-  if (r < 0.055) return ACCENT;
-  return BG;
+/** Color of the PixelLan logo (orange crosshair) at a point of the unit square, null = transparent. Same 24x24 drawing as ui/live/assets/logo.svg. */
+function sample(ux, uy) {
+  const x = Math.abs(ux * 24 - 12), y = Math.abs(uy * 24 - 12);
+  const ring = Math.abs(Math.hypot(x, y) - 7) <= 1;
+  // One arm, from 5 to 10 units off the center, with round ends (the other three are its mirrors).
+  const arm = (along, across) => Math.hypot(along - Math.min(Math.max(along, 5), 10), across) <= 1;
+  return ring || arm(x, y) || arm(y, x) ? ORANGE : null;
 }
 
 function render(size) {
@@ -96,4 +84,6 @@ fs.writeFileSync(path.join(outDir, 'icon.ico'), icoData); // installer / exe
 const assetsDir = path.join(outDir, '..', 'assets');
 fs.mkdirSync(assetsDir, { recursive: true });
 fs.writeFileSync(path.join(assetsDir, 'icon.ico'), icoData);
+fs.writeFileSync(path.join(assetsDir, 'icon.png'), render(512));
+fs.writeFileSync(path.join(outDir, '..', '..', 'docs', 'images', 'logo.png'), render(272));
 console.log('icons written to', outDir);

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hltvRating, MatchState } from '../src/core/live/match.js';
+import { RatingRound } from '../src/core/live/rating.js';
 import type { MatchRecord } from '../src/core/matches.js';
 import { serverPaths, type ServerPaths } from '../src/core/paths.js';
 import { buildStats, deleteStatsFor, readStatsFiles, saveMatchStats, type MatchStatsFile } from '../src/core/stats.js';
@@ -62,6 +63,8 @@ describe('detailed match stats', () => {
     const players = m.snapshot().players;
     expect(players.find((p) => p.name === 'Nitron')!.rating).toBeGreaterThan(1);
     expect(players.find((p) => p.name === 'Friend')!.rating).toBe(0);
+    expect(players.find((p) => p.name === 'Nitron')!.lanRating).toBeGreaterThan(1);
+    expect(players.find((p) => p.name === 'Friend')!.lanRating).toBeLessThan(1);
     expect(m.statsSnapshot().players.every((p) => p.rounds === 0)).toBe(true);
   });
 
@@ -69,6 +72,64 @@ describe('detailed match stats', () => {
     expect(hltvRating(0, 5, 1, [])).toBeNull();
     // An average pro line (0.679 KPR, 0.317 survival, 1.277 RMK) rates 1.00.
     expect(hltvRating(1000, 679, 683, [1277, 0, 0, 0, 0])).toBe(1);
+  });
+});
+
+describe('live LAN rating', () => {
+  const players = [
+    { key: 'a', team: 'CT', alive: true, connected: true },
+    { key: 'b', team: 'CT', alive: true, connected: true },
+    { key: 'c', team: 'T', alive: true, connected: true },
+    { key: 'd', team: 'T', alive: true, connected: true },
+  ] as const;
+  const round = () => {
+    const rating = new RatingRound(2);
+    for (const p of players) rating.join(p);
+    return rating;
+  };
+
+  it('uses equipment evidence and defaults to neutral without it', () => {
+    const killValue = (victimWeapon?: string) => {
+      const r = round();
+      r.observeGear('a', 'weapon_ak47');
+      if (victimWeapon) r.observeGear('c', victimWeapon);
+      r.kill('a', 'c', 'CT', 1000, { ct: 2, t: 2 }, false, players);
+      return r.totals().get('a')!.kills;
+    };
+    expect(killValue()).toBe(1);
+    expect(killValue('weapon_glock')).toBeLessThan(1);
+    expect(killValue('weapon_awp')).toBeGreaterThan(1);
+  });
+
+  it('values a balanced duel over cleanup and splits impact with a damage assist', () => {
+    const opening = round();
+    opening.hit('b', 'c', 50);
+    opening.kill('a', 'c', 'CT', 1000, { ct: 2, t: 2 }, false, players);
+    const cleanup = round();
+    cleanup.kill('a', 'c', 'CT', 1000, { ct: 2, t: 1 }, false, players);
+    const a = opening.totals().get('a')!;
+    const b = opening.totals().get('b')!;
+    expect(a.swing + b.swing).toBeGreaterThan(cleanup.totals().get('a')!.swing);
+    expect(b).toMatchObject({ damage: 50, kast: 1 });
+    expect(b.swing).toBeGreaterThan(0);
+  });
+
+  it('uses log time to recognize trades in a single batch and resumes from a checkpoint', () => {
+    const match = new MatchState(() => 1000);
+    match.reset('de_mirage', 'wingman');
+    match.ingest(lines('World triggered "Match_Start" on "de_mirage"', ...[CT1, CT2, T1, T2].map(p => `${p} entered the game`)));
+    const initial = match.snapshot().players.find(p => p.name === 'Mate')!.lanRating!;
+    match.ingest(`11/30/2026 - 20:15:01.000 - ${kill(T1, CT2)}\n11/30/2026 - 20:15:03.000 - ${kill(CT1, T1)}`);
+    const traded = match.snapshot().players.find(p => p.name === 'Mate')!.lanRating!;
+    expect(traded).toBeGreaterThan(0);
+    expect(traded).toBeLessThan(initial);
+    match.ingest(lines('Team "CT" triggered "SFUI_Notice_CTs_Win" (CT "1") (T "0")'));
+    const completed = match.snapshot().players.find(p => p.name === 'Nitron')!.lanRating;
+    match.ingest(lines('World triggered "Round_Start"', kill(T2, CT1)));
+    match.restoreTo(1);
+    match.ingest(lines('Team "CT" triggered "SFUI_Notice_CTs_Win" (CT "2") (T "0")'));
+    expect(match.snapshot().players.find(p => p.name === 'Nitron')!.lanRating).not.toBeNull();
+    expect(completed).toBeGreaterThan(1);
   });
 });
 

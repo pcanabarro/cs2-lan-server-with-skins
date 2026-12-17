@@ -38,9 +38,8 @@ function renderJoin(info) {
     $('srvState').className = 'srv-state' + (online ? ' on' : '');
     $('srvStateText').textContent = !info || !info.available ? 'Unavailable' : online ? 'Ready' : info.online ? 'Loading' : 'Offline';
     if (info && info.available) {
-        $('srvName').textContent = info.hostname;
         $('cardName').textContent = info.hostname;
-        document.title = `${info.hostname} · CS2 LAN`;
+        document.title = info.hostname === 'PixelLan Server' ? info.hostname : `${info.hostname} · PixelLan Server`;
     }
     // RCON status can miss bots (map still loading): the live scoreboard knows them from the log.
     const liveBots = online && lastSnapshot ? lastSnapshot.players.filter((p) => p.bot && p.connected && (p.team === 'CT' || p.team === 'T')).map((p) => p.name) : [];

@@ -163,6 +163,7 @@ function renderVetoActions() {
 function vetoTile(map, cls, note) {
     const tile = el('button', undefined, `veto-tile ${cls}`);
     tile.type = 'button';
+    tile.dataset.map = map;
     tile.style.setProperty('--h', String(mapHue(map)));
     tile.append(el('span', mapName(map), 'vt-name'));
     if (note) tile.append(el('span', note, 'vt-note'));

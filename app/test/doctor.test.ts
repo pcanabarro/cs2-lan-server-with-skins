@@ -1,8 +1,9 @@
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { runDoctor, type DoctorProbes } from '../src/core/doctor.js';
+import { realProbes, runDoctor, type DoctorProbes } from '../src/core/doctor.js';
 import { ensureMetamodSearchPath, removeMetamodSearchPath } from '../src/core/gameinfo.js';
 import { serverPaths } from '../src/core/paths.js';
 import { defaultSettings } from '../src/core/settings.js';
@@ -16,7 +17,7 @@ function probes(over: Partial<DoctorProbes> = {}): DoctorProbes {
   return {
     freeDiskBytes: async () => 200 * 1024 ** 3,
     readInstalledCs2: async () => ({ installed: true, patchVersion: '1.42.0.1', versionDate: 'Nov 30 2026', buildId: '1' }),
-    serverVersion: async () => '2000951',
+    serverVersion: async () => '1.42.0.1',
     checkCs2UpToDate: async () => ({ upToDate: true, requiredVersion: null }),
     readInstallMarker: async () => ({ ...manifest, installedAt: 'x' }),
     readMetamodEnabled: async () => true,
@@ -46,6 +47,22 @@ describe('doctor', () => {
     expect(c['cs2-installed']).toMatchObject({ status: 'error', blocksStart: true, fix: { kind: 'setup-cs2' } });
     expect(c.disk.status).toBe('error');
     expect(c.plugins).toBeUndefined();
+  });
+
+  it('asks Steam about PatchVersion, not ServerVersion', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'doctor-'));
+    const steamInf = path.join(dir, 'steam.inf');
+    await fs.writeFile(steamInf, 'ClientVersion=2000951\r\nServerVersion=2000951\r\nPatchVersion=1.42.0.1\r\n');
+    expect(await realProbes.serverVersion({ ...serverPaths(dir), steamInf })).toBe('1.42.0.1');
+    await fs.rm(dir, { recursive: true });
+  });
+
+  it('mentions newer plugin releases without warning or installing them', async () => {
+    const checks = await runDoctor(input(), probes({ latestPlugins: async () => ({ metamod: '2.0.0-git1494', counterstrikesharp: '1.0.381', inventorySimulator: '3.8.4' }) }));
+    const check = byId(checks)['plugins-latest'];
+    expect(check).toMatchObject({ status: 'ok', info: true });
+    expect(check.message).toContain('Inventory Simulator 3.8.3 → 3.8.4');
+    expect(check.fix).toBeUndefined();
   });
 
   it('detects an outdated server through Steam', async () => {

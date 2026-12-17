@@ -1,0 +1,968 @@
+diff --git a/app/components/app-context.tsx b/app/components/app-context.tsx
+index ef78549..4b85a35 100644
+--- a/app/components/app-context.tsx
++++ b/app/components/app-context.tsx
+@@ -37,6 +37,7 @@ import {
+   getCharmDetachmentsToDisplay,
+   getFreeItemsToDisplay
+ } from "~/shared/inventory";
++import { hasOwnItems } from "~/shared/inventory-filters";
+ import {
+   EquippedInventory,
+   createEquippedInventory
+@@ -234,6 +235,9 @@ export function AppProvider({
+     ]
+   );
+ 
++  // PixelSkins: default items fill the page until there is something of your own.
++  const hideFreeItems = preferences.hideFreeItems && hasOwnItems(inventory);
++
+   const items = useMemo(
+     () =>
+       (preferences.hideFilters
+@@ -243,19 +247,19 @@ export function AppProvider({
+         inventory
+           .getAll()
+           .filter(
+-            (item) => !preferences.hideFreeItems || !item.isCharmDetachment()
++            (item) => !hideFreeItems || !item.isCharmDetachment()
+           )
+           .map((item) => transform(item, equipped.getFlags(item.uid))),
+         // Default Game Items
+         [
+-          ...getFreeItemsToDisplay(preferences.hideFreeItems),
+-          ...getCharmDetachmentsToDisplay(inventory, preferences.hideFreeItems)
++          ...getFreeItemsToDisplay(hideFreeItems),
++          ...getCharmDetachmentsToDisplay(inventory, hideFreeItems)
+         ]
+       ),
+     [
+       equipped,
+       inventory,
+-      preferences.hideFreeItems,
++      hideFreeItems,
+       preferences.hideFilters,
+       inventoryFilter.sortItems
+     ]
+diff --git a/app/components/category-icon.tsx b/app/components/category-icon.tsx
+new file mode 100644
+index 0000000..fb81581
+--- /dev/null
++++ b/app/components/category-icon.tsx
+@@ -0,0 +1,45 @@
++import { ItemPickerFilterIcon } from "./item-picker-filter-icon";
++
++/** PixelLan's own pictograms (app/ui/live/kill-icons.js): AK-47, Glock, Karambit, MAC-10, Nova and C4. */
++const ICONS: Record<string, { path: string; viewBox: string }> = {
++  Everything: {
++    viewBox: "0 0 16 16",
++    path: "M0 0h7v7H0z M9 0h7v7H9z M0 9h7v7H0z M9 9h7v7H9z"
++  },
++  Rifles: {
++    viewBox: "1 4 38 12",
++    path: "M1 7h7l3-2h10l2 1h6V4h2v3h8v2H25l1 3 3 2-2 2-4-2-2-5h-4l-2 5h-3l1-5H9l-8 3z M16 9l-1 2h3l1-2z"
++  },
++  Pistols: {
++    viewBox: "8 5 21 11",
++    path: "M8 5h21v4H20l-2 2h-3l-2 5H8l2-7H8z M16 9l-1 1h2l1-1z"
++  },
++  Knives: {
++    viewBox: "8 1 26 23",
++    path: "M8 4h2V3h2V2h3V1h5v1h3v1h2v1h2v1h1v1h1v1h-2v1h-1v2h-1v1h-1v1h-2v-2h-1V9h-1V8h-2V7h-2V6h-3V5H8z M12 4h5v1h3v1h2v1h1v1h1v2h1V8h-1V7h-1V6h-2V5h-2V4h-3V3h-2v1z M28 8h2v3h1v2h1v2h1v3h1v3h-1v2h-2v1h-4v-1h-2v-2h-1v-2h1v-2h1v-1h-1v-2h-1v-1h-2v-1h2v-1h1v-1h1V9h2z M27 18v1h-1v2h1v1h3v-1h1v-2h-1v-1z"
++  },
++  SMGs: {
++    viewBox: "7 4 27 12",
++    path: "M7 4h22v2h5v2h-6l-2 3h-5l-1 5h-5l1-8H7z"
++  },
++  Heavy: {
++    viewBox: "1 6 37 8",
++    path: "M1 7h9l4-1h24v2H28v2H17l-2 4h-4l1-4H8l-7 3z"
++  },
++  Others: {
++    viewBox: "11 2 18 13",
++    path: "M11 5h18v10H11z M14 2h2v3h-2z M24 2h2v3h-2z M14 8v2h12V8z M15 12v1h2v-1z M19 12v1h2v-1z M23 12v1h2v-1z"
++  }
++};
++
++export function CategoryIcon({ label }: { label: string }) {
++  if (label === "Gloves") {
++    return <ItemPickerFilterIcon aria-hidden icon="glove" />;
++  }
++  const icon = ICONS[label];
++  return icon === undefined ? null : (
++    <svg aria-hidden fill="currentColor" viewBox={icon.viewBox}>
++      <path d={icon.path} fillRule="evenodd" />
++    </svg>
++  );
++}
+diff --git a/app/components/default-items-toggle.tsx b/app/components/default-items-toggle.tsx
+new file mode 100644
+index 0000000..2e62565
+--- /dev/null
++++ b/app/components/default-items-toggle.tsx
+@@ -0,0 +1,57 @@
++import { faEye, faEyeSlash } from "@fortawesome/free-solid-svg-icons";
++import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
++import clsx from "clsx";
++import { useFetcher } from "react-router";
++import { ApiActionPreferencesUrl } from "~/routes/api.action.preferences._index";
++import { hasOwnItems } from "~/shared/inventory-filters";
++import { useInventory, usePreferences, useTranslate } from "./app-context";
++
++/** PixelSkins: the "hide default items" setting as a button. Saved like the Settings page does. */
++export function DefaultItemsToggle() {
++  const translate = useTranslate();
++  const preferences = usePreferences();
++  const [inventory] = useInventory();
++  const fetcher = useFetcher();
++  const { hideFreeItems } = preferences;
++
++  // Default items always show while there is nothing else to show.
++  if (!hasOwnItems(inventory)) {
++    return null;
++  }
++
++  function handleClick() {
++    // The endpoint replaces every preference, so the others go along unchanged.
++    fetcher.submit(
++      {
++        background: preferences.background ?? "",
++        hideFilters: String(preferences.hideFilters),
++        hideFreeItems: String(!hideFreeItems),
++        hideNewItemLabel: String(preferences.hideNewItemLabel),
++        hideUnlockFeed: String(preferences.hideUnlockFeed),
++        itemLanguage: preferences.itemLanguage ?? "",
++        language: preferences.language,
++        prefer2dStickerEditor: String(preferences.prefer2dStickerEditor),
++        statsForNerds: String(preferences.statsForNerds)
++      },
++      { action: ApiActionPreferencesUrl, method: "POST" }
++    );
++  }
++
++  return (
++    <button
++      aria-pressed={hideFreeItems}
++      className={clsx(
++        "px-toggle font-display flex items-center gap-3 px-2 py-1 text-sm",
++        hideFreeItems && "px-toggle-on"
++      )}
++      disabled={fetcher.state !== "idle"}
++      onClick={handleClick}
++    >
++      <FontAwesomeIcon
++        className="h-4 w-5"
++        icon={hideFreeItems ? faEyeSlash : faEye}
++      />
++      {translate("SettingsHideFreeItems")}
++    </button>
++  );
++}
+diff --git a/app/components/header.tsx b/app/components/header.tsx
+index 7eefa5e..8ae26ed 100644
+--- a/app/components/header.tsx
++++ b/app/components/header.tsx
+@@ -8,7 +8,6 @@ import {
+   faBarsStaggered,
+   faBoxesStacked,
+   faCog,
+-  faHammer,
+   faPeopleGroup,
+   faPersonRifle,
+   faRightFromBracket,
+@@ -17,6 +16,7 @@ import {
+ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+ import { useToggle } from "@uidotdev/usehooks";
+ import clsx from "clsx";
++import { Link } from "react-router";
+ import { useCraftFilterRules } from "~/components/hooks/use-craft-filter-rules";
+ import { useCssHeightVariable } from "~/components/hooks/use-css-height-variable";
+ import { useIsDesktop } from "~/components/hooks/use-is-desktop";
+@@ -24,6 +24,7 @@ import { useIsOnTop } from "~/components/hooks/use-is-on-top";
+ import { ECONOMY_ITEM_FILTERS } from "~/shared/economy-filters";
+ import {
+   useInventory,
++  useInventoryFilter,
+   usePreferences,
+   useRules,
+   useTranslate,
+@@ -35,6 +36,7 @@ import { InventoryShare } from "./inventory-share";
+ import { useItemSelector } from "./item-selector-context";
+ import { Logo } from "./logo";
+ import { ProfileUser } from "./profile-user";
++import { SkinChangeLink } from "./skin-change-link";
+ 
+ export function Header({
+   profile,
+@@ -46,6 +48,7 @@ export function Header({
+   const user = useUser();
+   const [inventory] = useInventory();
+   const { hideFilters } = usePreferences();
++  const { setCategoryIndex, setSearch } = useInventoryFilter();
+   const translate = useTranslate();
+   const [itemSelector] = useItemSelector();
+   const craftFilter = useCraftFilterRules();
+@@ -59,6 +62,12 @@ export function Header({
+     toggleIsMenuOpen(false);
+   }
+ 
++  function showEverything() {
++    setCategoryIndex(0);
++    setSearch("");
++    closeMenu();
++  }
++
+   const isInventoryFull = inventory.isFull();
+   const cannotCraftItems =
+     ECONOMY_ITEM_FILTERS.filter(craftFilter).length === 0;
+@@ -74,14 +83,30 @@ export function Header({
+       )}
+       ref={ref}
+     >
+-      <div className="m-auto p-4 text-white drop-shadow-[0_2px_2px_rgba(0,0,0,0.5)] lg:flex lg:w-5xl lg:items-center lg:gap-8 lg:px-0">
++      <div className="m-auto p-4 text-white drop-shadow-[0_2px_2px_rgba(0,0,0,0.5)] lg:flex lg:w-5xl lg:items-center lg:gap-5 lg:px-0">
+         <div
+           className={clsx(
+-            "flex items-center justify-between",
++            "flex items-center justify-between gap-3 lg:gap-6",
+             appHideLogo && "lg:hidden"
+           )}
+         >
+-          {!appHideLogo && <Logo className="h-8" />}
++          {!appHideLogo && (
++            <Link className="px-logo" onClick={showEverything} to="/">
++              <Logo className="h-8" />
++            </Link>
++          )}
++          {profile === undefined && (
++            <SkinChangeLink
++              disabledText={
++                !isCraftDisabled
++                  ? undefined
++                  : isInventoryFull
++                    ? translate("HeaderCraftInventoryFull")
++                    : translate("HeaderCraftCannotCraft")
++              }
++              onClick={closeMenu}
++            />
++          )}
+           <button
+             className="px-2 py-1 lg:hidden"
+             onClick={() => toggleIsMenuOpen()}
+@@ -103,23 +128,6 @@ export function Header({
+                 onClick={closeMenu}
+                 tabSound="tab_mainmenu_inventory"
+               />
+-              {profile === undefined && (
+-                <HeaderLink
+-                  className="max-w-30"
+-                  disabled={isCraftDisabled}
+-                  disabledText={
+-                    isInventoryFull
+-                      ? translate("HeaderCraftInventoryFull")
+-                      : translate("HeaderCraftCannotCraft")
+-                  }
+-                  to="/craft"
+-                  icon={faHammer}
+-                  label={translate("HeaderCraftLabel")}
+-                  onClick={closeMenu}
+-                  preventScrollReset
+-                  tabSound="tab_mainmenu_shop"
+-                />
+-              )}
+               {profile === undefined && (
+                 <HeaderLink
+                   className="max-w-30"
+diff --git a/app/components/hooks/use-inventory-filter-state.ts b/app/components/hooks/use-inventory-filter-state.ts
+index f859269..067081b 100644
+--- a/app/components/hooks/use-inventory-filter-state.ts
++++ b/app/components/hooks/use-inventory-filter-state.ts
+@@ -4,8 +4,7 @@
+  *--------------------------------------------------------------------------------------------*/
+ 
+ import {
+-  INVENTORY_PRIMARY_FILTERS,
+-  INVENTORY_SECONDARY_FILTERS,
++  INVENTORY_CATEGORIES,
+   INVENTORY_SORTERS
+ } from "~/shared/inventory-filters";
+ import {
+@@ -31,38 +30,15 @@ export function useInventoryFilterState() {
+     "inventoryFilterSorter",
+     INVENTORY_SORTERS[0].value
+   );
+-  const [primaryIndex, setPrimaryIndex] = useStorageState(
+-    "inventoryFilterPrimary",
++  const [categoryIndex, setCategoryIndex] = useStorageState(
++    "pixelskinsTab",
+     0
+   );
+-  const [secondaryIndexes, setSecondaryIndexes] = useStorageState(
+-    "inventoryFilterSecondaries",
+-    INVENTORY_PRIMARY_FILTERS.map(() => 0)
+-  );
+-
+-  useScrollToTopOnChange(primaryIndex);
+-  useScrollToTopOnChange(secondaryIndexes);
+ 
+-  const secondaryIndex = secondaryIndexes[primaryIndex];
+-  const primaryFilter = INVENTORY_PRIMARY_FILTERS[primaryIndex];
+-  const secondaryFilter =
+-    INVENTORY_SECONDARY_FILTERS[primaryFilter]?.[secondaryIndex];
++  useScrollToTopOnChange(categoryIndex);
+ 
+-  function handlePrimaryClick(index: number) {
+-    return function handlePrimaryClick() {
+-      setPrimaryIndex(index);
+-    };
+-  }
+-
+-  function handleSecondaryClick(secondaryIndex: number) {
+-    return function handleSecondaryClick() {
+-      setSecondaryIndexes((current) =>
+-        current.map((value, index) =>
+-          index === primaryIndex ? secondaryIndex : value
+-        )
+-      );
+-    };
+-  }
++  const category =
++    INVENTORY_CATEGORIES[categoryIndex] ?? INVENTORY_CATEGORIES[0];
+ 
+   function filterItems({ item }: TransformedInventoryItem) {
+     if (search.length > 0) {
+@@ -81,75 +57,7 @@ export function useInventoryFilterState() {
+       }
+       return false;
+     }
+-    switch (primaryFilter) {
+-      case "Everything":
+-        return true;
+-      case "Equipment":
+-        switch (secondaryFilter) {
+-          case "AllEquipment":
+-            return item.isInEquipments();
+-          case "Melee":
+-            return item.isMelee();
+-          case "Pistols":
+-            return item.isPistol();
+-          case "MidTier":
+-            return item.isInMidTiers();
+-          case "Rifles":
+-            return item.isInRifles();
+-          case "Misc":
+-            return item.isInMisc();
+-          case "Agents":
+-            return item.isAgent();
+-          case "Gloves":
+-            return item.isGloves();
+-          case "MusicKits":
+-            return item.isMusicKit();
+-          case "Pets":
+-            return item.isPet();
+-        }
+-        break;
+-      case "GraphicArt":
+-        switch (secondaryFilter) {
+-          case "AllGraphicArt":
+-            return item.isInGraphicArts();
+-          case "Patches":
+-            return item.isPatch();
+-          case "Stickers":
+-            return item.isSticker();
+-          case "Graffiti":
+-            return item.isGraffiti();
+-          case "Charms":
+-            return item.isKeychain();
+-        }
+-        break;
+-      case "Containers":
+-        switch (secondaryFilter) {
+-          case "All":
+-            return item.isInContainers();
+-          case "WeaponCases":
+-            return item.isWeaponCase();
+-          case "StickerCapsules":
+-            return item.isStickerCapsule();
+-          case "GraffitiBoxes":
+-            return item.isGraffitiBox();
+-          case "SouvenirCases":
+-            return item.isSouvenirCase();
+-          case "Tools":
+-            return item.isTool();
+-        }
+-        break;
+-      case "Display":
+-        switch (secondaryFilter) {
+-          case "All":
+-            return item.isInDisplay();
+-          case "Medals":
+-            return item.isCollectible();
+-          case "MusicKits":
+-            return item.isMusicKit();
+-        }
+-        break;
+-    }
+-    return false;
++    return category.matches(item);
+   }
+ 
+   function sortItems(
+@@ -161,11 +69,9 @@ export function useInventoryFilterState() {
+ 
+   return {
+     filterItems,
+-    handlePrimaryClick,
+-    handleSecondaryClick,
+-    primaryIndex,
++    categoryIndex,
+     search,
+-    secondaryIndexes,
++    setCategoryIndex,
+     setSearch,
+     setSorter,
+     sorter,
+diff --git a/app/components/hooks/use-item-picker-state.ts b/app/components/hooks/use-item-picker-state.ts
+index 9f40b32..b90a5cc 100644
+--- a/app/components/hooks/use-item-picker-state.ts
++++ b/app/components/hooks/use-item-picker-state.ts
+@@ -5,6 +5,7 @@
+ 
+ import { CS2EconomyItem } from "@ianlucas/cs2-lib";
+ import { useMemo, useState } from "react";
++import { useSearchParams } from "react-router";
+ import { isNewItem } from "~/shared/economy";
+ import {
+   ECONOMY_ITEM_FILTERS,
+@@ -13,6 +14,7 @@ import {
+   getBaseItems,
+   getPaidItems
+ } from "~/shared/economy-filters";
++import { INVENTORY_CATEGORY_CRAFT } from "~/shared/inventory-filters";
+ import { useCraftFilterRules } from "./use-craft-filter-rules";
+ import { useInput } from "./use-input";
+ import { ItemClickHandler } from "../item-button";
+@@ -39,8 +41,12 @@ export function useItemPickerState({
+       return categoryFilter(filter);
+     });
+   }, []);
++  // PixelSkins: opens on the category chosen in the inventory.
++  const [searchParams] = useSearchParams();
++  const start = INVENTORY_CATEGORY_CRAFT[searchParams.get("category") ?? ""];
+   const [filter, setFilter] = useState(
+-    categories[categories[0].isNewItems ? 1 : 0]
++    categories.find(({ label }) => label === start) ??
++      categories[categories[0].isNewItems ? 1 : 0]
+   );
+   const [model, setModel] = useState<string | undefined>();
+   const [query, setQuery] = useInput("");
+diff --git a/app/components/inventory-filter.tsx b/app/components/inventory-filter.tsx
+index 1d6ca56..124d6ef 100644
+--- a/app/components/inventory-filter.tsx
++++ b/app/components/inventory-filter.tsx
+@@ -10,66 +10,55 @@ import {
+ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+ import clsx from "clsx";
+ import {
+-  INVENTORY_PRIMARY_FILTERS,
+-  INVENTORY_SECONDARY_FILTERS,
++  INVENTORY_CATEGORIES,
++  INVENTORY_CATEGORY_LABELS,
++  INVENTORY_CATEGORY_TOKENS,
+   INVENTORY_SORTERS
+ } from "~/shared/inventory-filters";
+-import { useInventoryFilter, useTranslate } from "./app-context";
++import { useInventoryFilter, usePreferences, useTranslate } from "./app-context";
++import { CategoryIcon } from "./category-icon";
++import { DefaultItemsToggle } from "./default-items-toggle";
+ import { useProfilePath } from "./hooks/use-profile-path";
+-import { InventoryFilterButton } from "./inventory-filter-button";
+ import { InventoryShareButton } from "./inventory-share-button";
+ import { Select } from "./select";
+ 
+ export function InventoryFilter() {
+   const translate = useTranslate();
+   const {
+-    handlePrimaryClick,
+-    handleSecondaryClick,
+-    primaryIndex,
++    categoryIndex,
+     search,
+-    secondaryIndexes,
++    setCategoryIndex,
+     setSearch,
+     setSorter,
+     sorter
+   } = useInventoryFilter();
++  const { language } = usePreferences();
+   const profilePath = useProfilePath();
+ 
+-  const secondaryFilters =
+-    INVENTORY_SECONDARY_FILTERS[INVENTORY_PRIMARY_FILTERS[primaryIndex]];
+-  const hasSecondaryFilters = secondaryFilters !== undefined;
++  function getCategoryLabel(
++    label: (typeof INVENTORY_CATEGORIES)[number]["label"]
++  ) {
++    return (
++      INVENTORY_CATEGORY_LABELS[language]?.[label] ??
++      translate(INVENTORY_CATEGORY_TOKENS[label])
++    );
++  }
+ 
+   return (
+-    <div className="hidden lg:block">
+-      <div className="mx-auto flex w-5xl items-center justify-center gap-2 rounded-t bg-neutral-900/30 py-2">
+-        {INVENTORY_PRIMARY_FILTERS.map((value, index) => (
+-          <InventoryFilterButton
+-            active={index === primaryIndex}
+-            children={translate(`InventoryFilter${value}`)}
+-            key={value}
+-            onClick={handlePrimaryClick(index)}
+-            shadowless
+-          />
+-        ))}
+-      </div>
+-      <div
+-        className="mx-auto flex w-5xl items-center justify-center gap-2 overflow-hidden bg-linear-to-b from-black/20 to-transparent transition-all"
+-        style={{
+-          height: hasSecondaryFilters ? 40 : 0,
+-          paddingTop: hasSecondaryFilters ? "0.375rem" : 0,
+-          paddingBottom: hasSecondaryFilters ? "0.375rem" : 0
+-        }}
+-      >
+-        {secondaryFilters?.map((value, index) => (
+-          <InventoryFilterButton
+-            active={secondaryIndexes[primaryIndex] === index}
+-            key={value}
+-            children={translate(`InventoryFilter${value}`)}
+-            onClick={handleSecondaryClick(index)}
+-            shadowless
+-          />
++    <div>
++      <div className="px-categories font-display">
++        {INVENTORY_CATEGORIES.map(({ label }, index) => (
++          <button
++            aria-pressed={index === categoryIndex}
++            key={label}
++            onClick={() => setCategoryIndex(index)}
++          >
++            <CategoryIcon label={label} />
++            {getCategoryLabel(label)}
++          </button>
+         ))}
+       </div>
+-      <div className="m-auto flex w-5xl items-center gap-4 py-1.5">
++      <div className="m-auto hidden w-5xl items-center gap-4 py-1.5 lg:flex">
+         <div className="flex-1">
+           <div className="group flex w-[320px] items-center gap-4">
+             <FontAwesomeIcon
+@@ -88,6 +77,7 @@ export function InventoryFilter() {
+             />
+           </div>
+         </div>
++        <DefaultItemsToggle />
+         {profilePath !== undefined && (
+           <InventoryShareButton path={profilePath} />
+         )}
+diff --git a/app/components/inventory.tsx b/app/components/inventory.tsx
+index 41adf75..1688e92 100644
+--- a/app/components/inventory.tsx
++++ b/app/components/inventory.tsx
+@@ -53,6 +53,12 @@ import { RenamePet } from "./rename-pet";
+ import { RenameStorageUnit } from "./rename-storage-unit";
+ import { ScrapeItemSticker } from "./scrape-item-sticker";
+ import { SealItemSticker } from "./seal-item-sticker";
++import {
++  AddSkinCard,
++  AddSkinLink,
++  isAddSkinCard,
++  withAddSkinCard
++} from "./skin-change-link";
+ import { SwapItemsStatTrak } from "./swap-items-stattrak";
+ import { UnlockCase } from "./unlock-case";
+ import { UnpackItem } from "./unpack-item";
+@@ -62,7 +68,7 @@ export function Inventory() {
+   const translate = useTranslate();
+   const sync = useSync();
+   const items = useInventoryItems();
+-  const { filterItems } = useInventoryFilter();
++  const { filterItems, search } = useInventoryFilter();
+   const { hideFilters } = usePreferences();
+   const [inventory, setInventory] = useInventory();
+   const [itemSelector, setItemSelector] = useItemSelector();
+@@ -299,6 +305,11 @@ export function Inventory() {
+     : hideFilters
+       ? items
+       : items.filter(filterItems);
++  const canAddSkin =
++    displayedItems.length > 0 &&
++    !isSelectingAnItem &&
++    search === "" &&
++    !inventory.isFull();
+ 
+   return (
+     <>
+@@ -310,8 +321,14 @@ export function Inventory() {
+       ) : (
+         <InventoryLoadoutNotice />
+       )}
+-      <InventoryPageGrid items={displayedItems} layoutKey="inventory">
+-        {(item) => (
++      <InventoryPageGrid
++        items={canAddSkin ? withAddSkinCard(displayedItems) : displayedItems}
++        layoutKey="inventory"
++      >
++        {(item) =>
++          isAddSkinCard(item) ? (
++            <AddSkinCard />
++          ) : (
+           <InventoryItem
+             {...item}
+             {...(isSelectingAnItem
+@@ -351,7 +368,8 @@ export function Inventory() {
+                   ownApplicableStickers
+                 })}
+           />
+-        )}
++          )
++        }
+       </InventoryPageGrid>
+       {displayedItems.length === 0 && (
+         <div className="m-auto flex justify-center select-none lg:w-5xl">
+@@ -361,6 +379,9 @@ export function Inventory() {
+           </div>
+         </div>
+       )}
++      {displayedItems.length === 0 && !isSelectingAnItem && search === "" && (
++        <AddSkinLink />
++      )}
+       {isUnlockingCase(unlockCase) && (
+         <UnlockCase
+           {...unlockCase}
+diff --git a/app/components/skin-change-link.tsx b/app/components/skin-change-link.tsx
+new file mode 100644
+index 0000000..203f8a8
+--- /dev/null
++++ b/app/components/skin-change-link.tsx
+@@ -0,0 +1,96 @@
++import { faPaintRoller, faPlus } from "@fortawesome/free-solid-svg-icons";
++import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
++import { Link, useLocation } from "react-router";
++import { INVENTORY_CATEGORIES } from "~/shared/inventory-filters";
++import { useInventory, useInventoryFilter, useTranslate } from "./app-context";
++
++/** The create dialog, already on the category chosen in the inventory. */
++function useCraftPath() {
++  const { categoryIndex } = useInventoryFilter();
++  const { pathname } = useLocation();
++  const label = INVENTORY_CATEGORIES[categoryIndex]?.label ?? "Everything";
++  return pathname !== "/" || label === "Everything"
++    ? "/craft"
++    : `/craft?category=${encodeURIComponent(label)}`;
++}
++
++/** PixelSkins: the main action of the site, visible on every screen size (upstream: "Craft Item" in the menu). */
++export function SkinChangeLink({
++  disabledText,
++  onClick
++}: {
++  disabledText?: string;
++  onClick: () => void;
++}) {
++  const translate = useTranslate();
++  const craftPath = useCraftPath();
++  const content = (
++    <>
++      <FontAwesomeIcon className="h-4" icon={faPaintRoller} />
++      {translate("HeaderCraftLabel")}
++    </>
++  );
++  return disabledText !== undefined ? (
++    <span className="px-skin-change px-skin-change-off" title={disabledText}>
++      {content}
++    </span>
++  ) : (
++    <Link
++      className="px-skin-change"
++      onClick={onClick}
++      preventScrollReset
++      to={craftPath}
++    >
++      {content}
++    </Link>
++  );
++}
++
++/** PixelSkins: shown under "no items to display" in an empty category. */
++export function AddSkinLink() {
++  const translate = useTranslate();
++  const craftPath = useCraftPath();
++  const [inventory] = useInventory();
++
++  return inventory.isFull() ? null : (
++    <div className="px-add-skin font-display">
++      <Link className="px-skin-change" preventScrollReset to={craftPath}>
++        <FontAwesomeIcon className="h-4" icon={faPlus} />
++        {translate("InventoryAddSkin")}
++      </Link>
++    </div>
++  );
++}
++
++/** Stands for the "add" card among the inventory items. No item has this uid. */
++const ADD_SKIN_CARD = { uid: -99999, isAddSkinCard: true as const };
++
++export function isAddSkinCard(
++  item: object
++): item is typeof ADD_SKIN_CARD {
++  return "isAddSkinCard" in item;
++}
++
++/** Puts the "add" card right after the player's last item, before any default items (negative uids). */
++export function withAddSkinCard<T extends { uid: number }>(items: T[]) {
++  const index = items.map(({ uid }) => uid >= 0).lastIndexOf(true) + 1;
++  return [...items.slice(0, index), ADD_SKIN_CARD, ...items.slice(index)];
++}
++
++/** PixelSkins: a card the size of an item that opens the create dialog on the current category. */
++export function AddSkinCard() {
++  const translate = useTranslate();
++  const craftPath = useCraftPath();
++
++  return (
++    <Link
++      aria-label={translate("InventoryAddSkin")}
++      className="px-add-card"
++      preventScrollReset
++      title={translate("InventoryAddSkin")}
++      to={craftPath}
++    >
++      <FontAwesomeIcon icon={faPlus} />
++    </Link>
++  );
++}
+diff --git a/app/preferences/toggleable.server.ts b/app/preferences/toggleable.server.ts
+index 5fa3c23..228d555 100644
+--- a/app/preferences/toggleable.server.ts
++++ b/app/preferences/toggleable.server.ts
+@@ -8,7 +8,7 @@ import { Session } from "react-router";
+ export async function getToggleable(session: Session) {
+   return {
+     hideFilters: session.get("hideFilters") === "true" || false,
+-    hideFreeItems: session.get("hideFreeItems") === "true" || false,
++    hideFreeItems: session.get("hideFreeItems") !== "false",
+     hideNewItemLabel: session.get("hideNewItemLabel") === "true" || false,
+     hideUnlockFeed: session.get("hideUnlockFeed") === "true" || false,
+     prefer2dStickerEditor:
+diff --git a/app/shared/inventory-filters.ts b/app/shared/inventory-filters.ts
+index 2b1eeca..011a561 100644
+--- a/app/shared/inventory-filters.ts
++++ b/app/shared/inventory-filters.ts
+@@ -3,40 +3,94 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
+-export const INVENTORY_PRIMARY_FILTERS = [
+-  "Everything",
+-  "Equipment",
+-  "GraphicArt",
+-  "Containers",
+-  "Display"
+-] as const;
+-
+-export const INVENTORY_SECONDARY_FILTERS = {
+-  Everything: undefined,
+-  Equipment: [
+-    "AllEquipment",
+-    "Melee",
+-    "Pistols",
+-    "MidTier",
+-    "Rifles",
+-    "Misc",
+-    "Agents",
+-    "Gloves",
+-    "MusicKits",
+-    "Pets"
+-  ],
+-  GraphicArt: ["AllGraphicArt", "Patches", "Stickers", "Graffiti", "Charms"],
+-  Containers: [
+-    "All",
+-    "WeaponCases",
+-    "StickerCapsules",
+-    "GraffitiBoxes",
+-    "SouvenirCases",
+-    "Tools"
+-  ],
+-  Display: ["All", "Medals", "MusicKits"]
++import type { CS2EconomyItem, CS2Inventory } from "@ianlucas/cs2-lib";
++
++/** Anything besides the charm detachment pack, which the game gives to everyone. */
++export function hasOwnItems(inventory: CS2Inventory) {
++  return inventory.getAll().some((item) => !item.isCharmDetachment());
++}
++
++const WEAPON_CATEGORIES = ["rifle", "smg", "secondary", "heavy"];
++
++function isWeaponIn(item: CS2EconomyItem, category: string) {
++  return item.isWeapon() && item.loadoutCategory === category;
++}
++
++/** PixelSkins categories. "Others" is whatever fits nowhere else. */
++export const INVENTORY_CATEGORIES = [
++  {
++    label: "Everything" as const,
++    matches: () => true
++  },
++  {
++    label: "Rifles" as const,
++    matches: (item: CS2EconomyItem) => isWeaponIn(item, "rifle")
++  },
++  {
++    label: "Pistols" as const,
++    matches: (item: CS2EconomyItem) => isWeaponIn(item, "secondary")
++  },
++  {
++    label: "Knives" as const,
++    matches: (item: CS2EconomyItem) => item.isMelee()
++  },
++  {
++    label: "Gloves" as const,
++    matches: (item: CS2EconomyItem) => item.isGloves()
++  },
++  {
++    label: "SMGs" as const,
++    matches: (item: CS2EconomyItem) => isWeaponIn(item, "smg")
++  },
++  {
++    label: "Heavy" as const,
++    matches: (item: CS2EconomyItem) => isWeaponIn(item, "heavy")
++  },
++  {
++    label: "Others" as const,
++    matches: (item: CS2EconomyItem) =>
++      !item.isMelee() &&
++      !item.isGloves() &&
++      !WEAPON_CATEGORIES.some((category) => isWeaponIn(item, category))
++  }
++] satisfies {
++  label: string;
++  matches: (item: CS2EconomyItem) => boolean;
++}[];
++
++/** The game's own words, so every language has them. */
++export const INVENTORY_CATEGORY_TOKENS = {
++  Everything: "InventoryFilterEverything",
++  Knives: "CategoryKnife",
++  Gloves: "InventoryFilterGloves",
++  Rifles: "InventoryFilterRifles",
++  SMGs: "CategorySMG",
++  Pistols: "InventoryFilterPistols",
++  Heavy: "CategoryHeavy",
++  Others: "InventoryFilterMisc"
+ } as const;
+ 
++/** Where the game only has the singular or an odd word. */
++export const INVENTORY_CATEGORY_LABELS: Record<
++  string,
++  Partial<Record<string, string>>
++> = {
++  english: { Knives: "Knives", SMGs: "SMGs", Others: "Others" },
++  brazilian: { Knives: "Facas", SMGs: "SMGs", Others: "Outros" },
++  portuguese: { Knives: "Facas", SMGs: "SMGs", Others: "Outros" }
++};
++
++/** Tab of the create dialog that "/craft?category=" opens: a `label` of ECONOMY_ITEM_FILTERS. */
++export const INVENTORY_CATEGORY_CRAFT: Record<string, string> = {
++  Rifles: "Rifle",
++  Pistols: "Pistol",
++  Knives: "Knife",
++  Gloves: "Glove",
++  SMGs: "SMG",
++  Heavy: "Heavy",
++  Others: "Sticker"
++};
++
+ export const INVENTORY_SORTERS = [
+   { value: "equipped", label: "Equipped" as const },
+   { value: "newest", label: "Newest" as const },
+diff --git a/app/translations/brazilian.ts b/app/translations/brazilian.ts
+index 3c95fb2..68414ff 100644
+--- a/app/translations/brazilian.ts
++++ b/app/translations/brazilian.ts
+@@ -172,7 +172,7 @@ export const brazilian = {
+   HeaderCommunityLabel: "Comunidade",
+   HeaderCraftCannotCraft: "Você não pode criar itens.",
+   HeaderCraftInventoryFull: "Seu inventário está cheio.",
+-  HeaderCraftLabel: "Criar Item",
++  HeaderCraftLabel: "Mudar Skin",
+   HeaderInventoryLabel: "Inventário",
+   HeaderLoadoutLabel: /* csgo_brazilian.txt */"Equipamento",
+   HeaderSettingsLabel: "Configurações",
+@@ -184,6 +184,7 @@ export const brazilian = {
+   InspectUnboxingPayout: "{1} · Saldo {2}",
+   InventoryApplyPatch: /* csgo_brazilian.txt */"Aplicar emblema",
+   InventoryApplySticker: /* csgo_brazilian.txt */"Aplicar adesivo",
++  InventoryAddSkin: "Adicionar Skin",
+   InventoryFilterAgents: /* csgo_brazilian.txt */"Agentes",
+   InventoryFilterAll: /* csgo_brazilian.txt */"Todos",
+   InventoryFilterAllEquipment: /* csgo_brazilian.txt */"Todos os equipamentos",
+@@ -505,7 +506,7 @@ export const brazilian = {
+   SettingsGeneral: "Geral",
+   SettingsHeader: "Configurações",
+   SettingsHideFilters: "Ocultar Filtros",
+-  SettingsHideFreeItems: "Ocultar Itens Gratuitos",
++  SettingsHideFreeItems: "Ocultar itens padrão",
+   SettingsHideNewLabel: "Ocultar indicador de \"Novo!\" ao criar um item",
+   SettingsHideUnlockFeed: "Ocultar notificações de itens raros",
+   SettingsInventory: /* csgo_brazilian.txt */"Inventário",
+diff --git a/app/translations/english.ts b/app/translations/english.ts
+index 2a2845c..5190792 100644
+--- a/app/translations/english.ts
++++ b/app/translations/english.ts
+@@ -175,7 +175,7 @@ export const english = {
+   HeaderCommunityLabel: "Community",
+   HeaderCraftCannotCraft: "You cannot craft.",
+   HeaderCraftInventoryFull: "Your inventory is full.",
+-  HeaderCraftLabel: "Craft Item",
++  HeaderCraftLabel: "Skin Change",
+   HeaderInventoryLabel: "Inventory",
+   HeaderLoadoutLabel: /* csgo_english.txt */"Loadout",
+   HeaderSettingsLabel: "Settings",
+@@ -187,6 +187,7 @@ export const english = {
+   InspectUnboxingPayout: "{1} · Balance {2}",
+   InventoryApplyPatch: /* csgo_english.txt */"Apply Patch",
+   InventoryApplySticker: /* csgo_english.txt */"Apply Sticker",
++  InventoryAddSkin: "Add Skin",
+   InventoryFilterAgents: /* csgo_english.txt */"Agents",
+   InventoryFilterAll: /* csgo_english.txt */"All",
+   InventoryFilterAllEquipment: /* csgo_english.txt */"All Equipment",
+diff --git a/app/translations/portuguese.ts b/app/translations/portuguese.ts
+index 7e26099..0b0d12a 100644
+--- a/app/translations/portuguese.ts
++++ b/app/translations/portuguese.ts
+@@ -172,7 +172,7 @@ export const portuguese = {
+   HeaderCommunityLabel: "Comunidade",
+   HeaderCraftCannotCraft: "Não podes criar.",
+   HeaderCraftInventoryFull: "O teu inventário está cheio.",
+-  HeaderCraftLabel: "Criar Item",
++  HeaderCraftLabel: "Mudar Skin",
+   HeaderInventoryLabel: "Inventário",
+   HeaderLoadoutLabel: /* csgo_portuguese.txt */"Equipamento",
+   HeaderSettingsLabel: "Configurações",
+@@ -184,6 +184,7 @@ export const portuguese = {
+   InspectUnboxingPayout: "{1} · Saldo {2}",
+   InventoryApplyPatch: /* csgo_portuguese.txt */"Aplicar emblema",
+   InventoryApplySticker: /* csgo_portuguese.txt */"Aplicar autocolante",
++  InventoryAddSkin: "Adicionar Skin",
+   InventoryFilterAgents: /* csgo_portuguese.txt */"Agentes",
+   InventoryFilterAll: /* csgo_portuguese.txt */"Todos",
+   InventoryFilterAllEquipment: /* csgo_portuguese.txt */"Todo o equipamento",
+@@ -505,7 +506,7 @@ export const portuguese = {
+   SettingsGeneral: "Geral",
+   SettingsHeader: "Definições",
+   SettingsHideFilters: "Ocultar filtros",
+-  SettingsHideFreeItems: "Ocultar itens padrão",
++  SettingsHideFreeItems: "Ocultar itens predefinidos",
+   SettingsHideNewLabel: "Ocultar etiqueta \"Novo!\" ao criar um item",
+   SettingsHideUnlockFeed: "Ocultar notificações de itens raros",
+   SettingsInventory: /* csgo_portuguese.txt */"Inventário",

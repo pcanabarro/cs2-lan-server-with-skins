@@ -238,6 +238,19 @@ export class MatchState {
     };
   }
 
+  /**
+   * The current map and the public id + name of a connected player by connection ID, for the live radar.
+   * Null for players the log has not shown yet (they join the radar with their first log line).
+   */
+  radarIdentity(userId: number): { id: number; name: string } | null {
+    for (const p of this.players.values()) if (p.connected && p.userId === userId) return { id: p.id, name: p.name };
+    return null;
+  }
+
+  get currentMap(): string | null {
+    return this.map;
+  }
+
   /** Round limits read from the server (RCON or the log). Returns true when something changed. */
   setRoundLimits(limits: { maxRounds?: number; otMaxRounds?: number }): boolean {
     const ok = (n: number | undefined) => Number.isInteger(n) && n! >= 1 && n! <= 99;

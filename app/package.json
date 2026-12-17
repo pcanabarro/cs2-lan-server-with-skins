@@ -60,6 +60,10 @@
       {
         "from": "../manifest.json",
         "to": "manifest.json"
+      },
+      {
+        "from": "../plugin/PixelLanRadar/bin/publish",
+        "to": "plugins/PixelLanRadar"
       }
     ],
     "win": {

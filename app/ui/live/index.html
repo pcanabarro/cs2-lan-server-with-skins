@@ -75,6 +75,14 @@
             <div class="rounds" id="rounds" aria-label="Round history"></div>
         </section>
 
+        <section class="radar-card" id="radarCard" hidden aria-label="Live radar">
+            <div class="radar-head">
+                <h2>Live radar</h2>
+                <div class="radar-switch" id="radarSwitch" hidden></div>
+            </div>
+            <div class="radar-levels" id="radarLevels"></div>
+        </section>
+
         <p class="empty-state" id="idleNote" hidden>The scoreboard shows up here when the server is running.</p>
         <main class="grid" id="scoreGrid" hidden>
             <section class="board ct-board">
@@ -203,6 +211,7 @@
 
     <script src="/live-assets/common.js"></script>
     <script src="/live-assets/kill-icons.js"></script>
+    <script src="/live-assets/radar.js"></script>
     <script src="/live-assets/live.js"></script>
     <script src="/live-assets/join.js"></script>
     <script src="/live-assets/stats.js"></script>

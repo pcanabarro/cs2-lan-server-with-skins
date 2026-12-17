@@ -30,6 +30,8 @@ export interface Settings {
   language: 'en' | 'pt-BR';
   /** Public page shows each player's health and money (off: a TV in the room would give them away). */
   publicShowHealthMoney: boolean;
+  /** Public page shows the live radar (off: it would show positions to a TV in the room). */
+  publicShowRadar: boolean;
   setupBackupKeepCount: number;
   setupBackupMaxMB: number;
   /** Opens the control panel (http://<pc>/config) from other PCs on the LAN. Never sent to the UI. */
@@ -88,6 +90,7 @@ export function defaultSettings(): Settings {
     eventMode: false,
     spectatorDelaySeconds: 30,
     publicShowHealthMoney: false,
+    publicShowRadar: false,
     language: 'en',
     setupBackupKeepCount: 5,
     setupBackupMaxMB: 2048,
@@ -102,7 +105,7 @@ export function validSettingsData(v: unknown): v is Partial<Settings> {
   if (!object(v)) return false;
   for (const key of ['serverDir', 'hostname', 'rconPassword', 'liveToken']) if (v[key] !== undefined && (!text(v[key], 1024) || !v[key])) return false;
   if (v.gsltEncrypted !== undefined && v.gsltEncrypted !== null && !text(v.gsltEncrypted, 4096)) return false;
-  for (const key of ['skinsEnabled', 'pluginsEnabled', 'onboarded', 'eventMode', 'publicShowHealthMoney']) if (v[key] !== undefined && typeof v[key] !== 'boolean') return false;
+  for (const key of ['skinsEnabled', 'pluginsEnabled', 'onboarded', 'eventMode', 'publicShowHealthMoney', 'publicShowRadar']) if (v[key] !== undefined && typeof v[key] !== 'boolean') return false;
   if (v.mode !== undefined && !isGameMode(v.mode)) return false;
   if (v.language !== undefined && v.language !== 'en' && v.language !== 'pt-BR') return false;
   if (v.network !== undefined && v.network !== 'lan' && v.network !== 'internet') return false;
@@ -202,6 +205,7 @@ export class SettingsStore {
     if (patch.eventMode !== undefined && typeof patch.eventMode !== 'boolean') throw new Error('Invalid event mode.');
     if (patch.language !== undefined && patch.language !== 'en' && patch.language !== 'pt-BR') throw new Error('Invalid language.');
     if (patch.publicShowHealthMoney !== undefined && typeof patch.publicShowHealthMoney !== 'boolean') throw new Error('Invalid health/money option.');
+    if (patch.publicShowRadar !== undefined && typeof patch.publicShowRadar !== 'boolean') throw new Error('Invalid radar option.');
     if (patch.setupBackupKeepCount !== undefined && !integer(patch.setupBackupKeepCount, 0, 50)) throw new Error('Backup count must be 0–50 (0 disables automatic cleanup).');
     if (patch.setupBackupMaxMB !== undefined && !integer(patch.setupBackupMaxMB, 128, 32768)) throw new Error('Backup budget must be 128–32768 MB.');
     if (patch.adminPassword !== undefined && (typeof patch.adminPassword !== 'string' || patch.adminPassword.length > 128)) throw new Error('Admin password must be at most 128 characters.');
@@ -209,7 +213,7 @@ export class SettingsStore {
     return this.mutate(async () => {
       const current = await this.load();
       const next = { ...current };
-      const allowed: Array<keyof Settings> = ['serverDir', 'hostname', 'rconPassword', 'skinsEnabled', 'pluginsEnabled', 'onboarded', 'network', 'mode', 'map', 'eventMode', 'spectatorDelaySeconds', 'publicShowHealthMoney', 'language', 'setupBackupKeepCount', 'setupBackupMaxMB', 'adminPassword', 'serverPassword'];
+      const allowed: Array<keyof Settings> = ['serverDir', 'hostname', 'rconPassword', 'skinsEnabled', 'pluginsEnabled', 'onboarded', 'network', 'mode', 'map', 'eventMode', 'spectatorDelaySeconds', 'publicShowHealthMoney', 'publicShowRadar', 'language', 'setupBackupKeepCount', 'setupBackupMaxMB', 'adminPassword', 'serverPassword'];
       for (const key of allowed) {
         if (patch[key as keyof typeof patch] !== undefined) (next as unknown as Record<string, unknown>)[key] = patch[key as keyof typeof patch];
       }
@@ -244,7 +248,7 @@ export class SettingsStore {
   async toPublic(): Promise<PublicSettings> {
     const s = await this.load();
     return { serverDir: s.serverDir, hostname: s.hostname, skinsEnabled: s.skinsEnabled, pluginsEnabled: s.pluginsEnabled, onboarded: s.onboarded,
-      network: s.network, mode: s.mode, map: s.map, eventMode: s.eventMode, spectatorDelaySeconds: s.spectatorDelaySeconds, publicShowHealthMoney: s.publicShowHealthMoney, language: s.language,
+      network: s.network, mode: s.mode, map: s.map, eventMode: s.eventMode, spectatorDelaySeconds: s.spectatorDelaySeconds, publicShowHealthMoney: s.publicShowHealthMoney, publicShowRadar: s.publicShowRadar, language: s.language,
       setupBackupKeepCount: s.setupBackupKeepCount, setupBackupMaxMB: s.setupBackupMaxMB, hasGslt: Boolean(s.gsltEncrypted), serverPassword: s.serverPassword };
   }
 

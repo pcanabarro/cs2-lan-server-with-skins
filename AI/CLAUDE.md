@@ -29,6 +29,12 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
 - 1.2.1: BO7 no veto (7 mapas = 6 picks + decider; primeiro a 4), textos de leitura maiores no painel com o peso Medium da DM Mono.
   Site (`docs/`) com cenas guiadas pelo scroll: `site.css` + `site.js` sem dependências, imagens em `docs/media/`. As páginas
   EN e pt-BR têm o mesmo markup: mudou uma, mude a outra. Merge em `master` publica o site.
+- Branch `feat/live-radar` (2026-12-17, não mergeado): radar ao vivo na página pública, oculto por padrão
+  (`publicShowRadar`, switch "Show live radar" em Public page). Plugin próprio `plugin/PixelLanRadar` (C#, CSSharp)
+  manda posição/lado/yaw/C4 a 4 Hz para `POST /radar/<liveToken>` (loopback); o app copia o plugin a cada Start
+  (`core/radarPlugin.ts`, arquivo `VERSION`) e escreve `configs/plugins/PixelLanRadar/PixelLanRadar.json`.
+  Imagens/calibração extraídas do `pak01_dir.vpk` do servidor com Source2Viewer-CLI (`core/radarAssets.ts`) para
+  `lan-host/radar/`; sem imagem vira grade. CI faz `dotnet publish` (extraResources `plugins/PixelLanRadar`).
 - Pendente: reiniciar o app no meio da partida perde o estado ao vivo (volta no próximo Match_Start).
 - Release: criar antes com `gh release create vX.Y.Z --target <sha> --notes-file ...` (a tag dispara o build). Se o
   electron-builder criar a release, ele pode criar duas e dividir os arquivos.

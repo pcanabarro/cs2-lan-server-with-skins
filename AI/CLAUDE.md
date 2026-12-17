@@ -49,8 +49,9 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
   Site no ar: `https://skin.canabarro.me` (servidor Linux, Cloudflare Tunnel). O `Setup` não altera um `config.cfg` que já existe no servidor.
   Assinaturas novas pós-update do CS2 agora exigem release do app. `manifest.json` mantém `inventorySimulator` para apps até 1.2.x.
 - Pendente: reiniciar o app no meio da partida perde o estado ao vivo (volta no próximo Match_Start).
-- Release: criar antes com `gh release create vX.Y.Z --target <sha> --notes-file ...` (a tag dispara o build). Se o
-  electron-builder criar a release, ele pode criar duas e dividir os arquivos.
+- Release: o workflow cria a release como rascunho com título e `release-notes/X.Y.Z.md` (falta o arquivo, falha), os builds
+  só enviam os arquivos e o último job publica. Não criar a release à mão antes. Se o electron-builder criar a release,
+  ele pode criar duas e dividir os arquivos (aconteceu no 1.2.2).
 - Fase 4 (descoberta A2S) segue pendente.
 - Branch `feat/linux` (2026-12-07): app roda no Linux nativo (servidor CS2 Linux, AppImage/.deb via `npm run dist:linux`,
   modo headless `npm run serve` + `scripts/linux/cs2-lan-host.service`). Detalhes em `app/README.md` (seção Linux).

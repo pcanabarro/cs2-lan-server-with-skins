@@ -90,7 +90,7 @@
         'The public page is off: ports 80 and 3001 are both used by other programs.': 'A página pública está desligada: as portas 80 e 3001 estão em uso por outros programas.',
         'What everyone on your network sees at': 'O que todos na sua rede veem em',
         "Off by default: a TV in the room would show everyone's health and money": 'Desligado por padrão: uma TV na sala mostraria a vida e o dinheiro de todos',
-        'Live radar': 'Radar ao vivo', 'Upper': 'Superior', 'Lower': 'Inferior',
+        'Live radar': 'Radar ao vivo', 'Waiting for radar data from the server…': 'Esperando os dados do radar do servidor…', 'Upper': 'Superior', 'Lower': 'Inferior',
         'Show health & money': 'Mostrar vida e dinheiro', 'Show live radar': 'Mostrar radar ao vivo',
         "Off by default: a TV in the room would show where everyone is": 'Desligado por padrão: uma TV na sala mostraria onde cada um está',
         'Public page: live radar shown.': 'Página pública: radar ao vivo visível.', 'Public page: live radar hidden.': 'Página pública: radar ao vivo oculto.', 'Reload the page': 'Recarregar a página', 'Reload': 'Recarregar',

@@ -21,19 +21,39 @@ const radar = {
     deaths: new Map(), // player id -> { at, x, y, z, team }
     bounds: null, // fallback calibration from the positions seen (no map image)
     raf: 0,
+    enabled: false, // host option on and a server running (from the scoreboard snapshot)
 };
+
+/** Called by live.js on every snapshot: the card shows while the host has the radar on, data or not. */
+function setRadarEnabled(on) {
+    radar.enabled = on;
+    const card = $('radarCard');
+    if (!card) return;
+    card.hidden = !on;
+    if (!on) stopRadarLoop();
+    else if (!radar.cur) showRadarWait(true);
+}
+
+function showRadarWait(waiting) {
+    $('radarWait').hidden = !waiting;
+    $('radarLevels').hidden = waiting;
+    if (waiting) $('radarSwitch').hidden = true;
+    else $('radarSwitch').hidden = $('radarSwitch').childElementCount === 0;
+}
 
 /** Called by live.js for every radar event (null = radar off or no data). */
 function renderRadarFrame(frame) {
     const card = $('radarCard');
     if (!card) return;
     if (!frame) {
-        card.hidden = true;
+        card.hidden = !radar.enabled;
         radar.prev = radar.cur = null;
         stopRadarLoop();
+        showRadarWait(true);
         return;
     }
     card.hidden = false;
+    showRadarWait(false);
     if (frame.map !== radar.map) loadRadarMap(frame.map);
     const now = performance.now();
     if (radar.cur) {

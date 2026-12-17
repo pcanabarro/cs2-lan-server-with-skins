@@ -11,7 +11,8 @@ let shownKills = new Set();
 const killKey = (k) => `${k.round}|${k.at}|${k.attacker}|${k.victim}|${k.weapon}`;
 
 function render(s) {
-    const key = `${s.version}:${s.spectatorDelaySeconds ?? 0}:${s.showHealthMoney}:${JSON.stringify(s.teamNames ?? null)}:${JSON.stringify(s.knife ?? null)}`;
+    if (typeof setRadarEnabled === 'function') setRadarEnabled(s.showRadar === true && s.phase !== 'idle');
+    const key = `${s.version}:${s.spectatorDelaySeconds ?? 0}:${s.showHealthMoney}:${s.showRadar}:${JSON.stringify(s.teamNames ?? null)}:${JSON.stringify(s.knife ?? null)}`;
     if (key === lastVersion) return;
     lastVersion = key;
     lastSnapshot = s;

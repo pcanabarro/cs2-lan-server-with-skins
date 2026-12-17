@@ -682,3 +682,4 @@ tr.dead .player-avatar { filter: grayscale(1) brightness(.55); }
     .radar-levels.multi .radar-level { display: none; }
     .radar-switch:not([hidden]) { display: flex; }
 }
+.radar-wait { color: var(--muted); text-align: center; padding: 32px 12px; border: 1px dashed var(--line2); }

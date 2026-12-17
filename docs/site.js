@@ -131,6 +131,146 @@
         scrollTo({ top: s.offsetTop + p * (s.offsetHeight - innerHeight), behavior: 'smooth' });
     }
 
+    // ---------- radar: one made-up round on a made-up map; the scroll picks the moment ----------
+    // Colors and marks follow the real one (app/ui/live/radar.js). Times go from 0 to 100, the map is 1024 x 1024.
+    let showRadar = () => {};
+    const radarCanvas = $('.rd canvas');
+    if (radarCanvas) {
+        const COLOR = { CT: '#5b9bd5', T: '#e0a84a', bomb: '#ff4d3d', smoke: '#cfd3d6', fire: '#ff8a3c', flash: '#ffffff', he: '#ff5a3c' };
+        const FLOOR = [[420, 860, 200, 110], [130, 885, 300, 60], [130, 420, 72, 525], [110, 190, 260, 250], [480, 380, 84, 490], [430, 560, 184, 120], [610, 890, 280, 60], [820, 450, 72, 490], [690, 210, 250, 250], [430, 80, 190, 140], [300, 130, 140, 70], [610, 130, 160, 90], [480, 210, 84, 180], [365, 335, 120, 62], [555, 395, 145, 60]];
+        const CRATES = [[150, 230, 52, 52], [270, 330, 44, 70], [720, 340, 40, 40], [850, 320, 60, 40], [585, 575, 28, 60], [432, 640, 34, 40]];
+        // [name, side, path as [time, x, y], time of death]
+        const CAST = [
+            ['Vega', 'CT', [[0, 560, 140], [10, 720, 150], [18, 770, 250], [56, 765, 262]], 68],
+            ['Maddox', 'CT', [[0, 580, 190], [14, 655, 190], [26, 890, 245], [58, 885, 275]], 60],
+            ['Kestrel', 'CT', [[0, 520, 170], [12, 520, 260], [24, 540, 350], [50, 535, 365]], 53],
+            ['Juno', 'CT', [[0, 480, 110], [12, 340, 165], [22, 235, 250], [60, 235, 250], [74, 340, 165], [88, 560, 160], [100, 680, 170]]],
+            ['Bento', 'CT', [[0, 470, 190], [16, 400, 160], [28, 330, 300], [58, 335, 300], [68, 420, 366], [80, 520, 385], [92, 585, 425], [100, 640, 425]]],
+            ['Ronin', 'T', [[0, 590, 885], [12, 740, 925], [20, 850, 900], [36, 850, 590], [50, 850, 500], [58, 775, 425], [78, 775, 425]]],
+            ['Sable', 'T', [[0, 530, 880], [16, 620, 905], [28, 850, 890], [45, 860, 625], [58, 900, 440], [64, 880, 370]], 66],
+            ['Pixie', 'T', [[0, 560, 940], [16, 530, 935], [34, 840, 915], [48, 850, 750], [62, 850, 520], [71, 800, 300], [78, 800, 300], [86, 900, 290]]],
+            ['Otto', 'T', [[0, 500, 890], [16, 520, 800], [34, 510, 640], [50, 525, 480], [60, 600, 425], [72, 715, 425], [86, 725, 310]]],
+            ['Tango', 'T', [[0, 455, 915], [18, 300, 915], [36, 165, 880], [60, 165, 650], [100, 170, 480]]],
+        ];
+        const PLANT = { at: 77, x: 800, y: 300, by: 'Pixie' };
+        // [kind, side, thrown at, from x, y, lands at, x, y, gone at]
+        const NADES = [
+            ['he', 'CT', 29, 520, 330, 33, 525, 600, 33], ['smoke', 'T', 35, 510, 640, 41, 520, 300, 80], ['smoke', 'T', 37, 850, 690, 44, 735, 190, 86],
+            ['flash', 'T', 47, 860, 600, 51, 845, 330, 51], ['fire', 'T', 49, 850, 560, 54, 735, 305, 76], ['flash', 'CT', 82, 400, 350, 86, 560, 420, 86],
+        ];
+        const BLIND = { Vega: [51, 61], Maddox: [51, 61] };
+        const pos = (path, t) => {
+            let i = path.findIndex((w) => w[0] > t);
+            if (i < 0) i = path.length;
+            const a = path[Math.max(0, i - 1)]; const b = path[i] ?? a;
+            const k = b === a ? 0 : (t - a[0]) / (b[0] - a[0]);
+            const from = a === b || k < .001 ? path[Math.max(0, i - 2)] : a; // standing still: keep the last heading
+            return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, Math.atan2(b[2] - from[2], b[1] - from[1])];
+        };
+        const ctx = radarCanvas.getContext('2d');
+        let now = 0;
+        const draw = () => {
+            const t = now;
+            const wide = radarCanvas.clientWidth;
+            if (!wide) return; // collapsed
+            const size = Math.round(wide * Math.min(2, devicePixelRatio || 1));
+            if (radarCanvas.width !== size) radarCanvas.width = radarCanvas.height = size;
+            ctx.setTransform(size / 1024, 0, 0, size / 1024, 0, 0);
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = '#121212'; ctx.fillRect(0, 0, 1024, 1024);
+            ctx.strokeStyle = '#8f897c'; ctx.lineWidth = 8;
+            FLOOR.forEach((r) => ctx.strokeRect(...r));
+            ctx.fillStyle = '#383632'; FLOOR.forEach((r) => ctx.fillRect(...r));
+            ctx.fillStyle = '#565249'; CRATES.forEach((r) => ctx.fillRect(...r));
+            ctx.textAlign = 'center';
+            ctx.font = '500 72px "DM Mono", monospace';
+            ctx.fillStyle = 'rgba(245,235,213,.22)'; ctx.fillText('A', 240, 340); ctx.fillText('B', 815, 385);
+            const disc = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); };
+
+            for (const [kind, side, t0, x0, y0, t1, x1, y1, t2] of NADES) {
+                if (t < t0) continue;
+                if (t < t1) { // in the air
+                    const k = (t - t0) / (t1 - t0); const back = Math.max(0, k - .45);
+                    const at = (n) => [x0 + (x1 - x0) * n, y0 + (y1 - y0) * n];
+                    ctx.strokeStyle = COLOR[kind]; ctx.globalAlpha = .5; ctx.lineWidth = 4;
+                    ctx.beginPath(); ctx.moveTo(...at(back)); ctx.lineTo(...at(k)); ctx.stroke();
+                    ctx.globalAlpha = 1; ctx.fillStyle = COLOR[kind]; ctx.strokeStyle = COLOR[side];
+                    disc(...at(k), 8); ctx.fill(); ctx.stroke();
+                } else if (kind === 'smoke' && t < t2) {
+                    const left = 1 - (t - t1) / (t2 - t1); const r = 52 * Math.min(1, .35 + (t - t1) / 3);
+                    ctx.fillStyle = COLOR.smoke; ctx.globalAlpha = .3 + .3 * Math.min(1, left * 6); disc(x1, y1, r); ctx.fill();
+                    ctx.globalAlpha = .95; ctx.strokeStyle = COLOR[side]; ctx.lineWidth = 4;
+                    ctx.beginPath(); ctx.arc(x1, y1, r, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke();
+                } else if (kind === 'fire' && t < t2) {
+                    const n = Math.min(9, 2 + Math.floor((t - t1) * 2));
+                    ctx.fillStyle = COLOR.fire; ctx.globalAlpha = .48 + .1 * Math.sin(t * 3); ctx.beginPath();
+                    for (let i = 0; i < n; i++) { const a = i * 2.4; const d = 15 * Math.sqrt(i); const x = x1 + Math.cos(a) * d; const y = y1 + Math.sin(a) * d; ctx.moveTo(x + 17, y); ctx.arc(x, y, 17, 0, Math.PI * 2); }
+                    ctx.fill();
+                } else if (kind !== 'smoke' && kind !== 'fire' && t < t1 + 3) { // explosion
+                    const k = (t - t1) / 3;
+                    ctx.fillStyle = ctx.strokeStyle = COLOR[kind]; ctx.lineWidth = 4; disc(x1, y1, 12 + 44 * k);
+                    ctx.globalAlpha = (1 - k) * .6; ctx.fill(); ctx.globalAlpha = 1 - k; ctx.stroke();
+                }
+                ctx.globalAlpha = 1;
+            }
+            // Small canvas: dots and names keep a readable size instead of shrinking with the map.
+            const mark = Math.max(1, 480 / wide);
+            for (const [, side, path, dead] of CAST) {
+                if (!(t >= dead && t < dead + 9)) continue;
+                const [x, y] = pos(path, dead);
+                ctx.globalAlpha = 1 - (t - dead) / 9; ctx.strokeStyle = COLOR[side]; ctx.lineWidth = 5;
+                ctx.beginPath(); ctx.moveTo(x - 11, y - 11); ctx.lineTo(x + 11, y + 11); ctx.moveTo(x + 11, y - 11); ctx.lineTo(x - 11, y + 11); ctx.stroke();
+                ctx.globalAlpha = 1;
+            }
+            if (t >= PLANT.at) {
+                ctx.globalAlpha = .55 + .45 * Math.abs(Math.sin(t * 1.6));
+                ctx.fillStyle = COLOR.bomb; ctx.strokeStyle = '#1c130c'; ctx.lineWidth = 3;
+                ctx.fillRect(PLANT.x - 11, PLANT.y - 11, 22, 22); ctx.strokeRect(PLANT.x - 11, PLANT.y - 11, 22, 22);
+                ctx.globalAlpha = 1;
+            }
+            ctx.font = '500 21px "DM Mono", monospace';
+            for (const [name, side, path, dead] of CAST) {
+                if (t >= dead) continue;
+                const [x, y, angle] = pos(path, t);
+                ctx.save(); ctx.translate(x, y); ctx.scale(mark, mark);
+                ctx.fillStyle = COLOR[side]; ctx.globalAlpha = .35;
+                ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 46, angle - .42, angle + .42); ctx.closePath(); ctx.fill();
+                ctx.globalAlpha = 1; ctx.strokeStyle = '#0b0d0b'; ctx.lineWidth = 3; disc(0, 0, 11); ctx.fill(); ctx.stroke();
+                const [b0, b1] = BLIND[name] ?? [];
+                if (t >= b0 && t < b1) { ctx.fillStyle = '#fff'; ctx.globalAlpha = Math.min(1, .25 + (b1 - t) / 6); ctx.fill(); ctx.globalAlpha = 1; ctx.strokeStyle = COLOR[side]; ctx.stroke(); }
+                if (name === PLANT.by && t < PLANT.at) { ctx.strokeStyle = COLOR.bomb; ctx.lineWidth = 4; disc(0, 0, 17); ctx.stroke(); }
+                ctx.fillStyle = '#f1efe6'; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 5;
+                ctx.strokeText(name, 0, 36); ctx.fillText(name, 0, 36);
+                ctx.restore();
+            }
+        };
+        showRadar = (t) => { now = t; draw(); };
+
+        const SIZES = [.4, .55, .7, .85, 1];
+        let pick = SIZES.length - 1;
+        const [smaller, bigger, fold] = ['#rdSmaller', '#rdBigger', '#rdCollapse'].map((s) => $(s));
+        const resize = (by) => {
+            pick = clamp(pick + by, 0, SIZES.length - 1);
+            radarCanvas.style.setProperty('--size', SIZES[pick]);
+            smaller.disabled = pick === 0; bigger.disabled = pick === SIZES.length - 1;
+            draw();
+        };
+        smaller.addEventListener('click', () => resize(-1));
+        bigger.addEventListener('click', () => resize(1));
+        fold.addEventListener('click', () => {
+            const closed = $('#rdBody').hidden = !$('#rdBody').hidden;
+            fold.textContent = closed ? T.expand : T.collapse;
+            fold.setAttribute('aria-expanded', !closed);
+            smaller.hidden = bigger.hidden = closed;
+            draw();
+        });
+        if (!anim) { // one still moment with a bit of everything
+            showRadar(57);
+            addEventListener('resize', draw);
+            document.fonts?.ready.then(draw);
+        }
+    }
+
     // ---------- skins: each icon fills up in 2 s, then the next one ----------
     const gun = $('.gun');
     const picks = $$('.picks button');
@@ -208,6 +348,11 @@
             const q = span(p, ...PLAY);
             showFrame(Math.min(frames.length - 1, Math.floor(q * frames.length)));
             const at = p < .3 ? 0 : p < .62 ? 1 : 2;
+            $$('.beat', s).forEach((b, i) => b.classList.toggle('on', i === at));
+        },
+        radar(p, s) {
+            showRadar(span(p, .03, .92) * 100);
+            const at = p < .34 ? 0 : p < .7 ? 1 : 2;
             $$('.beat', s).forEach((b, i) => b.classList.toggle('on', i === at));
         },
         skins(p, s) {

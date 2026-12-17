@@ -1,7 +1,7 @@
 {
-  "invsim.welcome": "{0} {green}Use !ws to reload/change your skins. Access {1}!",
+  "invsim.welcome": "{0} {green}Use !ws to reload/change your skins. Access {1}",
   "invsim.announce": "{0} {green}Access {1} to change your skins.",
-  "invsim.ws_new": "{0} {green}Your skins are being refreshed. Access {1}!",
+  "invsim.ws_new": "{0} {green}Your skins are being refreshed. Access {1}",
   "invsim.ws_in_progress": "{0} {green}Your skins are being refreshed.",
   "invsim.ws_cooldown": "{0} {green}Please wait {1} seconds to refresh your skins again.",
   "invsim.ws_completed": "{0} {green}Your skins have been refreshed.",

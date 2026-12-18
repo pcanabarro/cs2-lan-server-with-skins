@@ -72,8 +72,8 @@ function copyText(text) {
     return ok ? Promise.resolve() : Promise.reject(new Error('copy failed'));
 }
 
-// ---------- tabs (#score, #stats, #veto) ----------
-const TABS = ['score', 'stats', 'veto'];
+// ---------- tabs (#score, #matches, #stats, #veto) ----------
+const TABS = ['score', 'matches', 'stats', 'veto'];
 const tabListeners = [];
 let currentTab = 'score';
 const onTab = (fn) => tabListeners.push(fn);

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   archivedRoundPath, assignDemos, listMatchHistory, parseBackup, parseDemoName, parseKeyValues, readMatches,
-  deleteMatch, RESTORE_FILE, saveLogMatch, setDemoValid, stageRestore, syncMatchArchive,
+  deleteMatch, matchesDir, readPublicMatches, RESTORE_FILE, saveLogMatch, setDemoValid, setMatchPublic, stageRestore, syncMatchArchive,
 } from '../src/core/matches.js';
 import { serverPaths, type ServerPaths } from '../src/core/paths.js';
 import { parseStatusMap } from '../src/core/rcon.js';
@@ -252,6 +252,58 @@ describe('matches from the server log', () => {
     expect(await syncMatchArchive(paths)).toMatchObject({ archived: 0 });
     expect(await saveLogMatch(paths, { ...snap(3), startedAt: started + 60 * 60000 * 3 })).toBeNull();
     expect(await readMatches(paths)).toHaveLength(0);
+  });
+
+  it('keeps a match public when it is saved again, when its backups take over, and until it is hidden or deleted', async () => {
+    const shown = async () => (await listMatchHistory(paths)).matches.map((m) => m.public);
+    const id = (await saveLogMatch(paths, snap(2), started + 4 * 60000))!;
+    expect(await shown()).toEqual([false]); // private by default
+    await setMatchPublic(paths, { id }, true);
+    await saveLogMatch(paths, snap(3), started + 6 * 60000);
+    expect(await shown()).toEqual([true]);
+
+    await fs.writeFile(path.join(paths.csgoDir, 'backup_round00.txt'), backup({ ts: '2026-12-02 11:35:58', map: 'de_mirage', round: 0 }));
+    await fs.writeFile(path.join(paths.csgoDir, 'backup_round01.txt'), backup({ ts: '2026-12-02 11:38:00', map: 'de_mirage', round: 1 }));
+    await syncMatchArchive(paths);
+    const [m] = (await listMatchHistory(paths)).matches;
+    expect(m).toMatchObject({ source: 'backup', public: true });
+
+    await setMatchPublic(paths, m, false);
+    expect(await shown()).toEqual([false]);
+    await Promise.all([setMatchPublic(paths, m, true), setMatchPublic(paths, { id: '20261201-100000_de_nuke' }, true)]);
+    expect([...await readPublicMatches(paths)].sort()).toEqual(['20261201-100000_de_nuke', m.id].sort());
+    await deleteMatch(paths, m.id);
+    expect([...await readPublicMatches(paths)]).toEqual(['20261201-100000_de_nuke']);
+  });
+
+  it('a match deleted while it is played does not come back with its next rounds', async () => {
+    const write = (round: number, min: number) => fs.writeFile(path.join(paths.csgoDir, `backup_round0${round}.txt`), backup({ ts: `2026-12-02 11:${36 + min}:00`, map: 'de_mirage', round }));
+    await write(0, 0); await write(1, 2);
+    await syncMatchArchive(paths);
+    const [m] = await readMatches(paths);
+    await deleteMatch(paths, m.id);
+    for (const [round, min] of [[2, 4], [3, 6]]) {
+      await write(round, min);
+      expect(await syncMatchArchive(paths)).toMatchObject({ archived: 0 });
+    }
+    expect(await readMatches(paths)).toHaveLength(0);
+    await write(0, 10); await write(1, 12); // the next match is saved as usual
+    await syncMatchArchive(paths);
+    expect((await readMatches(paths)).map((x) => x.rounds.length)).toEqual([2]);
+  });
+
+  it('deleting a match also deletes its hidden log record', async () => {
+    const logId = await saveLogMatch(paths, snap(2), started + 4 * 60000);
+    const dir = path.join(matchesDir(paths), '20261202-113555_de_mirage');
+    const [log] = await readMatches(paths);
+    await fs.mkdir(dir);
+    await fs.writeFile(path.join(dir, 'match.json'), JSON.stringify({ ...log, id: path.basename(dir), startedAt: started - 5000, source: 'backup',
+      rounds: [{ round: 1, timestamp: '', time: started, file: 'round01.txt' }] }));
+    expect((await listMatchHistory(paths)).matches.map((m) => m.id)).toEqual([path.basename(dir)]);
+    await deleteMatch(paths, path.basename(dir));
+    expect((await listMatchHistory(paths)).matches).toEqual([]);
+    expect(await saveLogMatch(paths, snap(3))).toBeNull();
+    expect(logId).not.toBeNull();
   });
 
   it('marks a short demo as a real match', async () => {

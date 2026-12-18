@@ -158,10 +158,15 @@ matches, use event mode (it delays the page) or leave the radar off.
 
 <p align="center"><img src="docs/images/friends-radar.png" alt="Live radar on Inferno: both teams, the C4 carrier, a smoke, a molotov and a flashed player" width="90%"></p>
 
+## Matches
+
+The matches you made public, with their rounds, players and **demo** to download. Every match is **private by default**:
+turn on **Public** on a match in the **Matches** tab of PixelLan Host to show it here and count it in Stats.
+
 ## Stats
 
 Leaderboard with win rate, K/D, ADR, headshot %, entry kills, clutches, aces and both ratings (1.0 and 3.0), plus records, maps and weapons
-across every match. Click a player for details. **Filter** by period (today, 7 days, 30 days or your own dates) and by
+across the public matches. Click a player for details. **Filter** by period (today, 7 days, 30 days or your own dates) and by
 matches (the last 1, 5 or 10, or the ones you choose).
 
 <p align="center"><img src="docs/images/friends-stats.png" alt="Stats tab: filters by period and matches, leaderboard, records, maps and weapons" width="90%"></p>
@@ -171,6 +176,11 @@ matches (the last 1, 5 or 10, or the ones you choose).
 The bans and picks as the host makes them, with the series and the log.
 
 <p align="center"><img src="docs/images/friends-veto.png" alt="Map veto followed live on the PixelLan Server public page" width="90%"></p>
+
+## On an old TV
+
+Smart TVs with an old browser get a simpler scoreboard that fits the screen. It opens by itself; the address is
+`http://<your-pc>.local/live-assets/tv.html`.
 
 ## On a phone
 

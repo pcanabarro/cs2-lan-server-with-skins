@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MatchState } from '../src/core/live/match.js';
+import { warmupMap } from '../src/core/launcher.js';
 import { lanRating } from '../src/core/live/rating.js';
 import { serverPaths, type ServerPaths } from '../src/core/paths.js';
 import { SettingsStore } from '../src/core/settings.js';
@@ -25,6 +26,18 @@ const round = (n: number) => ['World triggered "Round_Start"', ...[1, 2, 3, 4, 5
 const sorted = (m: MatchState) => { const s = m.statsSnapshot(); return { ...s, players: [...s.players].sort((a, b) => a.key.localeCompare(b.key)) }; };
 
 describe('app restarted during a match', () => {
+  it('knows from the console log whether the server is warming up', () => {
+    const log = (...msgs: string[]) => msgs.map((m) => `L 12/18/2026 - 14:46:24: ${m}`).join('\n');
+    const started = 'World triggered "Match_Start" on "de_dust2"';
+    const warmup = 'World triggered "Warmup_Start"';
+    expect(warmupMap(log(started, warmup, 'rcon from "127.0.0.1:1": command "status"'))).toBe('de_dust2');
+    expect(warmupMap(log(started, warmup, started))).toBeNull(); // the match started
+    expect(warmupMap(log(started, warmup, 'World triggered "Round_Start"'))).toBeNull();
+    expect(warmupMap(log(started, warmup, 'Team "CT" triggered "SFUI_Notice_CTs_Win" (CT "1") (T "0")'))).toBeNull();
+    expect(warmupMap(log(warmup))).toBeNull(); // map unknown
+    expect(warmupMap('')).toBeNull();
+  });
+
   it('carries on with the same match, with the same numbers', async () => {
     const whole = new MatchState(() => 5000);
     start(whole);

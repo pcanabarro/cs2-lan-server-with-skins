@@ -52,7 +52,7 @@ function applyStatsFilter() {
 
 function renderStatsFilter() {
     const { period, matches } = statsFilter;
-    $('statsFilter').hidden = !stats?.choices.length;
+    $('statsFilter').hidden = !stats?.total;
     document.querySelectorAll('#statsPeriod button').forEach((b) => b.classList.toggle('on', b.dataset.period === period));
     document.querySelectorAll('#statsMatches button').forEach((b) => b.classList.toggle('on', b.dataset.matches === matches));
     $('statsDates').hidden = period !== 'custom';
@@ -76,7 +76,7 @@ function renderMatchPicker() {
             input.value = m.id;
             row.append(input, el('strong', mapName(m.map)), el('span', `${m.score[0]}:${m.score[1]}`, 'pick-score'), el('span', fmtDateTime(m.startedAt), 'muted small'));
             return row;
-        }) : [el('p', 'No matches in this period.', 'muted')]));
+        }) : [el('p', stats?.choices.length ? 'No matches in this period.' : 'No public matches yet.', 'muted')]));
     }
     box.querySelectorAll('input').forEach((i) => { i.checked = statsFilter.picked.has(i.value); });
 }
@@ -126,6 +126,12 @@ async function loadStats(force) {
             return;
         }
         stats = data;
+        // A chosen match that is no longer public is not in the list, so nobody could untick it.
+        const gone = [...statsFilter.picked].filter((id) => !data.choices.some((m) => m.id === id));
+        if (gone.length) {
+            gone.forEach((id) => statsFilter.picked.delete(id));
+            return loadStats(true);
+        }
         renderStatsFilter();
         renderStats();
     } catch {
@@ -141,16 +147,16 @@ function showStatsEmpty(text) {
 
 function renderStats() {
     if (!stats.totals.matches && statsQuery()) {
-        $('statsSub').textContent = 'Every match played on this server.';
+        $('statsSub').textContent = 'Matches the host made public.';
         return showStatsEmpty('No matches with these filters.');
     }
-    if (!stats.totals.matches) return showStatsEmpty('No matches yet. Stats show up here after the first round of a match is played (after warmup).');
+    if (!stats.totals.matches) return showStatsEmpty('No public matches yet. Stats show up here when the host makes a match public.');
     $('statsEmpty').hidden = true;
     $('statsBody').hidden = false;
     const t = stats.totals;
     $('statsSub').textContent = statsQuery()
-        ? `Showing ${t.matches} of ${stats.choices.length} matches. Updated ${new Date(stats.generatedAt).toLocaleTimeString(I18N.locale())}.`
-        : `${t.matches} match${t.matches === 1 ? '' : 'es'} on this server. Updated ${new Date(stats.generatedAt).toLocaleTimeString(I18N.locale())}.`;
+        ? `Showing ${t.matches} of ${stats.total} matches. Updated ${new Date(stats.generatedAt).toLocaleTimeString(I18N.locale())}.`
+        : `${t.matches} public match${t.matches === 1 ? '' : 'es'}. Updated ${new Date(stats.generatedAt).toLocaleTimeString(I18N.locale())}.`;
 
     const tiles = [
         ['Matches', t.matches], ['Rounds', t.rounds], ['Kills', t.kills], ['Headshots', t.headshotPercent === null ? '-' : `${t.headshotPercent}%`],
@@ -321,27 +327,48 @@ function renderWeapons() {
 }
 
 function renderHistory() {
-    $('history').replaceChildren(...stats.matches.map((m) => {
-        const item = el('div', undefined, 'hmatch' + (openMatch === m.id ? ' open' : ''));
-        const head = el('button', undefined, 'hhead');
-        head.type = 'button';
-        paintMap(head, m.map);
-        const won = m.score[0] > m.score[1] ? 0 : m.score[1] > m.score[0] ? 1 : -1;
-        const score = el('div', undefined, 'hscore');
-        score.append(el('span', m.labels[0], 'lab ' + (m.labels[0] === 'CT' ? 'ct' : '')), el('strong', m.score[0], won === 0 ? 'win' : ''), el('span', ':'),
-            el('strong', m.score[1], won === 1 ? 'win' : ''), el('span', m.labels[1], 'lab ' + (m.labels[1] === 'T' ? 't' : '')));
-        const info = el('div', undefined, 'hinfo');
-        info.append(el('strong', mapName(m.map)), el('span', `${fmtDateTime(m.startedAt)}${m.durationMin ? ` · ${m.durationMin} min` : ''}${m.finished ? '' : ' · unfinished'}`, 'muted small'));
-        head.append(info, score);
-        head.addEventListener('click', () => { openMatch = openMatch === m.id ? null : m.id; renderHistory(); });
-        item.append(head);
-        if (openMatch === m.id) item.append(matchDetail(m));
-        return item;
-    }));
+    $('history').replaceChildren(...(stats.matches.length
+        ? stats.matches.map((m) => matchCard(m, openMatch === m.id, () => { openMatch = openMatch === m.id ? null : m.id; renderHistory(); }))
+        : [el('p', 'No public matches yet.', 'muted')]));
+}
+
+/** One match: click the header to open its rounds and players. Also used by the Matches tab. */
+function matchCard(m, open, toggle) {
+    const item = el('div', undefined, 'hmatch' + (open ? ' open' : ''));
+    const head = el('button', undefined, 'hhead');
+    head.type = 'button';
+    paintMap(head, m.map);
+    const won = m.score[0] > m.score[1] ? 0 : m.score[1] > m.score[0] ? 1 : -1;
+    const score = el('div', undefined, 'hscore');
+    score.append(el('span', m.labels[0], 'lab ' + (m.labels[0] === 'CT' ? 'ct' : '')), el('strong', m.score[0], won === 0 ? 'win' : ''), el('span', ':'),
+        el('strong', m.score[1], won === 1 ? 'win' : ''), el('span', m.labels[1], 'lab ' + (m.labels[1] === 'T' ? 't' : '')));
+    const info = el('div', undefined, 'hinfo');
+    info.append(el('strong', mapName(m.map)), el('span', `${fmtDateTime(m.startedAt)}${m.durationMin ? ` · ${m.durationMin} min` : ''}${m.finished ? '' : ' · unfinished'}`, 'muted small'));
+    head.append(info, score);
+    head.setAttribute('aria-expanded', String(open));
+    head.addEventListener('click', toggle);
+    item.append(head);
+    if (open) item.append(matchDetail(m));
+    return item;
+}
+
+/** Only the Matches tab has demos (the ones of public matches). */
+function demoLinks(m) {
+    const row = el('div', undefined, 'demo-links');
+    for (const d of m.demos) {
+        const mb = `${Math.max(1, Math.round(d.size / 1024 ** 2))} MB`;
+        const a = el('a', `Download demo · ${d.durationSec === null ? mb : `${Math.max(1, Math.round(d.durationSec / 60))} min · ${mb}`}`, 'btn small');
+        a.href = `/api/public-matches/${encodeURIComponent(m.id)}/demo/${encodeURIComponent(d.name)}`;
+        a.title = d.name;
+        a.setAttribute('download', d.name);
+        row.append(a);
+    }
+    return row;
 }
 
 function matchDetail(m) {
     const box = el('div', undefined, 'hdetail');
+    if (m.demos?.length) box.append(demoLinks(m));
     if (m.rounds.length) {
         const r = el('div', undefined, 'rounds small-rounds');
         m.rounds.forEach((x, i) => {

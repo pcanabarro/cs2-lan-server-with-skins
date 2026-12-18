@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PixelLan Server - TV</title>
+<!-- Scoreboard for old TV browsers (webOS 3.x = Chrome 38). Keep it ES5 and free of CSS variables, grid and flex gap.
+     Everything is sized in rem: the script sets the root size so the whole page fits the screen without scrolling. -->
+<style>
+@font-face { font-family: "DM Mono"; font-weight: 400; src: url("/live-assets/assets/fonts/DMMono_400Regular.ttf") format("truetype"); }
+@font-face { font-family: "DM Mono"; font-weight: 700; src: url("/live-assets/assets/fonts/DMMono_500Medium.ttf") format("truetype"); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  display: flex; flex-direction: column; color: #f5ebd5; font-family: "DM Mono", Consolas, monospace;
+  background: #141414 linear-gradient(rgba(255,255,255,.015) 1px, transparent 1px) 0 0 / 4px 4px;
+}
+.top { flex: none; height: 2.6rem; display: flex; align-items: center; padding: 0 1.5rem; background: #181818; border-bottom: 1px solid #626262; font-size: 1.05rem; font-weight: 700; }
+.top img { width: 1.6rem; height: 1.6rem; margin-right: .6rem; }
+.top .conn { margin-left: auto; font-size: .85rem; color: #bdb7aa; }
+.dot { display: inline-block; width: .6rem; height: .6rem; margin-right: .5rem; background: #ff9c8a; }
+.dot.on { background: #ace88d; }
+.main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: .8rem 1.5rem 0; }
+.ct { color: #8dccfa; } .t { color: #ffc76c; }
+
+.hero { flex: none; position: relative; border: 1px solid #626262; background: #1e1e1e center 40% / cover no-repeat; box-shadow: 4px 4px 0 rgba(0,0,0,.35); }
+.shade { padding: .7rem 1rem .8rem; background: linear-gradient(180deg, rgba(15,15,15,.35), rgba(15,15,15,.9)); text-align: center; }
+.line { display: flex; align-items: center; justify-content: center; }
+.side { flex: 1 1 0; display: flex; align-items: center; }
+.side.ct { justify-content: flex-end; }
+.side .label { font-size: 1.15rem; font-weight: 700; text-shadow: 2px 2px 0 #000; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pips { height: 1.5rem; margin-top: .4rem; }
+.side.ct .info { text-align: right; } .side.t .info { text-align: left; }
+.pip { display: inline-block; width: .55rem; height: 1.4rem; margin: 0 .15rem; background: currentColor; }
+.pip.down { opacity: .22; }
+.score { font-size: 5.6rem; line-height: 6rem; font-weight: 700; margin: 0 1.6rem; min-width: 3.5rem; text-shadow: 4px 4px 0 #000; }
+.middle { flex: none; width: 17rem; }
+#map { font-size: 1.5rem; font-weight: 700; text-shadow: 2px 2px 0 #000; }
+#round { font-size: 1.1rem; margin: .1rem 0 .4rem; }
+.tag { display: inline-block; padding: .15rem .7rem; font-size: .85rem; font-weight: 700; text-transform: uppercase; border: 1px solid #626262; background: rgba(20,20,20,.75); }
+.tag.live { color: #ace88d; border-color: #ace88d; }
+.tag.warmup, .tag.knife { color: #ffc76c; border-color: #ffc76c; }
+.tag.bomb { color: #fff; background: #b93a28; border-color: #ff9c8a; }
+.tag:empty { display: none; }
+#rounds { height: 1.1rem; margin-top: .6rem; white-space: nowrap; }
+.slot { display: inline-block; width: 1.35rem; height: 1rem; margin: 0 .1rem; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.22); }
+.slot.ct { background: #8dccfa; } .slot.t { background: #ffc76c; } .slot.now { border: 2px solid #f5ebd5; }
+.slot.half { margin-left: .9rem; }
+
+.boards { flex: none; display: flex; margin-top: .9rem; }
+.board { flex: 1 1 0; min-width: 0; background: #1e1e1e; border: 1px solid #626262; box-shadow: 4px 4px 0 rgba(0,0,0,.35); }
+.board.bct { margin-right: 1rem; border-top: 4px solid #8dccfa; } .board.bt { border-top: 4px solid #ffc76c; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+th { font-size: .8rem; color: #bdb7aa; text-align: right; padding: .4rem .5rem; }
+td { font-size: 1.1rem; text-align: right; padding: 0 .5rem; height: 3.2rem; border-top: 1px solid #343434; white-space: nowrap; overflow: hidden; }
+th:first-child, td:first-child { width: 35%; text-align: left; padding-left: .7rem; }
+th.money { width: 15%; }
+td.k { font-weight: 700; } td.money { color: #c9e6b3; } .pos { color: #ace88d; } .neg { color: #ff9c8a; }
+.who { display: flex; align-items: center; }
+.avatar { flex: none; width: 2.2rem; height: 2.4rem; margin-right: .6rem; border: 1px solid currentColor; background: #2c2c2c center 16% / 145% no-repeat; }
+.pn { flex: 1 1 0; min-width: 0; color: #f5ebd5; font-weight: 700; }
+.pn div { overflow: hidden; text-overflow: ellipsis; }
+.pn small { font-size: .65rem; color: #bdb7aa; border: 1px solid #626262; padding: 0 .25rem; margin-left: .4rem; vertical-align: middle; }
+.hp { height: 4px; margin-top: 3px; background: #3a3a3a; } .hp i { display: block; height: 100%; background: #ace88d; } .hp i.low { background: #ff9c8a; }
+tr.dead td, tr.dead .pn { color: #77736a; } tr.dead .avatar { -webkit-filter: grayscale(1) brightness(.55); filter: grayscale(1) brightness(.55); }
+td.none { text-align: center; color: #bdb7aa; }
+/* Own layers: the chickens must not repaint the boards (and the other way round). */
+.top, .hero, .board, .feed, .foot { -webkit-transform: translateZ(0); transform: translateZ(0); }
+/* More than 5 on a side: shorter rows. */
+.many td { height: 1.45rem; font-size: .85rem; } .many .avatar, .many .hp { display: none; }
+
+.feed { flex: 1 1 auto; min-height: 0; overflow: hidden; margin-top: .7rem; }
+.group { display: flex; align-items: flex-start; border-top: 1px solid #343434; padding-top: .4rem; }
+.group h3 { flex: none; width: 6.6rem; line-height: 2rem; font-size: .9rem; color: #ff803b; }
+.group .list { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; }
+.kill { display: flex; align-items: center; height: 2rem; margin: 0 .6rem .4rem 0; padding: 0 .7rem; background: #181818; border: 1px solid #4a4a4a; font-size: .9rem; font-weight: 700; }
+.kill span { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kill svg { flex: none; width: 3.2rem; height: 1.3rem; margin: 0 .5rem; fill: #f7f7f4; }
+.kill svg.mod { width: 1.3rem; margin: 0 .4rem 0 0; }
+.kill svg.headshot { fill: #ff9c8a; } .kill svg.flashassist, .kill svg.attackerblind { fill: #ffc76c; }
+.kill svg.attackerinair { margin: 0 0 0 .4rem; -webkit-transform: scaleX(-1); transform: scaleX(-1); }
+.kill em { margin: 0 .5rem; color: #bdb7aa; font-style: normal; }
+.muted { color: #bdb7aa; font-size: .9rem; }
+
+.foot { flex: none; position: relative; height: 3.3rem; text-align: center; }
+.floor { position: absolute; left: 0; right: 0; bottom: 0; height: 1.1rem; background: url("/live-assets/assets/mirage-piso.png") left bottom / auto 100% repeat-x; image-rendering: -webkit-optimize-contrast; image-rendering: pixelated; }
+.foot img { position: relative; display: block; width: 48rem; height: 3.3rem; margin: 0 auto; image-rendering: -webkit-optimize-contrast; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<div class="top"><img src="/live-assets/assets/logo.svg" alt="">PixelLan Server<span class="conn"><i class="dot" id="dot"></i><span id="conn"></span></span></div>
+<div class="main">
+  <div class="hero" id="hero"><div class="shade">
+    <div class="line">
+      <div class="side ct"><div class="info"><div class="label" id="nameCt">CT</div><div class="pips" id="aliveCt"></div></div><div class="score" id="scoreCt">0</div></div>
+      <div class="middle"><div id="map">-</div><div id="round">-</div><span class="tag" id="phase"></span> <span class="tag bomb" id="bomb"></span></div>
+      <div class="side t"><div class="score" id="scoreT">0</div><div class="info"><div class="label" id="nameT">T</div><div class="pips" id="aliveT"></div></div></div>
+    </div>
+    <div id="rounds"></div>
+  </div></div>
+  <div class="boards" id="boards"><div class="board bct"><table id="tableCt"></table></div><div class="board bt"><table id="tableT"></table></div></div>
+  <div class="feed" id="feed"></div>
+</div>
+<div class="foot"><div class="floor"></div><img src="/live-assets/assets/mirage-galinhas-tv.gif" alt=""></div>
+<script>
+(function () {
+  'use strict';
+  var ASSETS = '/live-assets/assets/';
+  // Copied from kill-icons.js, which old browsers cannot parse.
+  var ICONS = {
+    ak47: 'M1 7h7l3-2h10l2 1h6V4h2v3h8v2H25l1 3 3 2-2 2-4-2-2-5h-4l-2 5h-3l1-5H9l-8 3z M16 9l-1 2h3l1-2z',
+    m4a1: 'M1 5h7l2 1h4V4h3V2h3v2h3l2 2h4V4h2v3h8v2H26l-1 5h-4V9h-3l-2 5h-3l1-5h-4l-2 2H1z M17 9l-1 2h3l1-2z',
+    m4a1_silencer: 'M1 5h7l2 1h5V4h10v2h5V5h9v5h-9V9h-6l-1 5h-4V9h-2l-2 5h-3l1-5h-3l-2 2H1z M16 9l-1 2h3l1-2z',
+    m4a1_silencer_off: 'M1 6h9l3-1h13v2h9v2H23v5h-4l-1-5h-2l-1 5h-3l1-5H8l-7 3z',
+    galilar: 'M1 5h7l3 1h3V4h11v2h7v1h7v2H24l3 5-4 1-3-6h-3l-1 5h-3l1-5H8l-7 3z',
+    famas: 'M1 6h9l4-4h11l3 4h5v1h6v2H28l-3 2h-5l-1 4h-3l1-4h-5l-1 4H8l1-6H1z M15 6h10l-2-2h-6z',
+    aug: 'M1 5h15V3h9v3h6v1h8v2H28v5h-3l-1-5h-4l-1 5h-3v-4h-4v5H8v-4H1z',
+    sg556: 'M1 6h10l3-1h3V3h9v3h6v1h7v2H25l1 5-4 1-2-6h-3l-1 5h-3l1-5H9l-8 3z',
+    awp: 'M1 8h10l2-1h3V5h-3V3h4v1h7V3h4v3h-4v1h9V6h6v3H28l-2 2h-4v2h-3v-2h-3l-2 3h-4l1-4H7l-6 2z M16 9l-1 2h3l1-2z',
+    ssg08: 'M1 7h14V5h-2V3h11v2h-2v2h17v2H24l-1 3h-3v-3h-4l-3 4H9l2-4H7l-6 2z',
+    g3sg1: 'M1 6h10l4 1V5h-2V3h14v2h-3v2h15v2H25v5h-5v-5h-3l-1 5h-3l1-5H8l-7 3z',
+    scar20: 'M1 6h8l4-1h4V3h12v2h-3v1h6v1h7v2H27v5h-6v-5h-4l-1 5h-3l1-5H9l-8 3z',
+    mac10: 'M7 4h22v2h5v2h-6l-2 3h-5l-1 5h-5l1-8H7z',
+    mp9: 'M4 5h9V4h16v2h5v2h-6l-1 5h-3l1-5h-6l-1 7h-4l1-7H9l-5 4z',
+    mp7: 'M3 6h10l2-2h13v2h6v2h-7v6h-3V8h-6l-1 7h-4l1-7H9l-6 3z',
+    mp5sd: 'M2 6h10V4h13v2h4V5h8v4h-8V8h-6l2 6-4 1-2-7h-4l-1 6h-3l1-6H8l-6 4z',
+    ump45: 'M2 6h11V4h15v2h7v2h-9l1 6h-5l-1-6h-4l-1 6h-4l1-6H9l-7 4z',
+    p90: 'M3 7h5l4-3h17v2h5v2h-5l-4 6H8l-5-3z M13 9l-2 3h4l2-3z M20 9l-2 3h4l2-3z',
+    bizon: 'M1 6h11l2-2h15v2h8v2h-4v4H20l-1-2h-3l-1 5h-4l1-7H8l-7 4z',
+    nova: 'M1 7h9l4-1h24v2H28v2H17l-2 4h-4l1-4H8l-7 3z',
+    xm1014: 'M1 6h10l4-1h23v2H29v3H18l-2 5h-4l1-5H8l-7 3z',
+    mag7: 'M4 5h24v1h7v2h-7v2h-4v5h-5v-5h-4l-2 4H9l2-6H4z',
+    sawedoff: 'M3 7h10l4-2h16v3H23v3h-6l-2 4h-5l1-5H8l-5 3z',
+    m249: 'M1 6h10l4-2h13v2h5v1h6v2H28v5h-9V9h-3l-2 5h-3l1-5H8l-7 3z',
+    negev: 'M1 6h11l4-2h7V2h3v2h4v2h9v3H28l3 5h-3l-4-5h-1v5h-8l1-5h-3l-2 5H8l1-5H6l-5 3z',
+    deagle: 'M8 4h24v5H20l-2 2h-2l-2 5H8l2-7H8z M17 9l-1 2h2l1-2z',
+    usp_silencer: 'M7 5h16V4h14v4H20l-2 3h-3l-2 5H8l2-8H7z M16 8l-1 2h2l1-2z',
+    usp_silencer_off: 'M7 5h21v3h-8l-2 3h-3l-2 5H8l2-8H7z M16 8l-1 2h2l1-2z',
+    glock: 'M8 5h21v4H20l-2 2h-3l-2 5H8l2-7H8z M16 9l-1 1h2l1-1z',
+    hkp2000: 'M8 5h19l2 2v2h-9l-1 3h-4l-2 4H8l2-7H8z M16 9l-1 2h3l1-2z',
+    p250: 'M8 5h19v4h-8l-1 2h-3l-1 5H9l1-7H8z M16 9l-1 1h2l1-1z',
+    fiveseven: 'M7 5h23v4h-9l-2 3h-4l-2 4H8l2-7H7z M16 9l-1 2h3l1-2z',
+    tec9: 'M8 4h18v1h7v3h-9v4l2 3-4 1-3-8h-4l-2 8H8l2-8H8z',
+    cz75a: 'M7 5h22v3h-9l-2 3h-3l-2 5H8l2-8H7z M16 8l-1 2h2l1-2z',
+    elite: 'M2 4h15v3h-6l-2 2H7l-1 5H2l2-7H2z M20 3h17v3h-7l-2 2h-2l-1 6h-4l2-8h-3z',
+    revolver: 'M8 5h8V4h17v4H21l-1 3h-5l-2 5H8l2-7H8z M16 9l-1 1h4V9z',
+    taser: 'M7 5h17l1 1h4v4h-8l-2 2h-4l-2 4H8l2-7H7z M16 9l-1 2h3l1-2z M32 5h5l-3 4h3l-6 6 2-5h-3z',
+    knife: 'M8 4h2V3h2V2h3V1h5v1h3v1h2v1h2v1h1v1h1v1h-2v1h-1v2h-1v1h-1v1h-2v-2h-1V9h-1V8h-2V7h-2V6h-3V5H8z M12 4h5v1h3v1h2v1h1v1h1v2h1V8h-1V7h-1V6h-2V5h-2V4h-3V3h-2v1z M28 8h2v3h1v2h1v2h1v3h1v3h-1v2h-2v1h-4v-1h-2v-2h-1v-2h1v-2h1v-1h-1v-2h-1v-1h-2v-1h2v-1h1v-1h1V9h2z M27 18v1h-1v2h1v1h3v-1h1v-2h-1v-1z',
+    hegrenade: 'M17 5V2h5l2-2h4v4h-4l2 2 1 4-2 4-3 2h-5l-3-2-1-4 2-4z M25 1v2h2V1z M16 10l1 2 2 1v1l-3-1-1-3z',
+    flashbang: 'M17 2h6V1h3v2h-3v2l2 1v8l-2 2h-6l-2-2V6l2-1z M17 7v1h2V7z M21 7v1h2V7z M17 11v1h2v-1z M21 11v1h2v-1z',
+    smokegrenade: 'M16 1h7V0h4v3h-3v2l2 1v8l-2 2h-8l-2-2V6l2-1z M16 7v2h8V7z M16 12v1h8v-1z M24 1v1h2V1z',
+    decoy: 'M18 1h5v2h3v2h-4v2l2 1v6l-2 2h-4l-2-2V8l2-1V4h-1V2z M18 9v4h1V9z',
+    molotov: 'M23 0h3l-1 3 2 2-2 2-2-2-2 2 1 3-5 6h-5l-3-3 5-6h4l3-3-1-2 2-1 1 2z',
+    incgrenade: 'M16 1h8v2h3v2h-4v1l3 2v5l-2 3h-8l-2-3V8l3-2V3h-1z M16 10v2h8v-2z',
+    inferno: 'M20 0l3 5 1-2 4 5-1 4-4 4h-7l-4-4V8l4-4 1 3z M20 8l-3 4 3 3 3-3z',
+    c4: 'M11 5h18v10H11z M14 2h2v3h-2z M24 2h2v3h-2z M14 8v2h12V8z M15 12v1h2v-1z M19 12v1h2v-1z M23 12v1h2v-1z',
+    world: 'M20 1l10 14H10z M19 6v4h2V6z M19 11v2h2v-2z',
+    unknown: 'M15 5h10v2l-4 3h-2v-1l4-3h-8z M19 12h2v2h-2z'
+  };
+  var MODS = {
+    flashassist: 'M11 1h2v5h-2z M3 4l2-1 3 4-2 1z M21 4l-2-1-3 4 2 1z M8 9h8v2h2v9h-2v2H8v-2H6v-9h2z M10 12v6h4v-6z',
+    headshot: 'M2 8l4-4h7l4 4v3l2 2v2h-4v4H7v-3l-5-3z M10 8h3v3h-3z M19 6h5v2h-5z M19 10h3v2h-3z M18 2h2v3h-2z',
+    penetrated: 'M2 2h11v4H2z M2 8h5v4H2z M2 14h5v4H2z M2 20h11v3H2z M15 6l7 6-7 6v-4H9v-4h6z',
+    throughsmoke: 'M6 17a4 4 0 0 1-1-8 5 5 0 0 1 9-3 4 4 0 0 1 6 3 4 4 0 0 1-1 8H6zm0-2h13a2 2 0 1 0-1-4l-1 .5V10a2 2 0 0 0-3-2l-1 1-.5-1.3a3 3 0 0 0-5.7 2.1l.3 1.2H6a2 2 0 1 0 0 4zm1 4h13v2H7z',
+    noscope: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16z M8.5 7 12 10.5 15.5 7 17 8.5 13.5 12 17 15.5 15.5 17 12 13.5 8.5 17 7 15.5 10.5 12 7 8.5z',
+    attackerblind: 'M1 11l6-6h10l6 6v2l-6 6H7l-6-6z M4 12l4 4h8l4-4-4-4H8z M10 10h4v4h-4z M3 20 20 3l2 2L5 22z',
+    attackerinair: 'M2 18c4-1 5-4 6-7 2-5 7-7 14-7-2 3-5 5-9 6l7-1c-2 3-5 4-9 5l6-1c-2 3-5 4-8 4l4-1c-2 4-7 5-11 2z'
+  };
+  var MAPS = {
+    de_dust2: ['Dust II', 'dust-ii'], de_mirage: ['Mirage', 'mirage'], de_cache: ['Cache', 'cache'], de_anubis: ['Anubis', 'anubis'],
+    de_ancient: ['Ancient', 'ancient'], de_nuke: ['Nuke', 'nuke'], de_inferno: ['Inferno', 'inferno'], de_cbble: ['Cobblestone', 'cobblestone'],
+    de_overpass: ['Overpass', 'overpass'], de_train: ['Train', 'train'], de_vertigo: ['Vertigo', 'vertigo']
+  };
+  var pt = /^pt/i.test(navigator.language || '');
+  function tr(en, br) { return pt ? br : en; }
+  function $(id) { return document.getElementById(id); }
+  function text(id, v) { $(id).textContent = v; }
+  function add(parent, tag, value, cls) {
+    var n = document.createElement(tag);
+    if (value !== undefined && value !== null) n.textContent = value;
+    if (cls) n.className = cls;
+    parent.appendChild(n);
+    return n;
+  }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+  function sideClass(team) { return team === 'CT' ? 'ct' : team === 'T' ? 't' : ''; }
+  function svg(parent, path, box, cls) {
+    var ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
+    s.setAttribute('viewBox', box);
+    if (cls) s.setAttribute('class', cls);
+    p.setAttribute('fill-rule', 'evenodd');
+    p.setAttribute('d', path);
+    s.appendChild(p);
+    parent.appendChild(s);
+  }
+  function fit() {
+    document.documentElement.style.fontSize = Math.max(8, Math.min(window.innerWidth / 80, window.innerHeight / 42)) + 'px';
+  }
+  var PHASES = { idle: tr('Waiting', 'Aguardando'), warmup: tr('Warmup', 'Aquecimento'), live: tr('Live', 'Ao vivo'), over: tr('Match over', 'Fim de jogo') };
+
+  function team(side, s) {
+    var low = side.toLowerCase(), key = side === 'CT' ? 'Ct' : 'T', money = s.showHealthMoney, live = s.phase === 'live';
+    var label = (s.teamNames && s.teamNames[low]) || (side === 'CT' ? tr('Counter-Terrorists', 'Contra-terroristas') : tr('Terrorists', 'Terroristas'));
+    var list = s.players.filter(function (p) { return p.team === side; });
+    text('name' + key, label);
+    text('score' + key, s.score[low]);
+    var pips = $('alive' + key);
+    clear(pips);
+    list.forEach(function (p) { if (p.connected) add(pips, 'i', null, 'pip' + (p.alive ? '' : ' down')); });
+    var table = $('table' + key);
+    clear(table);
+    var head = add(table, 'tr');
+    add(head, 'th', label, low);
+    ['K', 'D', 'A', 'ADR', 'HS%', 'RTG'].concat(money ? ['$'] : []).forEach(function (c) { add(head, 'th', c, c === '$' ? 'money' : ''); });
+    list.forEach(function (p, i) {
+      var row = add(table, 'tr', null, live && !p.alive ? 'dead' : '');
+      var who = add(add(row, 'td'), 'div', null, 'who');
+      add(who, 'div', null, 'avatar ' + low).style.backgroundImage = 'url("' + ASSETS + 'agents/' + low + '-0' + (i % 5 + 1) + '.webp")';
+      var pn = add(who, 'div', null, 'pn'), name = add(pn, 'div', p.name);
+      if (p.bot) add(name, 'small', 'BOT');
+      if (live && money && typeof p.health === 'number') {
+        var hp = Math.max(0, Math.min(100, p.health));
+        add(add(pn, 'div', null, 'hp'), 'i', null, hp < 35 ? 'low' : '').style.width = hp + '%';
+      }
+      var r = p.lanRating, rated = typeof r === 'number';
+      add(row, 'td', p.kills, 'k');
+      add(row, 'td', p.deaths);
+      add(row, 'td', p.assists);
+      add(row, 'td', p.adr);
+      add(row, 'td', p.hsPercent + '%');
+      add(row, 'td', rated ? r.toFixed(2) : '-', rated && p.rounds >= 2 ? (r >= 1.15 ? 'pos' : r < 0.85 ? 'neg' : '') : '');
+      if (money) add(row, 'td', typeof p.money === 'number' ? '$' + p.money : '-', 'money');
+    });
+    if (!list.length) add(add(table, 'tr'), 'td', tr('No players', 'Sem jogadores'), 'none').colSpan = money ? 8 : 7;
+    return list.length;
+  }
+
+  function rounds(s) {
+    var box = $('rounds'), max = s.maxRounds || 24, half = Math.max(1, Math.floor(max / 2)), won = {}, i;
+    var ot = Math.max(1, Math.floor((s.otMaxRounds || 6) / 2));
+    s.rounds.forEach(function (r) { won[r.round] = r.winner; });
+    var total = Math.max(half * 2, s.rounds.length + (s.phase === 'live' ? 1 : 0));
+    clear(box);
+    // Long overtimes: only the latest rounds fit on the line.
+    for (i = Math.max(1, total - 41); i <= total; i++) {
+      var gap = i === half + 1 || (i > half * 2 && (i - half * 2 - 1) % ot === 0);
+      add(box, 'i', null, 'slot ' + sideClass(won[i]) + (gap ? ' half' : '') + (s.phase === 'live' && i === s.round ? ' now' : ''));
+    }
+  }
+
+  function kills(s) {
+    var feed = $('feed'), list = null, round;
+    clear(feed);
+    // Newest first, one line per round.
+    s.killFeed.slice(0, 12).forEach(function (k) {
+      if (!list || k.round !== round) {
+        round = k.round;
+        var group = add(feed, 'div', null, 'group');
+        add(group, 'h3', typeof round === 'number' ? 'Round ' + round : tr('Warmup', 'Aquecimento'));
+        list = add(group, 'div', null, 'list');
+      }
+      var row = add(list, 'div', null, 'kill'), w = String(k.weapon).toLowerCase().replace(/^weapon_/, '');
+      if (/^(knife|bayonet)/.test(w)) w = 'knife';
+      if (w === 'planted_c4') w = 'c4';
+      add(row, 'span', k.attacker, sideClass(k.attackerTeam));
+      var flags = k.flags || [];
+      if (flags.indexOf('attackerinair') >= 0) svg(row, MODS.attackerinair, '0 0 24 24', 'mod attackerinair');
+      if (ICONS.hasOwnProperty(w)) svg(row, ICONS[w], w === 'knife' ? '7 0 28 25' : '0 0 40 16');
+      else add(row, 'em', w);
+      Object.keys(MODS).forEach(function (f) {
+        if (f !== 'attackerinair' && (flags.indexOf(f) >= 0 || (f === 'headshot' && k.headshot))) svg(row, MODS[f], '0 0 24 24', 'mod ' + f);
+      });
+      add(row, 'span', k.victim, sideClass(k.victimTeam));
+    });
+    if (!s.killFeed.length) add(feed, 'div', tr('No kills yet', 'Nenhuma kill ainda'), 'muted');
+  }
+
+  var shown = {};
+  /** Rebuilding the page is slow on a TV: each part is redrawn only when its data changes. */
+  function changed(part, data) {
+    var key = JSON.stringify(data);
+    if (shown[part] === key) return false;
+    shown[part] = key;
+    return true;
+  }
+
+  function render(s) {
+    if (changed('hero', [s.map, s.phase, s.round, s.knife, s.bomb])) hero(s);
+    boards(s);
+  }
+
+  function hero(s) {
+    var m = MAPS.hasOwnProperty(s.map) ? MAPS[s.map] : null;
+    text('map', m ? m[0] : s.map || tr('Waiting for the server...', 'Aguardando o servidor...'));
+    $('hero').style.backgroundImage = m ? 'url("' + ASSETS + 'maps/' + m[1] + '.webp")' : 'none';
+    var phase = PHASES[s.phase] || s.phase, cls = s.phase;
+    text('round', s.phase === 'idle' ? '-' : s.phase === 'over' ? 'Final' : 'Round ' + s.round);
+    if (s.knife) {
+      var choose = s.knife.phase === 'choose';
+      text('round', choose ? s.knife.winner + tr(' won the knife', ' venceu a faca') : tr('Knife round', 'Round faca'));
+      phase = choose ? tr('Choosing side', 'Escolhendo lado') : tr('Knives only', 'Só faca');
+      cls = 'knife';
+    }
+    text('phase', phase);
+    $('phase').className = 'tag ' + cls;
+    text('bomb', s.bomb.planted ? tr('Bomb', 'Bomba') + (s.bomb.site ? ' ' + s.bomb.site : '') : '');
+  }
+
+  function boards(s) {
+    var sides = { CT: 0, T: 0 };
+    s.players.forEach(function (p) { if (p.team in sides) sides[p.team]++; });
+    $('boards').className = 'boards' + (Math.max(sides.CT, sides.T) > 5 ? ' many' : '');
+    ['CT', 'T'].forEach(function (side) {
+      var low = side.toLowerCase(), mine = s.players.filter(function (p) { return p.team === side; });
+      if (changed(side, [mine, s.score[low], s.teamNames && s.teamNames[low], s.showHealthMoney, s.phase])) team(side, s);
+    });
+    if (changed('rounds', [s.rounds, s.round, s.phase, s.maxRounds, s.otMaxRounds])) rounds(s);
+    if (changed('kills', s.killFeed)) kills(s);
+  }
+
+  function connected(ok) {
+    if (!changed('conn', ok)) return;
+    text('conn', ok ? tr('Connected', 'Conectado') : tr('Reconnecting...', 'Reconectando...'));
+    $('dot').className = 'dot' + (ok ? ' on' : '');
+  }
+  function show(json) {
+    try { render(JSON.parse(json)); connected(true); } catch (e) { connected(false); }
+  }
+  /** Reads the scoreboard once a second, `times` times, then goes back to the stream. */
+  function poll(times) {
+    var x = new XMLHttpRequest();
+    x.open('GET', '/api/live?t=' + new Date().getTime());
+    x.timeout = 8000;
+    x.onloadend = function () {
+      if (x.status === 200) show(x.responseText); else connected(false);
+      setTimeout(function () { if (times > 1) poll(times - 1); else connect(); }, 1000);
+    };
+    x.send();
+  }
+  /** Pushed by the server on every change. */
+  function connect() {
+    if (!window.EventSource) return poll(Infinity);
+    var es = new EventSource('/api/live/stream');
+    es.onopen = function () { connected(true); };
+    es.onmessage = function (e) { show(e.data); };
+    es.onerror = function () {
+      connected(false);
+      // It reconnects by itself, except after a refusal (too many open pages).
+      if (es.readyState === 2) poll(20);
+    };
+  }
+  // ?debug: how fast this TV draws.
+  if (/[?&]debug/.test(location.search)) (function () {
+    var n = 0, worst = 0, prev = Date.now(), t0 = prev, draw = [], inner = render;
+    render = function (s) { var a = Date.now(); inner(s); draw.push(Date.now() - a); };
+    (function frame() {
+      var now = Date.now();
+      n++; worst = Math.max(worst, now - prev); prev = now;
+      if (now - t0 >= 3000) {
+        document.querySelector('.conn').textContent = Math.round(n * 1000 / (now - t0)) + ' fps, pior quadro ' + worst + ' ms, desenho ' + draw.slice(-8).join('/') + ' ms';
+        n = worst = 0; t0 = now;
+      }
+      requestAnimationFrame(frame);
+    }());
+  }());
+  fit();
+  window.addEventListener('resize', fit);
+  text('conn', tr('Connecting...', 'Conectando...'));
+  connect();
+}());
+</script>
+</body>
+</html>

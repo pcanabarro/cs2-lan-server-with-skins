@@ -89,7 +89,7 @@ if (!app.requestSingleInstanceLock()) {
 
     const httpApp = createApp({
       settings,
-      live: liveEnabled ? { port: livePort, match: live.match, setHooks: live.setHooks, getVeto: live.getVeto, recordResult: live.recordResult, setResult: live.setResult, vetoHost: live.vetoHost, teamNames: live.teamNames, setKnife: live.setKnife, setKnifeStart: live.setKnifeStart } : undefined,
+      live: liveEnabled ? { port: livePort, match: live.match, setHooks: live.setHooks, refreshStats: live.refreshStats, getVeto: live.getVeto, recordResult: live.recordResult, setResult: live.setResult, vetoHost: live.vetoHost, teamNames: live.teamNames, setKnife: live.setKnife, setKnifeStart: live.setKnifeStart } : undefined,
       publicIp,
       serverInfo,
       archiveIntervalMs: 20_000,

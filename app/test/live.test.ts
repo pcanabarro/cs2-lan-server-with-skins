@@ -29,6 +29,13 @@ describe('log parser', () => {
     expect(e.victim).toMatchObject({ name: 'Bot Kelvin', steamId: 'BOT', team: 'T' });
   });
 
+  it('reads several flags from one pair of brackets, as CS2 writes them', () => {
+    const line = '12/18/2026 - 14:28:34.123 - "nitron<2><[U:1:1001]><CT>" [-1045 -693 129] killed "Solman<0><BOT><TERRORIST>" [-533 -754 114] with "usp_silencer"';
+    expect(parseLogLine(`${line} (headshot penetrated)`)).toMatchObject({ type: 'kill', headshot: true, flags: ['headshot', 'penetrated'] });
+    expect(parseLogLine(`${line} (headshot) (throughsmoke)`)).toMatchObject({ headshot: true, flags: ['headshot', 'throughsmoke'] });
+    expect(parseLogLine(line)).toMatchObject({ headshot: false, flags: [] });
+  });
+
   it('parses damage, assists, team switches, money and round results', () => {
     expect(parseLogLine(ts(`${A} ${POS} attacked ${C} ${POS} with "m4a1" (damage "27") (damage_armor "3") (health "73") (armor "97") (hitgroup "chest")`)))
       .toMatchObject({ type: 'damage', damage: 27, health: 73, hitgroup: 'chest' });
@@ -532,5 +539,79 @@ describe('remote admin', () => {
     const { isSkinsHost } = await import('../src/server/live.js');
     for (const host of ['skin', 'skin.lan', 'skin.local', 'SKINS.local:80']) expect(isSkinsHost(host)).toBe(true);
     for (const host of ['lan', 'lan.local', '192.168.0.105', 'skin.lan.evil.com', undefined]) expect(isSkinsHost(host)).toBe(false);
+  });
+});
+
+describe('late joiners, team names and flash assists', () => {
+  const lines = (...msgs: string[]) => msgs.map(ts).join('\n');
+  const started = (clock: { t: number }) => {
+    const m = new MatchState(() => clock.t);
+    m.reset('de_dust2', 'competitive');
+    m.ingest(lines('World triggered "Match_Start" on "de_dust2"', `${A} entered the game`, `${B} entered the game`, 'World triggered "Round_Start"'));
+    return m;
+  };
+  const alive = (m: MatchState, name: string) => m.snapshot().players.find((p) => p.name === name)?.alive;
+
+  it('shows who joins a running round as dead until the next one', () => {
+    const m = started({ t: 1000 });
+    expect(alive(m, 'Nitron')).toBe(true);
+    m.ingest(lines('"Late<9><[U:1:1009]><>" entered the game'));
+    m.ingest(lines('"Late<9><[U:1:1009]>" switched from team <Unassigned> to <CT>'));
+    expect(alive(m, 'Late')).toBe(false);
+    m.ingest(lines('World triggered "Round_Start"'));
+    expect(alive(m, 'Late')).toBe(true);
+  });
+
+  it('keeps players alive when they join between rounds', () => {
+    const m = started({ t: 1000 });
+    m.ingest(lines('Team "CT" triggered "SFUI_Notice_CTs_Win" (CT "1") (T "0")', '"Late<9><[U:1:1009]>" switched from team <Unassigned> to <CT>'));
+    expect(alive(m, 'Late')).toBe(true);
+  });
+
+  it('follows the radar only when it disagrees for a while', () => {
+    const clock = { t: 1000 };
+    const m = started(clock);
+    const frame = [{ userId: 2, alive: true }, { userId: 3, alive: false }];
+    m.syncAlive('de_dust2', frame);
+    clock.t += 500;
+    m.syncAlive('de_dust2', frame);
+    expect(alive(m, 'Bot Kelvin')).toBe(true);
+    clock.t += 1200;
+    m.syncAlive('de_dust2', frame);
+    expect(alive(m, 'Bot Kelvin')).toBe(false);
+    expect(alive(m, 'Nitron')).toBe(true);
+    // Missing from the frame = no body. Another map or an empty frame says nothing.
+    for (const [map, f] of [['de_nuke', [{ userId: 3, alive: true }]], ['de_dust2', []]] as const) {
+      m.syncAlive(map, f); clock.t += 5000; m.syncAlive(map, f);
+    }
+    expect(alive(m, 'Nitron')).toBe(true);
+    m.syncAlive('de_dust2', [{ userId: 3, alive: true }]); clock.t += 1600; m.syncAlive('de_dust2', [{ userId: 3, alive: true }]);
+    expect(alive(m, 'Nitron')).toBe(false);
+    expect(alive(m, 'Bot Kelvin')).toBe(true);
+  });
+
+  it('marks the kill of a flash assist, logged before or after it', () => {
+    const clock = { t: 1000 };
+    const m = started(clock);
+    const kill = `${A} ${POS} killed ${B} ${POS} with "ak47" (throughsmoke)`;
+    const flash = `${C} flash-assisted killing ${B}`;
+    m.ingest(lines(kill, flash));
+    expect(m.snapshot().killFeed[0].flags).toEqual(['throughsmoke', 'flashassist']);
+    clock.t += 60_000;
+    m.ingest(lines(flash, kill));
+    expect(m.snapshot().killFeed[0].flags).toEqual(['throughsmoke', 'flashassist']);
+    clock.t += 60_000;
+    m.ingest(lines(kill));
+    expect(m.snapshot().killFeed[0].flags).toEqual(['throughsmoke']);
+  });
+
+  it('shows the team names set in the game when there is no series', () => {
+    const live = createLiveApp({ port: 0, token: 't', liveUiDir: '.' } as Parameters<typeof createLiveApp>[0]);
+    live.match.reset('de_dust2');
+    expect(live.teamNames()).toBeNull();
+    live.match.ingest(lines('MatchStatus: Team playing "CT": Time <b>A</b>', 'MatchStatus: Team playing "TERRORIST": Time B'));
+    expect(live.teamNames()).toEqual({ ct: 'Time bAb', t: 'Time B' });
+    live.match.ingest(lines('MatchStatus: Team playing "CT": Time B', 'MatchStatus: Team "TERRORIST" is unset.'));
+    expect(live.teamNames()).toEqual({ ct: 'Time B', t: 'Terrorists' });
   });
 });

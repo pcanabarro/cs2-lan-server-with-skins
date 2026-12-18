@@ -257,6 +257,25 @@ async function setDemoValid(d, valid) {
     await loadMatches();
 }
 
+/** Public switch of a match card: on = listed on the public page (Matches tab and Stats). */
+function publicSwitch(m) {
+    const btn = el('button', 'Public', 'switch public-switch');
+    btn.type = 'button';
+    btn.setAttribute('role', 'switch');
+    btn.setAttribute('aria-checked', String(m.public));
+    btn.title = 'Show this match on the public page: Matches tab and Stats';
+    btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        const r = await api('POST', `/api/matches/${encodeURIComponent(m.id)}/public`, { public: !m.public }).catch(() => ({ error: 'Backend not reachable' }));
+        btn.disabled = false;
+        log(r.message ?? r.error, r.success ? 'success' : 'error');
+        if (!r.success) return alert(r.message ?? r.error);
+        m.public = !m.public;
+        btn.setAttribute('aria-checked', String(m.public));
+    });
+    return btn;
+}
+
 /** A demo the host marked as a real match: no stats (no backups, no log), just map, time and the demo. */
 function renderDemoMatch(d) {
     const card = el('article', undefined, 'match');
@@ -356,7 +375,7 @@ function renderMatch(m) {
     const actions = el('div', undefined, 'match-actions');
     if (m.demos.length === 0) actions.append(el('span', 'No demo for this match', 'muted'));
     m.demos.forEach((d) => actions.append(demoLink(d, m.demos.length === 1 ? `Download demo · ${demoDetails(d)}` : undefined)));
-    actions.append(el('span', undefined, 'spacer'), trash);
+    actions.append(el('span', undefined, 'spacer'), publicSwitch(m), trash);
     if (m.rounds.length === 0) {
         card.append(actions);
         return card;

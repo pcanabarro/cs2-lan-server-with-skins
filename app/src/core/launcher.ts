@@ -1,3 +1,4 @@
+import { parseLogLine } from './live/parser.js';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -126,6 +127,35 @@ try {
 /** Linux: the server's console output (no console window there). */
 export function consoleLogFile(paths: ServerPaths): string {
   return path.join(paths.serverDir, 'lan-host', 'cs2-console.log');
+}
+
+/** The map being warmed up, from the server's console log. Null when a match is on, is over, or the log does not say. */
+export function warmupMap(log: string): string | null {
+  let map: string | null = null;
+  let warmup = false;
+  for (const line of log.split(/\r?\n/)) {
+    if (!/^L \d/.test(line) && !/^(?:Loading|Started) map/.test(line)) continue;
+    const e = parseLogLine(line);
+    if (!e) continue;
+    if ((e.type === 'map' || e.type === 'match_start') && e.map) map = e.map;
+    if (e.type === 'warmup_start') warmup = true;
+    else if (['map', 'match_start', 'round_start', 'team_win', 'game_over'].includes(e.type)) warmup = false;
+  }
+  return warmup ? map : null;
+}
+
+/** Reads the end of the console log of the running server (Linux only: on Windows it has its own window). */
+export async function readWarmupMap(paths: ServerPaths): Promise<string | null> {
+  const fh = await fs.open(consoleLogFile(paths), 'r').catch(() => null);
+  if (!fh) return null;
+  try {
+    const { size } = await fh.stat();
+    const tail = Buffer.alloc(Math.min(size, 2 * 1024 ** 2));
+    const { bytesRead } = await fh.read(tail, 0, tail.length, size - tail.length);
+    return warmupMap(tail.toString('utf8', 0, bytesRead));
+  } finally {
+    await fh.close();
+  }
 }
 
 /** Linux: start the native server detached (own session), output to lan-host/cs2-console.log. */

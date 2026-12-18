@@ -253,10 +253,20 @@ export async function syncMatchArchive(paths: ServerPaths): Promise<SyncResult> 
   const seen = new Set([...matches.flatMap((m) => m.rounds.map((r) => `${r.round}@${r.time}`)), ...deleted.rounds]);
   const dirty = new Set<MatchRecord>();
   const result: SyncResult = { archived: 0, newMatches: [] };
+  let deletedChanged = false;
 
   for (const { file, info } of backups) {
     if (seen.has(`${info.round}@${info.time}`)) continue;
     let match = pickMatch(matches, info);
+    // Deleted while being played: its next rounds must not bring it back (or join an older match).
+    const gone = deleted.open.find((d) => d.map === info.map && info.round === d.round + 1 && info.time >= d.lastAt && info.time - d.lastAt <= MATCH_GAP_MS);
+    if (gone && (!match || match.startedAt <= gone.startedAt)) {
+      Object.assign(gone, { round: info.round, lastAt: info.time });
+      deleted.rounds.push(`${info.round}@${info.time}`);
+      seen.add(`${info.round}@${info.time}`);
+      deletedChanged = true;
+      continue;
+    }
     if (!match) {
       match = { id: makeMatchId(info.time, info.map), map: info.map, startedAt: info.time, lastAt: info.time, rounds: [], score: info.score, players: info.players };
       matches.push(match);
@@ -281,6 +291,7 @@ export async function syncMatchArchive(paths: ServerPaths): Promise<SyncResult> 
     dirty.add(match);
     result.archived++;
   }
+  if (deletedChanged) await writeDeleted(paths, deleted);
   for (const m of dirty) {
     await writeMatch(root, m);
   }
@@ -340,6 +351,8 @@ export function assignDemos(matches: Pick<MatchRecord, 'id' | 'map' | 'startedAt
 export type DemoSummary = { name: string; size: number; time: number; map: string | null; valid?: boolean } & DemoInfo;
 
 export interface MatchSummary extends MatchRecord {
+  /** Listed on the public page (Matches tab, Stats match picker). */
+  public: boolean;
   demos: DemoSummary[];
 }
 
@@ -411,6 +424,8 @@ interface DeletedList {
   ids: string[];
   /** "round@time" keys of their backups (the archiver must not re-import them). */
   rounds: string[];
+  /** Last round of each deleted match: the ones that follow belong to it too (deleted while being played). */
+  open: { map: string; startedAt: number; lastAt: number; round: number }[];
 }
 
 function deletedFile(paths: ServerPaths): string {
@@ -420,26 +435,107 @@ function deletedFile(paths: ServerPaths): string {
 async function readDeleted(paths: ServerPaths): Promise<DeletedList> {
   try {
     const d = JSON.parse(await fs.readFile(deletedFile(paths), 'utf8')) as Partial<DeletedList>;
-    return { ids: Array.isArray(d.ids) ? d.ids : [], rounds: Array.isArray(d.rounds) ? d.rounds : [] };
+    return { ids: Array.isArray(d.ids) ? d.ids : [], rounds: Array.isArray(d.rounds) ? d.rounds : [], open: Array.isArray(d.open) ? d.open : [] };
   } catch {
-    return { ids: [], rounds: [] };
+    return { ids: [], rounds: [], open: [] };
   }
 }
 
-/** Removes a match from the archive for good. Returns false when it does not exist. */
+async function writeDeleted(paths: ServerPaths, deleted: DeletedList): Promise<void> {
+  const KEEP = 500;
+  const list: DeletedList = { ids: [...new Set(deleted.ids)].slice(-KEEP), rounds: [...new Set(deleted.rounds)].slice(-KEEP * 30), open: deleted.open.slice(-20) };
+  await fs.mkdir(path.dirname(deletedFile(paths)), { recursive: true });
+  await fs.writeFile(`${deletedFile(paths)}.tmp`, JSON.stringify(list, null, 2));
+  await fs.rename(`${deletedFile(paths)}.tmp`, deletedFile(paths));
+}
+
+export async function isDeletedMatch(paths: ServerPaths, id: string): Promise<boolean> {
+  return (await readDeleted(paths)).ids.includes(id);
+}
+
+/** Removes a match from the archive for good, with the log record hidden behind it. Returns false when it does not exist. */
 export async function deleteMatch(paths: ServerPaths, id: string): Promise<boolean> {
   if (!isMatchId(id)) return false;
   const dir = path.join(matchesDir(paths), id);
-  const match = await readMatch(dir);
+  const match = linkMatchStats(await readMatches(paths)).find((m) => m.id === id);
   if (!match) return false;
   const deleted = await readDeleted(paths);
-  const KEEP = 500;
-  deleted.ids = [...new Set([...deleted.ids, id])].slice(-KEEP);
-  deleted.rounds = [...new Set([...deleted.rounds, ...match.rounds.map((r) => `${r.round}@${r.time}`)])].slice(-KEEP * 30);
-  await fs.mkdir(path.dirname(deletedFile(paths)), { recursive: true });
-  await fs.writeFile(deletedFile(paths), JSON.stringify(deleted, null, 2));
+  deleted.ids.push(id);
+  if (match.statsId) deleted.ids.push(match.statsId);
+  deleted.rounds.push(...match.rounds.map((r) => `${r.round}@${r.time}`));
+  const last = match.rounds.at(-1);
+  if (last) deleted.open.push({ map: match.map, startedAt: match.startedAt, lastAt: match.lastAt, round: last.round });
+  await writeDeleted(paths, deleted);
   await fs.rm(dir, { recursive: true, force: true });
+  if (match.statsId) await fs.rm(path.join(matchesDir(paths), match.statsId), { recursive: true, force: true });
+  await setMatchPublic(paths, match, false);
   return true;
+}
+
+// ---------- public matches ----------
+
+/**
+ * Matches the host shows on the public page. Kept apart from match.json, which is rewritten at every round
+ * (and replaced when a CS2 backup record takes over from the log record).
+ */
+function publicMatchesFile(paths: ServerPaths): string {
+  return path.join(paths.serverDir, 'lan-host', 'public-matches.json');
+}
+
+export async function readPublicMatches(paths: ServerPaths): Promise<Set<string>> {
+  try {
+    const ids = JSON.parse(await fs.readFile(publicMatchesFile(paths), 'utf8')) as unknown;
+    return new Set(Array.isArray(ids) ? ids.filter(isMatchId) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/** A backup record also counts when it was marked under the id of its log record. */
+export const isPublicMatch = (m: Pick<MatchRecord, 'id' | 'statsId'>, ids: ReadonlySet<string>): boolean =>
+  ids.has(m.id) || (m.statsId !== undefined && ids.has(m.statsId));
+
+/** A cut demo (server crash) is never closed: quiet for this long, it is no longer being recorded. */
+const DEMO_QUIET_MS = 10 * 60 * 1000;
+
+export interface PublicDemo { name: string; size: number; durationSec: number | null }
+
+/**
+ * Demos friends may download, by match id: public matches only, and never one still being recorded (it would show
+ * the match in progress) or written after `before` (spectator delay).
+ */
+export async function listPublicDemos(paths: ServerPaths, before = Infinity, now = Date.now()): Promise<Map<string, PublicDemo[]>> {
+  const [all, demos, publicIds] = await Promise.all([readMatches(paths), listDemos(paths, Infinity), readPublicMatches(paths)]);
+  const matches = dropDuplicateLogMatches(all);
+  const byMatch = assignDemos(matches, demos);
+  const out = new Map<string, PublicDemo[]>();
+  for (const m of matches) {
+    if (!isPublicMatch(m, publicIds) || m.lastAt > before) continue;
+    const list: PublicDemo[] = [];
+    for (const d of byMatch.get(m.id) ?? []) {
+      const { durationSec, complete } = await readDemoInfo(d);
+      if (d.mtime <= before && (complete || now - d.mtime > DEMO_QUIET_MS)) list.push({ name: d.name, size: d.size, durationSec });
+    }
+    if (list.length) out.set(m.id, list);
+  }
+  return out;
+}
+
+/** One change at a time: two quick clicks must not overwrite each other. */
+let publicWrites: Promise<unknown> = Promise.resolve();
+export function setMatchPublic(paths: ServerPaths, match: Pick<MatchRecord, 'id' | 'statsId'>, isPublic: boolean): Promise<void> {
+  const write = publicWrites.then(async () => {
+    const ids = await readPublicMatches(paths);
+    if (isPublicMatch(match, ids) === isPublic) return;
+    if (isPublic) ids.add(match.id);
+    else for (const id of [match.id, match.statsId]) if (id) ids.delete(id);
+    const file = publicMatchesFile(paths);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(`${file}.tmp`, JSON.stringify([...ids].sort(), null, 2));
+    await fs.rename(`${file}.tmp`, file);
+  });
+  publicWrites = write.catch(() => undefined);
+  return write;
 }
 
 /** Demos the host marked as real matches (short ones are hidden as tests by default). */
@@ -465,7 +561,7 @@ export async function setDemoValid(paths: ServerPaths, name: string, valid: bool
 }
 
 export async function listMatchHistory(paths: ServerPaths): Promise<{ matches: MatchSummary[]; otherDemos: DemoSummary[] }> {
-  const [all, demos, flags] = await Promise.all([readMatches(paths), listDemos(paths, Infinity), readDemoFlags(paths)]);
+  const [all, demos, flags, publicIds] = await Promise.all([readMatches(paths), listDemos(paths, Infinity), readDemoFlags(paths), readPublicMatches(paths)]);
   const matches = dropDuplicateLogMatches(all);
   const byMatch = assignDemos(matches, demos);
   const infos = new Map(await Promise.all(demos.map(async (d) => [d, await readDemoInfo(d)] as const)));
@@ -477,7 +573,7 @@ export async function listMatchHistory(paths: ServerPaths): Promise<{ matches: M
     return { name: d.name, size: d.size, time: parsed?.time ?? d.mtime, map: parsed?.map ?? null, ...info, test: inMatch || valid ? false : info.test, valid };
   };
   return {
-    matches: matches.map((m) => ({ ...m, demos: (byMatch.get(m.id) ?? []).map((d) => slim(d, true)) })),
+    matches: matches.map((m) => ({ ...m, public: isPublicMatch(m, publicIds), demos: (byMatch.get(m.id) ?? []).map((d) => slim(d, true)) })),
     otherDemos: (byMatch.get('') ?? []).map((d) => slim(d, false)),
   };
 }

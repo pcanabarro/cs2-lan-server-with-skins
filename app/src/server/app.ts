@@ -6,7 +6,7 @@ import QRCode from 'qrcode';
 import type { MatchState } from '../core/live/match.js';
 import { findDemo, listDemos } from '../core/demos.js';
 import { applyAutoFixes, applyFix, runDoctor, type CheckResult } from '../core/doctor.js';
-import { GAME_MODES, isGameMode, launchServer, type GameMode, type NetworkMode } from '../core/launcher.js';
+import { GAME_MODES, isGameMode, launchServer, type GameMode, type NetworkMode, readWarmupMap } from '../core/launcher.js';
 import { loadManifest, type LoadedManifest } from '../core/manifest.js';
 import { IS_LINUX, isAbsoluteServerDir, serverPaths } from '../core/paths.js';
 import { isSkinsPluginActive, readInstallMarker } from '../core/plugins.js';
@@ -18,7 +18,7 @@ import { readInstalledCs2, type SteamcmdProgress } from '../core/steamcmd.js';
 import { lanAddresses, liveUrls } from './live.js';
 import { freeDiskBytes } from '../core/system.js';
 import { FULL_INSTALL_BYTES } from '../core/doctor.js';
-import { archivedRoundPath, deleteMatch, dropDuplicateLogMatches, isMatchId, listMatchHistory, parseBackup, readMatches, RESTORE_FILE, saveLogMatch, setDemoValid, stageRestore, syncMatchArchive } from '../core/matches.js';
+import { archivedRoundPath, deleteMatch, dropDuplicateLogMatches, isMatchId, linkMatchStats, listMatchHistory, listPublicDemos, parseBackup, readMatches, RESTORE_FILE, saveLogMatch, setDemoValid, setMatchPublic, stageRestore, syncMatchArchive } from '../core/matches.js';
 import { deleteStatsFor, loadStats, loadUnfinishedStats, saveMatchStats } from '../core/stats.js';
 import type { PublicHooks, SavedVeto } from './live.js';
 import { seriesProgress, type TeamIndex, type VetoState } from '../core/veto.js';
@@ -56,6 +56,8 @@ export interface AppContext {
     port: number;
     match: MatchState;
     setHooks?: (hooks: PublicHooks) => void;
+    /** Drops the cached public stats after the match list changed. */
+    refreshStats?: () => void;
     getVeto?: () => VetoState | null;
     recordResult?: (map: string, score: { ct: number; t: number }) => boolean;
     setResult?: (index: number, winner: TeamIndex | null | undefined) => string | null;
@@ -539,6 +541,12 @@ export function createApp(ctx: AppContext) {
     if (match.snapshot().phase === 'idle') void (async () => {
       const p = await paths();
       if ((await findDedicatedServers(p)).length === 0) return;
+      // Still warming up: show it now instead of waiting for the match to start.
+      const warmup = process.platform === 'linux' ? await readWarmupMap(p) : null;
+      if (warmup) {
+        if (match.snapshot().phase === 'idle') match.reset(warmup);
+        return;
+      }
       const saved = await loadUnfinishedStats(p);
       if (saved) match.offerResume(saved);
     })().catch((err: Error) => console.error(`Match resume: ${err.message}`));
@@ -558,6 +566,8 @@ export function createApp(ctx: AppContext) {
         await syncArchive();
         return loadStats(await paths(), before);
       },
+      publicDemos: async (before) => listPublicDemos(await paths(), before),
+      demoFile: async (name) => findDemo(await paths(), name),
       saveVeto: async (veto) => {
         const file = path.join((await paths()).serverDir, 'lan-host', 'veto.json');
         if (!veto) return void (await fs.rm(file, { force: true }));
@@ -906,17 +916,32 @@ export function createApp(ctx: AppContext) {
     res.json(demos.map((d) => ({ name: d.name, date: new Date(d.mtime).toLocaleString(), sizeMb: +(d.size / 1048576).toFixed(1) })));
   }));
 
+  /** Shows a match on the public page (Matches tab, Stats match picker) or hides it again. */
+  app.post('/api/matches/:id/public', wrap(async (req, res) => {
+    const id = String(req.params.id);
+    const isPublic = req.body?.public;
+    if (!isMatchId(id) || typeof isPublic !== 'boolean') return res.status(400).json({ success: false, error: 'Invalid match' });
+    const p = await paths();
+    const record = dropDuplicateLogMatches(await readMatches(p)).find((m) => m.id === id);
+    if (!record) return res.status(404).json({ success: false, error: 'Match not found' });
+    await setMatchPublic(p, record, isPublic);
+    ctx.live?.refreshStats?.();
+    res.json({ success: true, message: isPublic ? 'Match shown on the public page.' : 'Match hidden from the public page.' });
+  }));
+
   /** Deletes a match from the history; with demos: true also its demo files. */
   app.delete('/api/matches/:id', wrap(async (req, res) => {
     const id = String(req.params.id);
     if (!isMatchId(id)) return res.status(400).json({ success: false, error: 'Invalid match' });
     const p = await paths();
     await archiving;
-    const all = await readMatches(p);
+    const all = linkMatchStats(await readMatches(p));
     const record = all.find((m) => m.id === id);
-    if (record) await deleteStatsFor(p, record, all);
+    // The log record of the same match goes with it (deleteMatch): it does not keep the stats alive.
+    if (record) await deleteStatsFor(p, record, all.filter((m) => m.id !== record.statsId));
     const demos = req.body?.demos === true ? ((await listMatchHistory(p)).matches.find((m) => m.id === id)?.demos ?? []) : [];
     if (!(await deleteMatch(p, id))) return res.status(404).json({ success: false, error: 'Match not found' });
+    ctx.live?.refreshStats?.();
     const failed = await deleteDemoFiles(p, demos.map((d) => d.name));
     res.json({
       success: failed.length === 0,
@@ -930,6 +955,7 @@ export function createApp(ctx: AppContext) {
     if (!(await findDemo(p, name))) return res.status(404).json({ success: false, error: 'Demo not found' });
     const failed = await deleteDemoFiles(p, [name]);
     if (!failed.length) await setDemoValid(p, name, false);
+    ctx.live?.refreshStats?.();
     res.json(failed.length ? { success: false, error: 'The demo could not be removed (the server may still be recording it).' } : { success: true, message: 'Demo deleted.' });
   }));
 

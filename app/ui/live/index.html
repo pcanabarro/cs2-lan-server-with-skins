@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#141414">
     <title>PixelLan Server</title>
+    <!-- Old browsers (smart TVs) cannot parse our scripts: send them to the ES5 scoreboard. Keep this line ES5. -->
+    <script>try { new Function('a?.b ?? c'); if (!window.fetch) throw 0; } catch (e) { location.replace('/live-assets/tv.html'); }</script>
     <link rel="icon" type="image/svg+xml" href="/live-assets/assets/logo.svg">
     <link rel="stylesheet" href="/live-assets/live.css">
     <link rel="stylesheet" href="/live-assets/assets/mirage-animada.css">
@@ -22,6 +24,7 @@
         </div>
         <nav class="tabs" role="tablist">
             <a href="#score" class="tab" data-tab="score" role="tab">Scoreboard</a>
+            <a href="#matches" class="tab" data-tab="matches" role="tab">Matches</a>
             <a href="#stats" class="tab" data-tab="stats" role="tab">Stats</a>
             <a href="#veto" class="tab" data-tab="veto" role="tab">Veto <span class="tab-dot" id="vetoDot" hidden></span></a>
         </nav>
@@ -115,12 +118,24 @@
         </main>
     </section>
 
+    <!-- ===================== MATCHES (the ones the host made public) ===================== -->
+    <section class="view" id="view-matches" hidden>
+        <div class="view-head">
+            <div>
+                <h1>Matches</h1>
+                <p class="muted">Matches the host made public. Click one for the details and the demo.</p>
+            </div>
+        </div>
+        <p class="empty-state" id="matchesEmpty" hidden></p>
+        <div class="history" id="matchesList"></div>
+    </section>
+
     <!-- ===================== STATS ===================== -->
     <section class="view" id="view-stats" hidden>
         <div class="view-head">
             <div>
                 <h1>Stats</h1>
-                <p class="muted" id="statsSub">Every match played on this server.</p>
+                <p class="muted" id="statsSub">Matches the host made public.</p>
             </div>
             <label class="toggle"><input type="checkbox" id="showBots"> Show bots</label>
         </div>
@@ -246,6 +261,7 @@
     <script src="/live-assets/live.js"></script>
     <script src="/live-assets/join.js"></script>
     <script src="/live-assets/stats.js"></script>
+    <script src="/live-assets/matches.js"></script>
     <script src="/live-assets/veto.js"></script>
 </body>
 </html>

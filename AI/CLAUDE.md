@@ -48,10 +48,13 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
   `core/skinsPlugin.ts` copia no Setup e a cada Start e move o InventorySimulator para `plugins/disabled`. Cfg: `cfg/PixelSkins/`.
   Site no ar: `https://skin.canabarro.me` (servidor Linux, Cloudflare Tunnel). O `Setup` não altera um `config.cfg` que já existe no servidor.
   Assinaturas novas pós-update do CS2 agora exigem release do app. `manifest.json` mantém `inventorySimulator` para apps até 1.2.x.
-- 1.3.0 (branch `release/1.3.0`; publicada só quando existir a tag `v1.3.0`): Rating 3.0 no Stats; veto "Selected"/"In order"; reiniciar o app no meio da partida retoma a mesma partida
+- 1.3.0: Rating 3.0 no Stats; veto "Selected"/"In order"; reiniciar o app no meio da partida retoma a mesma partida
   pelo arquivo de stats (`MatchState.offerResume`, confirmado no próximo resultado de round; os abates do round do reinício
   anteriores a ele se perdem); no overtime os times só trocam no meio de cada OT (`sideAtRound`, conferido no CS2 real); sem senha padrão de admin (`nitron`
   vira vazia = desligado, mínimo 8 caracteres); limite de 256 streams do placar, 24 por IP.
+- 1.3.1 (branch `release/1.3.1`; publicada só quando existir a tag `v1.3.1`): partidas privadas por padrão, switch "Public" em Matches
+  (`lan-host/public-matches.json`); só as públicas aparecem na página pública (aba Matches com demo, e Stats). `tv.html`: placar ES5
+  para TVs antigas (manter ES5; ícones copiados de `kill-icons.js`). `syncAlive`: o radar corrige quem está vivo.
 - Release: o workflow cria a release como rascunho com título e `release-notes/X.Y.Z.md` (falta o arquivo, falha), os builds
   só enviam os arquivos e o último job publica. Não criar a release à mão antes. Se o electron-builder criar a release,
   ele pode criar duas e dividir os arquivos (aconteceu no 1.2.2).

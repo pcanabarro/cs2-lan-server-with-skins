@@ -28,7 +28,7 @@ PixelLan has two parts:
 
 | | Who uses it | Where |
 |---|---|---|
-| **PixelLan Host** | You, the host: start the server, run the match and the veto, fix problems. | The desktop app, or `http://<your-pc>.local/config` from another PC (asks for the admin password). |
+| **PixelLan Host** | You, the host: start the server, run the match and the veto, fix problems. | The desktop app, or `http://<your-pc>.local/config` from another PC (with the admin password you set in Settings). |
 | **PixelLan Server** | Everyone else: join, follow the match, see the stats. | `http://<your-pc>.local/` on any phone, PC or TV on your network. Nothing to install. |
 
 > **Used it before 1.2.0?** PixelLan is the new name of **CS2 LAN Host**. Your settings, matches and stats are kept.
@@ -77,13 +77,13 @@ during a match, a notice says so.
 ### Rounds
 
 Every round is saved. **Restore** goes back to the start of any round, with its score and money, after a crash or a
-mistake.
+mistake. If the app itself closes during a match, open it again and it carries on with the same match.
 
 <p align="center"><img src="docs/images/app-restore-round.png" alt="Live match, Rounds: a Restore button for each round with its score and time" width="90%"></p>
 
 ### Series
 
-The maps of the BO1, BO3, BO5 or BO7. Results are recorded by themselves and the next map loads after each game over. You can
+The maps of the BO1, BO3, BO5, BO7 or Selected series. Results are recorded by themselves and the next map loads after each game over. You can
 also fix a result or load a map by hand.
 
 <p align="center"><img src="docs/images/app-series.png" alt="Live match, Series: BO3 with the result of Mirage, Inferno being played and Dust II next" width="90%"></p>
@@ -106,7 +106,8 @@ what the page gives away; both are off by default.
 ## Veto
 
 Choose the two teams, the map pool and BO1, BO3, BO5 or BO7, then click the maps as the teams **ban, pick and choose sides**,
-or let the app draw them at random. Everyone follows it live on the public page. When it ends, the series is ready.
+or let the app draw them at random. **Selected** plays every map you choose, whatever the score: in the order you clicked
+them, in a random order or with picks. Everyone follows it live on the public page. When it ends, the series is ready.
 
 <p align="center"><img src="docs/images/app-veto.png" alt="Map veto BO3 in PixelLan Host: banned, picked and available maps, the series and the veto log" width="90%"></p>
 
@@ -144,8 +145,8 @@ The image at the top of this page. A **Join server** button that opens CS2, the 
 the live score, the [radar](#live-radar), who is alive, the round history, player stats and the kill feed. Made to stay open on a TV: health and
 money are hidden by default, so nobody gets an advantage from looking at it.
 
-The live **Rating** is a local estimate inspired by HLTV Rating 3.0, not an official HLTV number. The Stats tab uses the
-HLTV 1.0 formula, so the two can differ.
+The live **Rating** is a local estimate inspired by HLTV Rating 3.0, not an official HLTV number. The Stats tab shows
+it next to the HLTV 1.0 formula, so the two can differ. Matches played before version 1.3.0 only have the 1.0.
 
 ## Live radar
 
@@ -159,7 +160,7 @@ matches, use event mode (it delays the page) or leave the radar off.
 
 ## Stats
 
-Leaderboard with win rate, K/D, ADR, headshot %, entry kills, clutches, aces and rating, plus records, maps and weapons
+Leaderboard with win rate, K/D, ADR, headshot %, entry kills, clutches, aces and both ratings (1.0 and 3.0), plus records, maps and weapons
 across every match. Click a player for details. **Filter** by period (today, 7 days, 30 days or your own dates) and by
 matches (the last 1, 5 or 10, or the ones you choose).
 

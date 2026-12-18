@@ -7,7 +7,7 @@ Servidor CS2 de LAN com skins (MetaMod + CounterStrikeSharp + PixelSkins) e o ap
 Contexto e instruções para IA ficam em `AI/` (este arquivo, plano, checklist de QA); o `CLAUDE.md` da raiz só importa
 este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code procura skills).
 
-## Estado (2026-12-17)
+## Estado (2026-12-18)
 - App 1.2.1 (Release `v1.2.1`); 1.1.0 foi o merge de `fix/live-after-stop` em `master`. Tags de release: `v<version>` (o electron-builder publica nelas).
 - 1.1.0 trouxe: painel reorganizado (Home, Live match só com servidor ligado, Public page com Share, Veto, Matches,
   Health & updates, Settings); veto só no app (a página pública só assiste); séries com resultado automático, próximo
@@ -29,7 +29,7 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
 - 1.2.1: BO7 no veto (7 mapas = 6 picks + decider; primeiro a 4), textos de leitura maiores no painel com o peso Medium da DM Mono.
   Site (`docs/`) com cenas guiadas pelo scroll: `site.css` + `site.js` sem dependências, imagens em `docs/media/`. As páginas
   EN e pt-BR têm o mesmo markup: mudou uma, mude a outra. Merge em `master` publica o site.
-- 1.2.2 (branch `release/1.2.2`, ainda não publicada), parte 1, `feat/live-radar`: radar ao vivo na página pública, oculto por padrão
+- 1.2.2, parte 1, `feat/live-radar`: radar ao vivo na página pública, oculto por padrão
   (`publicShowRadar`, switch "Show live radar" em Public page). Plugin próprio `plugin/PixelLanRadar` (C#, CSSharp, .NET 10)
   manda posição/lado/yaw/C4 a 4 Hz para `POST /radar/<liveToken>` (loopback); o app copia o plugin a cada Start
   (`core/radarPlugin.ts`, arquivo `VERSION`) e escreve `configs/plugins/PixelLanRadar/PixelLanRadar.json`.
@@ -48,9 +48,10 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
   `core/skinsPlugin.ts` copia no Setup e a cada Start e move o InventorySimulator para `plugins/disabled`. Cfg: `cfg/PixelSkins/`.
   Site no ar: `https://skin.canabarro.me` (servidor Linux, Cloudflare Tunnel). O `Setup` não altera um `config.cfg` que já existe no servidor.
   Assinaturas novas pós-update do CS2 agora exigem release do app. `manifest.json` mantém `inventorySimulator` para apps até 1.2.x.
-- Depois da 1.2.2 (sem release ainda): veto "Selected"/"In order"; reiniciar o app no meio da partida retoma a mesma partida
+- 1.3.0 (branch `release/1.3.0`; publicada só quando existir a tag `v1.3.0`): Rating 3.0 no Stats; veto "Selected"/"In order"; reiniciar o app no meio da partida retoma a mesma partida
   pelo arquivo de stats (`MatchState.offerResume`, confirmado no próximo resultado de round; os abates do round do reinício
-  anteriores a ele se perdem); no overtime os times só trocam no meio de cada OT (`sideAtRound`, conferido no CS2 real).
+  anteriores a ele se perdem); no overtime os times só trocam no meio de cada OT (`sideAtRound`, conferido no CS2 real); sem senha padrão de admin (`nitron`
+  vira vazia = desligado, mínimo 8 caracteres); limite de 256 streams do placar, 24 por IP.
 - Release: o workflow cria a release como rascunho com título e `release-notes/X.Y.Z.md` (falta o arquivo, falha), os builds
   só enviam os arquivos e o último job publica. Não criar a release à mão antes. Se o electron-builder criar a release,
   ele pode criar duas e dividir os arquivos (aconteceu no 1.2.2).

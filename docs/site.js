@@ -17,7 +17,7 @@
     const TEAMS = ['Night Owls', 'Pixel Pirates'];
     const portrait = (i) => `${media}agent-${i < 5 ? 'ct' : 't'}-0${(i % 5) + 1}.webp`;
 
-    // ---------- the match: simulated once, then the scroll only picks a frame ----------
+    // ---------- the match: simulated once, then played frame by frame on its own ----------
     const WEAPONS = [['AK-47', 'Galil AR', 'AWP', 'Glock-18'], ['M4A1-S', 'M4A4', 'AWP', 'Desert Eagle']];
     const WINNERS = [0, 1, 0, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0]; // 13:10 for the Night Owls
     let seed = 7;
@@ -87,7 +87,7 @@
             return b;
         });
         const phoneRows = $$('.phone li');
-        let last = -1;
+        let last = -1; let lastKill;
         showFrame = (n) => {
             if (n === last) return;
             last = n;
@@ -112,23 +112,36 @@
                 b.disabled = win === undefined;
                 b.setAttribute('aria-label', T.goRound.replace('{n}', i + 1));
             });
-            $('.feed', tv).replaceChildren(...f.feed.map((k) => {
-                const li = el('li');
+            const fresh = f.feed[0] !== lastKill;
+            lastKill = f.feed[0];
+            $('.feed', tv).replaceChildren(...f.feed.map((k, i) => {
+                const li = el('li', fresh && i === 0 ? 'new' : '');
                 const half = k.half ? 1 : 13;
                 li.append(el('span', `is-${sideOf(k.killer < 5 ? 0 : 1, half)}`, PLAYERS[k.killer]), ' › ', el('span', `is-${sideOf(k.victim < 5 ? 0 : 1, half)}`, PLAYERS[k.victim]), el('small', '', k.gun));
                 return li;
             }));
             phoneRows.forEach((li, i) => { li.classList.toggle('dead', !f.alive[i]); li.lastElementChild.textContent = `${f.kd[i].k}-${f.kd[i].d}`; });
         };
-        showFrame(anim ? 0 : frames.length - 1);
+        showFrame(frames.length - 1);
     }
-    // The match plays between these two points of its scene.
-    const PLAY = [.04, .9];
-    function goToRound(i) {
-        if (!anim) return showFrame(roundStart[i]);
-        const s = $('.match');
-        const p = PLAY[0] + ((roundStart[i] + .5) / frames.length) * (PLAY[1] - PLAY[0]);
-        scrollTo({ top: s.offsetTop + p * (s.offsetHeight - innerHeight), behavior: 'smooth' });
+    // The match plays by itself while it is on screen, at a pace people can read. It starts a few rounds in,
+    // so there are squares to click from the first second.
+    let goToRound = (i) => showFrame(roundStart[i]);
+    if (tv && anim) {
+        const button = $('#matchPlay');
+        let at = roundStart[8]; let timer = 0; let paused = false; let seen = false;
+        const pace = (n) => (n === frames.length - 1 ? 6000 : frames[n].over ? 1700 : roundStart.includes(n) ? 1000 : 650);
+        const schedule = (ms = pace(at)) => {
+            clearTimeout(timer);
+            if (paused || !seen || document.hidden) return;
+            timer = setTimeout(() => { at = (at + 1) % frames.length; showFrame(at); schedule(); }, ms);
+        };
+        goToRound = (i) => { at = roundStart[i]; showFrame(at); schedule(2200); };
+        button.hidden = false;
+        button.addEventListener('click', () => { paused = !paused; button.textContent = paused ? T.play : T.pause; schedule(); });
+        document.addEventListener('visibilitychange', () => schedule());
+        new IntersectionObserver((list) => { seen = list[list.length - 1].isIntersecting; schedule(); }, { threshold: .3 }).observe(tv);
+        showFrame(at);
     }
 
     // ---------- radar: one made-up round on a made-up map; the scroll picks the moment ----------
@@ -345,9 +358,7 @@
             s.style.setProperty('--shade', span(p, .55, .75));
         },
         match(p, s) {
-            const q = span(p, ...PLAY);
-            showFrame(Math.min(frames.length - 1, Math.floor(q * frames.length)));
-            const at = p < .3 ? 0 : p < .62 ? 1 : 2;
+            const at = p < .34 ? 0 : p < .68 ? 1 : 2; // only the text follows the scroll: the match plays by itself
             $$('.beat', s).forEach((b, i) => b.classList.toggle('on', i === at));
         },
         radar(p, s) {
@@ -356,13 +367,13 @@
             $$('.beat', s).forEach((b, i) => b.classList.toggle('on', i === at));
         },
         skins(p, s) {
-            s.style.setProperty('--ws', span(p, 0, .5));
-            const out = span(p, .42, .58);
+            s.style.setProperty('--ws', span(p, 0, .56));
+            const out = span(p, .5, .64);
             const parade = $('.parade', s);
             parade.style.opacity = 1 - out;
             parade.style.visibility = out === 1 ? 'hidden' : '';
             $('.ws', s).style.transform = `scale(${1 + out * .5})`;
-            const a = span(p, .54, .66);
+            const a = span(p, .6, .72);
             const box = $('.inspect', s);
             box.style.opacity = a;
             box.style.visibility = a ? 'visible' : 'hidden';
@@ -380,7 +391,10 @@
         },
         strip(p, s) {
             const track = $('.track', s);
-            track.style.transform = `translate3d(${-(track.scrollWidth - innerWidth) * span(p, .04, .96)}px, 0, 0)`;
+            // Measured from the items: Safari reports a scrollWidth several times too big here and the strip slid out of view.
+            const [a, z] = [track.firstElementChild, track.lastElementChild];
+            const width = z.offsetLeft + z.offsetWidth - a.offsetLeft + 2 * parseFloat(getComputedStyle(track).paddingRight);
+            track.style.transform = `translate3d(${-Math.max(0, width - document.documentElement.clientWidth) * span(p, .04, .96)}px, 0, 0)`;
         },
         end(p, s) {
             const full = scopeRadius($('.stage', s), .5, .5);
@@ -389,6 +403,16 @@
             $('.ring', s).style.opacity = span(p, .3, .55);
         },
     };
+
+    // The strip moves sideways, where lazy loading notices the images too late: get them all when it is near.
+    const strip = $('.strip');
+    if (anim && strip) {
+        new IntersectionObserver((seen, watch) => {
+            if (!seen.some((x) => x.isIntersecting)) return;
+            watch.disconnect();
+            $$('img', strip).forEach((i) => (i.loading = 'eager'));
+        }, { rootMargin: '150% 0px' }).observe(strip);
+    }
 
     const scenes = anim ? $$('[data-scene]').map((node) => ({ node, name: node.dataset.scene, shown: -1, at: 0, state: {} })) : [];
 

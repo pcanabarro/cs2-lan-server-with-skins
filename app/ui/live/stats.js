@@ -207,6 +207,7 @@ function renderLeaderboard() {
             el('td', p.adr === null ? '-' : p.clutchesWon, 'opt2'),
             el('td', p.adr === null ? '-' : p.multiKills[4], 'opt2'),
             el('td', num(p.rating, 2), 'rating ' + ratingClass(p.rating)),
+            el('td', num(p.lanRating, 2), 'rating ' + ratingClass(p.lanRating)),
         );
         const toggle = () => { openPlayer = openPlayer === p.id ? null : p.id; renderLeaderboard(); };
         tr.addEventListener('click', toggle);
@@ -217,7 +218,7 @@ function renderLeaderboard() {
     if (!rows.length) {
         const tr = el('tr', undefined, 'empty');
         const td = el('td', 'Only bots played so far. Tick "Show bots" to see them.');
-        td.colSpan = 14;
+        td.colSpan = 15;
         tr.append(td);
         rows.push(tr);
     }
@@ -227,7 +228,7 @@ function renderLeaderboard() {
 function playerDetail(p) {
     const tr = el('tr', undefined, 'detail');
     const td = el('td');
-    td.colSpan = 14;
+    td.colSpan = 15;
     const wrap = el('div', undefined, 'pdetail');
 
     const facts = el('div', undefined, 'pfacts');
@@ -354,7 +355,7 @@ function matchDetail(m) {
     }
     const table = el('table', undefined, 'mini');
     const head = el('tr');
-    for (const h of ['Player', 'K', 'D', 'A', 'ADR', 'HS%', 'Rating']) head.append(el('th', h, h === 'Player' ? 'name' : ''));
+    for (const h of ['Player', 'K', 'D', 'A', 'ADR', 'HS%', 'Rating 1.0', 'Rating 3.0']) head.append(el('th', h, h === 'Player' ? 'name' : h === 'HS%' ? 'opt' : ''));
     table.append(el('thead'));
     table.tHead.append(head);
     const body = el('tbody');
@@ -362,13 +363,13 @@ function matchDetail(m) {
         const label = m.labels[side === 'A' ? 0 : 1];
         const sep = el('tr', undefined, 'sep');
         const td = el('td', label, label === 'CT' ? 'ct' : label === 'T' ? 't' : '');
-        td.colSpan = 7;
+        td.colSpan = 8;
         sep.append(td);
         body.append(sep);
         for (const p of m.players.filter((x) => x.team === side)) {
             const tr = el('tr');
             tr.append(el('td', p.name, 'name'), el('td', p.kills, 'k'), el('td', p.deaths), el('td', p.assists), el('td', num(p.adr)),
-                el('td', p.hsPercent === null ? '-' : `${p.hsPercent}%`), el('td', num(p.rating, 2), ratingClass(p.rating)));
+                el('td', p.hsPercent === null ? '-' : `${p.hsPercent}%`, 'opt'), el('td', num(p.rating, 2), ratingClass(p.rating)), el('td', num(p.lanRating, 2), 'rating ' + ratingClass(p.lanRating)));
             body.append(tr);
         }
     }

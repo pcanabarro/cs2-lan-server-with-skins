@@ -51,6 +51,9 @@ export const ADMIN_COOKIE = 'cs2lan_admin';
 const ADMIN_SESSION_MS = 12 * 60 * 60 * 1000;
 const LOGIN_WINDOW_MS = 5 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 10;
+/** Open scoreboards: in total, and per visitor address so one of them cannot take every place. */
+const MAX_STREAMS = 256;
+const MAX_STREAMS_PER_IP = 24;
 
 function readCookie(header: string | undefined, name: string): string | null {
   for (const part of (header ?? '').split(';')) {
@@ -139,6 +142,7 @@ export function createLiveApp(opts: LiveServerOptions) {
     return radarCache;
   };
   const clients = new Set<Response>();
+  const streamsByIp = new Map<string, number>();
   /**
    * The SSE frame for the current public snapshot, built once and shared by every viewer (it used to be built and
    * serialized per viewer, on every change and every second). Rebuilt at most every 100 ms.
@@ -208,7 +212,11 @@ export function createLiveApp(opts: LiveServerOptions) {
 
   // Server-Sent Events: pushes a snapshot on every change (throttled).
   app.get('/api/live/stream', (req, res) => {
-    if (clients.size >= 64) return res.status(503).end();
+    // This PC has no limit of its own: the panel's preview, and a tunnel or proxy that brings every visitor from here.
+    const ip = normalizeIp(req.socket.remoteAddress);
+    const open = streamsByIp.get(ip) ?? 0;
+    if (clients.size >= MAX_STREAMS || (open >= MAX_STREAMS_PER_IP && !ip.startsWith('127.') && ip !== '::1')) return res.status(503).end();
+    streamsByIp.set(ip, open + 1);
     clients.add(res);
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
     let lastVersion = '';
@@ -246,6 +254,8 @@ export function createLiveApp(opts: LiveServerOptions) {
       if (closed) return;
       closed = true;
       clients.delete(res);
+      const left = (streamsByIp.get(ip) ?? 1) - 1;
+      if (left > 0) streamsByIp.set(ip, left); else streamsByIp.delete(ip);
       off();
       offRadar();
       clearInterval(ping);
@@ -368,13 +378,14 @@ export function createLiveApp(opts: LiveServerOptions) {
   app.use('/live-assets', express.static(opts.liveUiDir, { index: false }));
 
   // ---------- remote admin: the panel at /config for other PCs, behind a password ----------
-  const sessions = new Map<string, number>();
+  // Each session keeps the password it logged in with: changing it on the host ends them all.
+  const sessions = new Map<string, { until: number; password: string }>();
   const failures = new Map<string, number[]>();
   const sessionOf = (req: Request): boolean => {
     const token = readCookie(req.headers.cookie, ADMIN_COOKIE);
-    const until = token ? sessions.get(token) : undefined;
-    if (!token || !until) return false;
-    if (until < Date.now()) { sessions.delete(token); return false; }
+    const session = token ? sessions.get(token) : undefined;
+    if (!token || !session) return false;
+    if (session.until < Date.now() || session.password !== opts.adminPassword?.()) { sessions.delete(token); return false; }
     return true;
   };
   app.post('/api/admin/login', express.json({ limit: '4kb' }), (req, res) => {
@@ -389,12 +400,12 @@ export function createLiveApp(opts: LiveServerOptions) {
     if (!expected || !given || !sameSecret(given, expected)) {
       recent.push(now);
       failures.set(ip, recent);
-      return res.status(401).json({ success: false, error: expected ? 'Wrong password.' : 'Remote admin is disabled on the host.' });
+      return res.status(401).json({ success: false, error: expected ? 'Wrong password.' : 'Remote admin is off. Set a password on the host PC: Settings, Remote admin password.' });
     }
     failures.delete(ip);
-    for (const [t, until] of sessions) if (until < now) sessions.delete(t);
+    for (const [t, s] of sessions) if (s.until < now) sessions.delete(t);
     const token = crypto.randomBytes(24).toString('base64url');
-    sessions.set(token, now + ADMIN_SESSION_MS);
+    sessions.set(token, { until: now + ADMIN_SESSION_MS, password: expected });
     res.set('Set-Cookie', `${ADMIN_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${ADMIN_SESSION_MS / 1000}`);
     res.json({ success: true });
   });

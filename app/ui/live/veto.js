@@ -32,6 +32,19 @@ function applyVeto(data) {
     renderVeto();
 }
 
+/** "BO3", or "Selected" for the series that plays every selected map. */
+const formatLabel = (format) => (format === 'selected' ? 'Selected' : String(format).toUpperCase());
+/** How a map without a pick got in the series. */
+const noPickLabel = (v) => (v.mode === 'ordered' ? 'In order' : v.mode === 'random' ? 'Drawn' : 'Decider');
+const isSelected = (v) => v.format === 'selected';
+/** Series result: the BO winner; with Selected only once every map is played (who won more maps, or a tie). */
+function seriesWon(v, pr) {
+    if (!pr) return null;
+    if (!isSelected(v)) return pr.winner !== null ? `${v.teams[pr.winner]} wins the series` : null;
+    if (!pr.complete) return null;
+    return pr.winner !== null ? `${v.teams[pr.winner]} won more maps` : `All maps played · tie ${pr.wins[0]} – ${pr.wins[1]}`;
+}
+
 // ---------- render ----------
 function renderVeto() {
     const v = vetoData?.veto;
@@ -41,9 +54,11 @@ function renderVeto() {
         $('vetoSub').textContent = 'The host runs the veto in the app; follow it here live.';
         return;
     }
-    $('vetoSub').textContent = v.mode === 'random'
-        ? `${v.format.toUpperCase()} drawn at random from ${v.pool.length} maps.`
-        : `${v.format.toUpperCase()} from ${v.pool.length} maps. The host bans and picks in the app; it updates here live.`;
+    $('vetoSub').textContent = v.mode === 'ordered'
+        ? `${v.pool.length} selected maps, played in order whatever the score.`
+        : v.mode === 'random'
+        ? `${formatLabel(v.format)} drawn at random from ${v.pool.length} maps.`
+        : `${formatLabel(v.format)} from ${v.pool.length} maps. The host bans and picks in the app; it updates here live.`;
     renderVersus(v);
     renderTurn(v);
     renderVetoGrid(v);
@@ -99,7 +114,7 @@ function renderVetoGrid(v) {
         } else if (order.has(m)) {
             const s = v.series[order.get(m)];
             state = 'picked';
-            note = `Map ${order.get(m) + 1} · ${s.pickedBy === null ? (v.mode === 'random' ? 'drawn' : 'decider') : `${v.teams[s.pickedBy]} pick`}`;
+            note = `Map ${order.get(m) + 1} · ${s.pickedBy === null ? noPickLabel(v).toLowerCase() : `${v.teams[s.pickedBy]} pick`}`;
         } else if (v.status === 'done') {
             state = 'off';
         }
@@ -126,18 +141,20 @@ function renderSeries(v) {
     const head = $('seriesCard').querySelector('.card-head');
     head.replaceChildren(el('h2', 'Series'));
     if (pr && v.status === 'done') {
+        const won = seriesWon(v, pr);
+        const played = v.series.filter((s) => s.result).length;
         head.append(el('span', `${v.teams[0]} ${pr.wins[0]} – ${pr.wins[1]} ${v.teams[1]}`, 'series-score'),
-            el('span', pr.winner !== null ? `${v.teams[pr.winner]} wins the series` : `first to ${pr.needed}`, pr.winner !== null ? 'series-won' : 'muted small'));
+            el('span', won ?? (isSelected(v) ? `${played} of ${v.series.length} played` : `first to ${pr.needed}`), won ? 'series-won' : 'muted small'));
     }
     $('seriesList').replaceChildren(...v.series.map((s, i) => {
         const res = resultText(v, s);
         const playing = !s.result && lastSnapshot && lastSnapshot.map === s.map && lastSnapshot.phase !== 'idle';
-        const state = s.result ? 'done' : pr && pr.winner !== null ? 'skip' : playing ? 'playing' : v.status === 'done' && pr && pr.next === i ? 'next' : '';
+        const state = s.result ? 'done' : pr && pr.winner !== null && !isSelected(v) ? 'skip' : playing ? 'playing' : v.status === 'done' && pr && pr.next === i ? 'next' : '';
         const li = el('li', undefined, 'series-item ' + state);
         paintMap(li, s.map);
         const info = el('div', undefined, 'si-info');
         info.append(el('span', `Map ${i + 1}`, 'si-n'), el('strong', mapName(s.map)),
-            el('span', `${s.pickedBy === null ? (v.mode === 'random' ? 'Drawn' : 'Decider') : `${v.teams[s.pickedBy]} pick`} · ${sideText(v, s)}`, 'muted small'));
+            el('span', `${s.pickedBy === null ? noPickLabel(v) : `${v.teams[s.pickedBy]} pick`} · ${sideText(v, s)}`, 'muted small'));
         li.append(info);
         const right = el('div', undefined, 'si-right');
         li.append(right);
@@ -150,6 +167,9 @@ function renderSeries(v) {
 }
 
 function renderLog(v) {
+    if (v.mode === 'ordered') {
+        return $('vetoLog').replaceChildren(...v.series.map((s, i) => el('li', `Map ${i + 1}: ${mapName(s.map)} · ${sideText(v, s)}`)));
+    }
     if (v.mode === 'random') {
         return $('vetoLog').replaceChildren(...v.series.map((s, i) => el('li', `Map ${i + 1}: ${mapName(s.map)} drawn · ${sideText(v, s)}`)));
     }
@@ -174,16 +194,16 @@ function renderSeriesStrip() {
     const current = lastSnapshot?.map;
     const pr = v.progress;
     strip.hidden = false;
-    const title = pr ? `${v.teams[0]} ${pr.wins[0]} – ${pr.wins[1]} ${v.teams[1]} · ${v.format.toUpperCase()}` : `${v.teams[0]} vs ${v.teams[1]} · ${v.format.toUpperCase()}`;
+    const title = pr ? `${v.teams[0]} ${pr.wins[0]} – ${pr.wins[1]} ${v.teams[1]} · ${formatLabel(v.format)}` : `${v.teams[0]} vs ${v.teams[1]} · ${formatLabel(v.format)}`;
     strip.replaceChildren(el('span', title, 'ss-title'), ...v.series.map((s, i) => {
         const r = s.result;
         const label = r && r.winner !== null ? `${i + 1}. ${mapName(s.map)} ${r.score[0]}–${r.score[1]}` : `${i + 1}. ${mapName(s.map)}`;
-        const chip = el('span', label, 'ss-map' + (!r && s.map === current ? ' now' : '') + (r ? ' played' : '') + (pr && pr.winner !== null && !r ? ' skip' : ''));
+        const chip = el('span', label, 'ss-map' + (!r && s.map === current ? ' now' : '') + (r ? ' played' : '') + (pr && pr.winner !== null && !r && !isSelected(v) ? ' skip' : ''));
         if (r && r.winner !== null) chip.title = resultText(v, s);
         paintMap(chip, s.map);
         return chip;
     }));
-    if (pr && pr.winner !== null) strip.append(el('span', `${v.teams[pr.winner]} wins`, 'ss-won'));
+    if (pr && pr.winner !== null && (!isSelected(v) || pr.complete)) strip.append(el('span', `${v.teams[pr.winner]} wins`, 'ss-won'));
 }
 
 onTab(() => schedulePoll());

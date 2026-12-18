@@ -1,4 +1,4 @@
-import { activeServerPassword, SERVER_PASSWORD, SERVER_PASSWORD_HELP } from '../core/settings.js';
+import { activeServerPassword, SERVER_PASSWORD, ADMIN_PASSWORD_HELP, ADMIN_PASSWORD_MIN, SERVER_PASSWORD_HELP } from '../core/settings.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
@@ -19,7 +19,7 @@ import { lanAddresses, liveUrls } from './live.js';
 import { freeDiskBytes } from '../core/system.js';
 import { FULL_INSTALL_BYTES } from '../core/doctor.js';
 import { archivedRoundPath, deleteMatch, dropDuplicateLogMatches, isMatchId, listMatchHistory, parseBackup, readMatches, RESTORE_FILE, saveLogMatch, setDemoValid, stageRestore, syncMatchArchive } from '../core/matches.js';
-import { deleteStatsFor, loadStats, saveMatchStats } from '../core/stats.js';
+import { deleteStatsFor, loadStats, loadUnfinishedStats, saveMatchStats } from '../core/stats.js';
 import type { PublicHooks, SavedVeto } from './live.js';
 import { seriesProgress, type TeamIndex, type VetoState } from '../core/veto.js';
 import { isPanelRequest } from './security.js';
@@ -181,7 +181,12 @@ export function createApp(ctx: AppContext) {
     if (b.spectatorDelaySeconds !== undefined) patch.spectatorDelaySeconds = b.spectatorDelaySeconds;
     if (b.setupBackupKeepCount !== undefined) patch.setupBackupKeepCount = b.setupBackupKeepCount;
     if (b.setupBackupMaxMB !== undefined) patch.setupBackupMaxMB = b.setupBackupMaxMB;
-    if (typeof b.adminPassword === 'string' && b.adminPassword.trim()) patch.adminPassword = b.adminPassword.trim().slice(0, 128);
+    // '' turns remote admin off.
+    if (typeof b.adminPassword === 'string') {
+      const value = b.adminPassword.trim();
+      if (value && value.length < ADMIN_PASSWORD_MIN) return res.status(400).json({ success: false, error: ADMIN_PASSWORD_HELP });
+      patch.adminPassword = value.slice(0, 128);
+    }
     if (b.serverPassword !== undefined) {
       const value = typeof b.serverPassword === 'string' ? b.serverPassword.trim() : null;
       if (value === null || !SERVER_PASSWORD.test(value)) return res.status(400).json({ success: false, error: SERVER_PASSWORD_HELP });
@@ -530,6 +535,14 @@ export function createApp(ctx: AppContext) {
         .catch((err: Error) => console.error(`Match log: ${err.message}`));
     });
 
+    // App restarted while a match was being played: pick it up from its stats file, so it stays one match.
+    if (match.snapshot().phase === 'idle') void (async () => {
+      const p = await paths();
+      if ((await findDedicatedServers(p)).length === 0) return;
+      const saved = await loadUnfinishedStats(p);
+      if (saved) match.offerResume(saved);
+    })().catch((err: Error) => console.error(`Match resume: ${err.message}`));
+
     // Server closed outside the app (console quit, crash): drop the live match once its process is gone.
     if (ctx.liveWatchMs !== 0) {
       setInterval(async () => {
@@ -690,7 +703,7 @@ export function createApp(ctx: AppContext) {
       success: true, running, snapshot, record, teamNames: ctx.live?.teamNames?.() ?? null,
       knife: knife?.state ?? null, knifeSeries: knifeSeriesEntry(),
       readiness: ctx.serverInfo ? await ctx.serverInfo() : null,
-      veto: veto && veto.status === 'done' ? { teams: veto.teams, format: veto.format, series: veto.series, progress: seriesProgress(veto) } : null,
+      veto: veto && veto.status === 'done' ? { teams: veto.teams, format: veto.format, mode: veto.mode, series: veto.series, progress: seriesProgress(veto) } : null,
     });
   }));
 

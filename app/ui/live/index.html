@@ -47,9 +47,11 @@
                     <input type="text" id="joinPasswordInput" maxlength="32" placeholder="Server password" aria-label="Server password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
                     <p class="join-hint" id="joinPasswordHint"></p>
                 </div>
+            </div>
+            <div class="join-help">
+                <p class="join-hint" id="joinHint">Opens Steam and CS2 on this device. No Steam here? Paste the command in the CS2 console (~).</p>
                 <p class="join-hint" id="joinLan" hidden>Same network as the host? Use <code id="joinLanCmd"></code> instead.</p>
                 <p class="join-hint warn" id="joinPublicWarn" hidden>Could not find the host's public IP: this address only works on the host's network.</p>
-                <p class="join-hint" id="joinHint">Opens Steam and CS2 on this device. No Steam here? Paste the command in the CS2 console (~).</p>
             </div>
         </section>
 
@@ -164,7 +166,8 @@
                             <th data-sort="firstKills" class="opt2">Entry</th>
                             <th data-sort="clutchesWon" class="opt2">Clutch</th>
                             <th data-sort="aces" class="opt2">5K</th>
-                            <th data-sort="rating">Rating</th>
+                            <th data-sort="rating">Rating 1.0</th>
+                            <th data-sort="lanRating" title="Local estimate inspired by HLTV Rating 3.0">Rating 3.0</th>
                         </tr></thead>
                         <tbody id="leaderBody"></tbody>
                     </table>
@@ -192,7 +195,7 @@
                 <div class="history" id="history"></div>
             </section>
             <p class="muted small footnote">ADR, HS%, rating, entry kills and clutches come from the server log, recorded by the host's app
-                during each match. Matches known only from round backups count kills, deaths and assists. Rating: HLTV 1.0.</p>
+                during each match. Matches known only from round backups count kills, deaths and assists. Rating 1.0: HLTV formula. Rating 3.0: local estimate inspired by HLTV, only for matches recorded since this version.</p>
         </div>
     </section>
 

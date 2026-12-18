@@ -108,14 +108,20 @@ h3 { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.12em; colo
 .ok-note { background: rgba(123, 196, 127, 0.1); border: 1px solid rgba(123, 196, 127, 0.4); color: #bfe5c1; }
 
 /* ---------- join card ---------- */
+/* Info and help on the left, the actions on the right: the long help text no longer makes the card tall. */
 .join {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 28px; align-items: center;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "info actions" "help actions";
+    gap: 14px 28px; align-items: center;
     background: linear-gradient(135deg, #182018, #111411); border: 1px solid #2c372a; border-radius: var(--radius); padding: 16px 20px;
 }
 .srv-meta { color: var(--text); font-size: 1rem; font-weight: 600; }
 .srv-players { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .srv-players span { background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 0.8rem; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.join-actions { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: min(340px, 100%); justify-self: end; }
+.join-info { grid-area: info; align-self: end; }
+.join-actions { grid-area: actions; display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: min(340px, 100%); justify-self: end; }
+.join-help { grid-area: help; align-self: start; display: grid; gap: 4px; max-width: 62ch; }
+.join-help:not(:has(.join-hint:not([hidden]))) { display: none; }
+.join-hint[hidden] { display: none; }
 .join-btn {
     display: block; text-align: center; text-decoration: none; text-transform: uppercase;
     background: linear-gradient(180deg, #7d9f68, var(--accent-d)); color: #fff; font-weight: 800; letter-spacing: 0.14em; font-size: 1.05rem;
@@ -452,7 +458,7 @@ body > footer { width: 100%; margin-top: auto; }
     .tabs { order: 3; width: 100%; margin-left: 0; }
     .tab { flex: 1; text-align: center; }
     .mini-join { margin-left: auto; }
-    .join { grid-template-columns: 1fr; }
+    .join { grid-template-columns: 1fr; grid-template-areas: "info" "actions" "help"; }
     .join-actions { width: 100%; }
     .grid { grid-template-columns: 1fr; }
     .money { display: none; }
@@ -461,6 +467,9 @@ body > footer { width: 100%; margin-top: auto; }
 }
 @media (max-width: 520px) {
     th.opt, td.opt { display: none; }
+    /* Two ratings side by side: the titles take two lines so the table fits without scrolling. */
+    .leader th[data-sort='rating'], .leader th[data-sort='lanRating'], table.mini th:nth-last-child(-n+2) { white-space: normal; width: min-content; letter-spacing: 0; }
+    .leader td, .leader th, table.mini td, table.mini th { padding-inline: 5px; }
     .setup-grid { grid-template-columns: 1fr; }
     .versus { grid-template-columns: 1fr 1fr; }
     .vs { display: none; }
@@ -476,7 +485,7 @@ body > footer { width: 100%; margin-top: auto; }
 .srv-meta { color: var(--muted); font-weight: 500; }
 .srv-players span.is-bot { color: var(--muted); }
 .srv-players span em { font-style: normal; font-size: 0.6rem; font-weight: 800; margin-left: 6px; opacity: 0.8; }
-.srv-players span.nobody { background: none; border-style: dashed; color: var(--muted); }
+.srv-players span.nobody { background: none; border-style: dashed; color: var(--muted); max-width: none; }
 .ss-close { border: 1px solid var(--line2); background: none; color: var(--muted); width: 26px; height: 26px; border-radius: 50%; cursor: pointer; font-size: 1rem; line-height: 1; margin-left: 4px; }
 .ss-close:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.3); }
 .rounds .half.ot, .small-rounds .half.ot { width: 12px; position: relative; }

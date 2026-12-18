@@ -77,7 +77,7 @@ function wzSummary() {
     $('wzSummary').replaceChildren(...items.map((t) => el('li', t)));
     $('wzInstallHint').textContent = wz.disk?.installed
         ? 'The app will check plugins and fix anything missing when you start the server.'
-        : 'INSTALL NOW downloads the CS2 server (~70 GB) and the plugins. It can take a while: progress shows in the Setup tab and you can keep using the PC.';
+        : 'INSTALL NOW downloads the CS2 server (~70 GB, needs 80 GB free) and the plugins. It can take a while: progress shows in the Setup tab and you can keep using the PC.';
 }
 
 function wzValidate() {

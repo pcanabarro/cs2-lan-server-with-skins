@@ -24,8 +24,10 @@ function renderConnect() {
     $('joinPassword').hidden = !(online && info.passwordRequired);
     $('joinPasswordInput').classList.toggle('bad', invalid);
     $('joinPasswordHint').classList.toggle('warn', invalid);
+    // A valid password needs no words: it shows in the command right above.
     $('joinPasswordHint').textContent = invalid ? 'Only letters, digits, ".", "_" and "-".'
-        : password ? 'Added to the Join button and to the command above.' : 'This server has a password. Ask the host and type it here.';
+        : password ? '' : 'This server has a password. Ask the host and type it here.';
+    $('joinPasswordHint').hidden = !$('joinPasswordHint').textContent;
 }
 $('joinPasswordInput').addEventListener('input', () => {
     try { localStorage.setItem(PASSWORD_KEY, $('joinPasswordInput').value.trim()); } catch { /* storage blocked */ }

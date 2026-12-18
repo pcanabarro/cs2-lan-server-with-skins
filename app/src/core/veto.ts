@@ -6,15 +6,24 @@
  * is chosen by the team that did not make the last ban/pick. Any side choice can be "knife" instead.
  * Selecting exactly as many maps as the series needs skips the bans: the picks only set the order.
  * Random mode draws the maps, the order and the sides at once.
+ * "Selected" (format 'selected') plays every map of the pool whatever the results: the series never ends early.
+ * With it, mode 'ordered' plays them in the order they were selected, each with a knife round for the sides.
  */
 import { randomBytes, randomInt } from 'node:crypto';
 
-export type VetoFormat = 'bo1' | 'bo3' | 'bo5' | 'bo7';
-export type VetoMode = 'veto' | 'random';
+export type VetoFormat = 'bo1' | 'bo3' | 'bo5' | 'bo7' | 'selected';
+export type VetoMode = 'veto' | 'random' | 'ordered';
 export type TeamIndex = 0 | 1;
 export type Side = 'CT' | 'T' | 'knife';
 
-export const MAPS_IN_SERIES: Record<VetoFormat, number> = { bo1: 1, bo3: 3, bo5: 5, bo7: 7 };
+export const MAPS_IN_SERIES: Record<Exclude<VetoFormat, 'selected'>, number> = { bo1: 1, bo3: 3, bo5: 5, bo7: 7 };
+export const MAX_POOL = 12;
+const FORMATS: VetoFormat[] = ['bo1', 'bo3', 'bo5', 'bo7', 'selected'];
+
+/** Maps played in the series: fixed for a BO, every map of the pool for "selected". */
+export function seriesLength(format: VetoFormat, poolSize: number): number {
+  return format === 'selected' ? poolSize : MAPS_IN_SERIES[format];
+}
 const MAP_RE = /^[a-z0-9_]{2,40}$/;
 
 export interface VetoStep {
@@ -53,6 +62,8 @@ export interface SeriesProgress {
   winner: TeamIndex | null;
   /** Index of the next map to play; null when the series is decided or every map has a result. */
   next: number | null;
+  /** No map left to play: decided early (BO), or every map played ("selected", where a tie leaves winner null). */
+  complete: boolean;
 }
 
 export interface VetoState {
@@ -78,14 +89,16 @@ export interface VetoSetup {
 /** Cleans what the page sent. Returns an error message when the setup cannot work. */
 export function parseSetup(body: unknown): VetoSetup | string {
   const b = (body ?? {}) as Record<string, unknown>;
-  const format = typeof b.format === 'string' && Object.hasOwn(MAPS_IN_SERIES, b.format) ? (b.format as VetoFormat) : null;
-  if (!format) return 'Choose BO1, BO3, BO5 or BO7.';
-  const mode: VetoMode = b.mode === 'random' ? 'random' : 'veto';
+  const format = typeof b.format === 'string' && FORMATS.includes(b.format as VetoFormat) ? (b.format as VetoFormat) : null;
+  if (!format) return 'Choose BO1, BO3, BO5, BO7 or Selected.';
+  const mode: VetoMode = b.mode === 'random' || b.mode === 'ordered' ? b.mode : 'veto';
   const rawTeams = Array.isArray(b.teams) ? b.teams : [];
   const teams = [0, 1].map((i) => cleanTeamName(rawTeams[i], i === 0 ? 'Team A' : 'Team B')) as [string, string];
   const pool = [...new Set((Array.isArray(b.pool) ? b.pool : []).filter((m): m is string => typeof m === 'string').map((m) => m.trim().toLowerCase()))]
     .filter((m) => MAP_RE.test(m));
-  if (pool.length > 12) return 'Pick at most 12 maps.';
+  if (pool.length > MAX_POOL) return 'Pick at most 12 maps.';
+  if (mode === 'ordered' && format !== 'selected') return 'In order works with Selected only.';
+  if (format === 'selected') return pool.length ? { format, mode, teams, pool } : 'Choose the maps to play.';
   const need = MAPS_IN_SERIES[format];
   if (pool.length < need) return `${format.toUpperCase()} needs at least ${need} map${need > 1 ? 's' : ''}.`;
   return { format, mode, teams, pool };
@@ -114,7 +127,13 @@ export function createVeto(setup: VetoSetup, now = Date.now(), rand: (max: numbe
     id: randomBytes(6).toString('hex'), version: 1, createdAt: now, format: setup.format, mode: setup.mode,
     teams: setup.teams, pool: setup.pool, steps: [], series: [], status: 'running',
   };
-  const need = MAPS_IN_SERIES[setup.format];
+  const need = seriesLength(setup.format, setup.pool.length);
+  if (setup.mode === 'ordered') {
+    // The order the maps were selected in; a knife round decides the sides on each one.
+    state.series = setup.pool.map((map) => ({ map, pickedBy: null, startsCt: null, knife: true }));
+    state.status = 'done';
+    return state;
+  }
   if (setup.mode === 'random') {
     const left = [...setup.pool];
     for (let i = 0; i < need; i++) {
@@ -174,7 +193,7 @@ export function applyVetoAction(state: VetoState, team: TeamIndex, act: VetoActi
 /** When all bans and picks are done, the map left is the decider; then the veto ends after its side choice. */
 function finishIfOnlyDecider(state: VetoState): void {
   if (state.steps.some((s) => !s.done)) return;
-  const need = MAPS_IN_SERIES[state.format];
+  const need = seriesLength(state.format, state.pool.length);
   if (state.series.length < need) {
     const left = remainingMaps(state);
     if (left.length) {
@@ -197,7 +216,8 @@ export const MR12: RoundLimits = { maxRounds: 24, otMaxRounds: 6 };
 
 /**
  * Side of a team in a given round (1-based). Sides swap at half time (maxRounds / 2, MR12 by default); in overtime
- * (halves of otMaxRounds / 2) the first half is played on the starting side again, then they swap every half.
+ * (halves of otMaxRounds / 2) the teams only swap in the middle: each overtime starts on the side the last half ended on.
+ * Checked on a CS2 server (1.42) with two overtimes in a row.
  */
 export function sideAtRound(startsCt: TeamIndex, team: TeamIndex, round: number, limits: RoundLimits = MR12): 'CT' | 'T' {
   const start = team === startsCt ? 'CT' : 'T';
@@ -206,16 +226,22 @@ export function sideAtRound(startsCt: TeamIndex, team: TeamIndex, round: number,
   if (round <= half) return start;
   if (round <= regulation) return other(start);
   const otHalf = Math.max(1, Math.floor(limits.otMaxRounds / 2));
-  return Math.floor((round - regulation - 1) / otHalf) % 2 === 0 ? start : other(start);
+  const otHalves: ('CT' | 'T')[] = [other(start), start, start, other(start)];
+  return otHalves[Math.floor((round - regulation - 1) / otHalf) % 4];
 }
 
 export function seriesProgress(state: Pick<VetoState, 'format' | 'series'>): SeriesProgress {
-  const needed = Math.floor(MAPS_IN_SERIES[state.format] / 2) + 1;
   const wins: [number, number] = [0, 0];
   for (const m of state.series) if (m.result && m.result.winner !== null) wins[m.result.winner]++;
-  const winner: TeamIndex | null = wins[0] >= needed ? 0 : wins[1] >= needed ? 1 : null;
-  const next = winner !== null || state.series.some((m) => m.result?.winner === null) ? null : state.series.findIndex((m) => !m.result);
-  return { wins, needed, winner, next: next === -1 || next === null ? null : next };
+  const allPlayed = state.series.length > 0 && state.series.every((m) => m.result && m.result.winner !== null);
+  // "Selected": every map is played; whoever won more maps takes it at the end (a tie has no winner).
+  const needed = state.format === 'selected' ? state.series.length : Math.floor(MAPS_IN_SERIES[state.format] / 2) + 1;
+  const winner: TeamIndex | null = state.format === 'selected'
+    ? (allPlayed && wins[0] !== wins[1] ? (wins[0] > wins[1] ? 0 : 1) : null)
+    : wins[0] >= needed ? 0 : wins[1] >= needed ? 1 : null;
+  const decided = state.format !== 'selected' && winner !== null;
+  const next = decided || state.series.some((m) => m.result?.winner === null) ? null : state.series.findIndex((m) => !m.result);
+  return { wins, needed, winner, next: next === -1 || next === null ? null : next, complete: decided || allPlayed };
 }
 
 /**

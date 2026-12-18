@@ -199,6 +199,31 @@ describe('stats report', () => {
     expect(JSON.stringify(r)).not.toContain('U:1:');
   });
 
+  it('shows the same Rating 3.0 as the live scoreboard, and none for older files', async () => {
+    const m = new MatchState(() => t0);
+    m.reset('de_mirage', 'wingman');
+    m.ingest(lines('World triggered "Match_Start" on "de_mirage"', ...[CT1, CT2, T1, T2].map((p) => `${p} entered the game`), kill(CT1, T1),
+      'Team "CT" triggered "SFUI_Notice_CTs_Win" (CT "1") (T "0")', 'Game Over: wingman de_mirage score 1:0 after 1 min'));
+    const live = m.snapshot().players.find((p) => p.name === 'Nitron')!.lanRating!;
+    expect(live).toBeGreaterThan(1);
+    await saveMatchStats(paths, m.statsSnapshot(), t0 + 60000);
+    const [saved] = await readStatsFiles(paths);
+    const fresh = { ...logRecord, id: saved.id, startedAt: saved.startedAt };
+    const r = buildStats([fresh], [saved]);
+    expect(r.players.find((p) => p.name === 'Nitron')!.lanRating).toBe(live);
+    expect(r.matches[0].players.find((p) => p.name === 'Nitron')!.lanRating).toBe(live);
+    // A match saved before the totals existed keeps its 1.0 rating and does not change the 3.0 one.
+    const old = { ...file, id: '20261201-200000_de_mirage', startedAt: t0 - 86400000 };
+    const key = saved.players.find((p) => p.name === 'Nitron')!.key;
+    old.players = [{ ...file.players[0], key }];
+    const both = buildStats([{ ...logRecord, id: old.id, startedAt: old.startedAt }, fresh], [old, saved]);
+    expect(both.players.find((p) => p.name === 'Nitron')).toMatchObject({ matches: 2, lanRating: live });
+    expect(both.matches[1].players[0]).toMatchObject({ lanRating: null });
+    expect(both.matches[1].players[0].rating).not.toBeNull();
+    saved.players[0].lanTotals!.kills = NaN;
+    expect(buildStats([fresh], [saved]).matches[0].detailed).toBe(false);
+  });
+
   it('keeps the stats when the other record of the same match stays', async () => {
     const m = new MatchState(() => t0);
     m.reset('de_mirage');
@@ -287,18 +312,27 @@ describe('map veto', () => {
   });
 
   it('knows each side per round (MR12, overtime in MR3 halves)', () => {
-    expect([1, 12, 13, 24, 25, 27, 28, 30, 31].map((r) => sideAtRound(0, 0, r))).toEqual(['CT', 'CT', 'T', 'T', 'CT', 'CT', 'T', 'T', 'CT']);
+    expect([1, 12, 13, 24, 25, 27, 28, 30, 31, 33, 34, 36, 37].map((r) => sideAtRound(0, 0, r))).toEqual(['CT', 'CT', 'T', 'T', 'T', 'T', 'CT', 'CT', 'CT', 'CT', 'T', 'T', 'T']);
+    // Sides seen in the log of a real server with mp_maxrounds 2 and mp_overtime_maxrounds 4.
+    expect([1, 2, 3, 4, 5, 6, 7].map((r) => sideAtRound(0, 0, r, { maxRounds: 2, otMaxRounds: 4 }))).toEqual(['CT', 'T', 'T', 'T', 'CT', 'CT', 'CT']);
     expect(sideAtRound(0, 1, 5)).toBe('T');
   });
 
   it('follows a custom match length (mp_maxrounds 4, OT of 6)', () => {
     const mr2 = { maxRounds: 4, otMaxRounds: 6 };
-    expect([1, 2, 3, 4, 5, 7, 8, 10, 11].map((r) => sideAtRound(0, 0, r, mr2))).toEqual(['CT', 'CT', 'T', 'T', 'CT', 'CT', 'T', 'T', 'CT']);
+    expect([1, 2, 3, 4, 5, 7, 8, 10, 11].map((r) => sideAtRound(0, 0, r, mr2))).toEqual(['CT', 'CT', 'T', 'T', 'T', 'T', 'CT', 'CT', 'CT']);
     const v = createVeto(setup('bo1', ['de_mirage']));
     applyVetoAction(v, 1, { action: 'side', side: 'CT' }); // Bravo starts CT
     // 3:1 after 4 rounds of MR2: the half was after round 2, so Alpha is CT at the end and won.
     expect(recordMapResult(v, 'de_mirage', { ct: 3, t: 1 }, 1, mr2)).toBe(true);
     expect(v.series[0].result).toMatchObject({ winner: 0, score: [3, 1] });
+  });
+
+  it('gives an overtime win to the right team', () => {
+    const v = createVeto(setup('bo1', ['de_mirage']));
+    applyVetoAction(v, 1, { action: 'side', side: 'T' }); // Alpha starts CT, so it is CT again at the end of the first overtime
+    expect(recordMapResult(v, 'de_mirage', { ct: 16, t: 13 }, 1)).toBe(true);
+    expect(v.series[0].result).toMatchObject({ winner: 0, score: [16, 13] });
   });
 
   it('records map results, follows the series and ends it', () => {
@@ -310,7 +344,7 @@ describe('map veto', () => {
     applyVetoAction(v, 0, { action: 'side', side: 'CT' });
     applyVetoAction(v, 0, { action: 'side', side: 'knife' });
     expect(v.status).toBe('done');
-    expect(seriesProgress(v)).toEqual({ wins: [0, 0], needed: 2, winner: null, next: 0 });
+    expect(seriesProgress(v)).toEqual({ wins: [0, 0], needed: 2, winner: null, next: 0, complete: false });
 
     // Dust2 ends 13:7 after 20 rounds; Alpha started T, so after the half it is CT: Alpha won 13-7.
     expect(recordMapResult(v, 'de_dust2', { ct: 13, t: 7 }, 1)).toBe(true);
@@ -327,7 +361,7 @@ describe('map veto', () => {
     expect(v.series[2].result).toMatchObject({ winner: null, score: [10, 13] });
     setMapResult(v, 2, 0);
     expect(v.series[2].result).toMatchObject({ winner: 0, score: [13, 10], source: 'manual' });
-    expect(seriesProgress(v)).toEqual({ wins: [2, 1], needed: 2, winner: 0, next: null });
+    expect(seriesProgress(v)).toEqual({ wins: [2, 1], needed: 2, winner: 0, next: null, complete: true });
     expect(recordMapResult(v, 'de_inferno', { ct: 13, t: 2 })).toBe(false); // not in the series
     setMapResult(v, 2, undefined);
     expect(v.series[2].result).toBeUndefined();

@@ -90,9 +90,12 @@ In internet mode the Join uses the **public IP** (`src/core/publicIp.ts`: ipify,
 visitors on the host's network also see the LAN `connect`, since many routers have no NAT hairpin. The Public page tab (Share drawer)
 shows the public `connect` command for the host to send to friends outside the house. The CS2 server POSTs its log to `http://127.0.0.1:<port>/log/<token>`.
 
-The page has three public tabs (`#score`, `#stats`, `#veto`; scripts `common.js`, `live.js`, `join.js`, `stats.js`, `veto.js`):
+The page has four public tabs (`#score`, `#matches`, `#stats`, `#veto`; scripts `common.js`, `live.js`, `join.js`, `stats.js`, `matches.js`, `veto.js`):
 - **Scoreboard:** score, alive players per side, round history (24 slots, win reason icons), HP bars, +/-, ADR, HS%, rating
   (HLTV 1.0), money, kill feed with HS/wallbang/no-scope tags. Shows the veto's series when one finished.
+- **Matches** (`GET /api/public-matches`): the matches the host made public with the *Public* switch in the panel's Matches page
+  (`POST /api/matches/:id/public`, saved in `<serverDir>/lan-host/public-matches.json`). Matches are private by default. Only public
+  ones count on this page: here (with their demo to download, once it is no longer being recorded) and everywhere in Stats.
 - **Stats** (`src/core/stats.ts`, `GET /api/stats`): at every round end the app also writes
   `<serverDir>/lan-host/stats/<matchId>.json` from the log (headshots, damage, grenade damage, opening kills, 1K-5K,
   clutches, plants/defuses, kills per weapon, wallbangs/no-scopes/through smoke). The report merges these with the match

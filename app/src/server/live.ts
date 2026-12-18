@@ -4,9 +4,10 @@ import { createServer, type Server } from 'node:http';
 import express, { type Express, type Request, type Response } from 'express';
 import { BoundedCache } from '../core/boundedCache.js';
 import { MatchState } from '../core/live/match.js';
+import { isMatchId, type PublicDemo } from '../core/matches.js';
 import { isPrivateIpv4 } from '../core/publicIp.js';
 import {
-  applyVetoAction, createVeto, currentStep, parseSetup, recordMapResult, remainingMaps, seriesProgress, setKnifeSide, setMapResult, sideAtRound,
+  applyVetoAction, cleanTeamName, createVeto, currentStep, parseSetup, recordMapResult, remainingMaps, seriesProgress, setKnifeSide, setMapResult, sideAtRound,
   type Side, type TeamIndex, type VetoAction, type VetoState,
 } from '../core/veto.js';
 import { PublicMatchView } from '../core/live/publicView.js';
@@ -79,6 +80,10 @@ function sameOriginRequest(req: Request): boolean {
 export interface PublicHooks {
   /** Reads the matches for the Stats tab; the function returned builds the report for a filter (names only, no SteamIDs). */
   stats?: (before?: number) => Promise<(filter: StatsFilter) => unknown>;
+  /** Demos of the public matches, by match id. */
+  publicDemos?: (before?: number) => Promise<Map<string, PublicDemo[]>>;
+  /** Path of a demo in the server's folders. */
+  demoFile?: (name: string) => Promise<string | null>;
   /** Persist the veto (null = none). */
   saveVeto?: (veto: SavedVeto | null) => Promise<void>;
   /** The veto saved before the app restarted. */
@@ -181,6 +186,7 @@ export function createLiveApp(opts: LiveServerOptions) {
   }, express.json({ limit: '64kb' }), (req: Request, res: Response) => {
     const payload = parseRadarPayload(req.body);
     if (!payload) return res.status(400).end();
+    match.syncAlive(payload.map, payload.players.map((p) => ({ userId: p.u, alive: p.a })));
     radar.push(buildRadarFrame(payload, (userId) => match.radarIdentity(userId), Date.now()));
     res.status(204).end();
   });
@@ -299,8 +305,9 @@ export function createLiveApp(opts: LiveServerOptions) {
 
   // ---------- stats ----------
   const hooks: PublicHooks = {};
-  let statsCache: { at: number; delay: number; build: Promise<(filter: StatsFilter) => unknown>; reports: BoundedCache<string, unknown> } | null = null;
-  app.get('/api/stats', async (req, res) => {
+  let statsCache: { at: number; delay: number; build: Promise<(filter: StatsFilter) => unknown>; reports: BoundedCache<string, unknown>; demos?: Promise<Map<string, PublicDemo[]>> } | null = null;
+  /** Answers with the report for `filter` (cached for a few seconds), or the part of it `pick` takes. */
+  const sendStats = async (res: Response, filter: StatsFilter, pick: (report: object) => object | Promise<object> = (report) => report) => {
     res.set('Cache-Control', 'no-store');
     if (!hooks.stats) return res.json({ available: false });
     const seconds = delay();
@@ -309,16 +316,34 @@ export function createLiveApp(opts: LiveServerOptions) {
     }
     const cache = statsCache;
     try {
-      const filter = parseStatsFilter(req.query);
       const key = JSON.stringify(filter);
       const build = await cache.build;
       const report = cache.reports.get(key) ?? build(filter);
       cache.reports.set(key, report);
-      res.json({ available: true, ...(report as object) });
+      res.json({ available: true, ...await pick(report as object) });
     } catch (err) {
       statsCache = null;
       res.status(500).json({ available: false, error: (err as Error).message });
     }
+  };
+  app.get('/api/stats', (req, res) => sendStats(res, parseStatsFilter(req.query)));
+  /** Matches tab. Not /api/matches: that one is the panel's (admins only, with demos and restore points). */
+  app.get('/api/public-matches', (_req, res) => sendStats(res, { listAll: true }, async (report) => {
+    const matches = (report as { matches?: { id: string }[] }).matches ?? [];
+    const demos = await (statsCache ? (statsCache.demos ??= publicDemos()) : publicDemos());
+    return { matches: matches.map((m) => ({ ...m, demos: demos.get(m.id) ?? [] })) };
+  }));
+  const publicDemos = async () => {
+    const seconds = delay();
+    return (await hooks.publicDemos?.(seconds ? Date.now() - seconds * 1000 : undefined)) ?? new Map<string, PublicDemo[]>();
+  };
+  /** Demo of a public match. Checked again on every download: the host may have made the match private. */
+  app.get('/api/public-matches/:id/demo/:name', async (req, res) => {
+    const { id, name } = req.params;
+    const listed = isMatchId(id) && (await publicDemos()).get(id)?.some((d) => d.name === name);
+    const file = listed ? await hooks.demoFile?.(name) : null;
+    if (!file) return res.status(404).type('text/plain').send('Demo not found');
+    res.set('Cache-Control', 'no-store').download(file, name, { cacheControl: false });
   });
 
   // ---------- map veto: run by the host in the app; the friends' page only watches ----------
@@ -437,6 +462,13 @@ export function createLiveApp(opts: LiveServerOptions) {
   app.get('/config', adminOnly, (_req, res) => res.set('Cache-Control', 'no-store').sendFile('index.html', { root: panelUiDir! }));
   app.use(adminOnly, (req, res, next) => panel!(req, res, next));
   let panelUiDir: string | null = null;
+  // Express's own error page shows the stack trace, with the host's folders.
+  app.use((err: Error & { status?: number }, _req: Request, res: Response, next: (err?: unknown) => void) => {
+    if (res.headersSent) return next(err);
+    const status = err.status && err.status >= 400 && err.status < 500 ? err.status : 500;
+    if (status === 500) console.error(`Public page: ${err.message}`);
+    res.status(status).type('text/plain').send(status === 500 ? 'Server error' : 'Bad request');
+  });
 
   /** Set after creation: the provider needs the MatchState this app owns. */
   const setServerInfo = (fn: () => Promise<PublicServerInfo>) => {
@@ -459,6 +491,8 @@ export function createLiveApp(opts: LiveServerOptions) {
       }, () => undefined);
     }
   };
+  /** The host made a match public or private, or deleted one: the next visitor sees it right away. */
+  const refreshStats = () => { statsCache = null; };
   /** Game over on `map`: record the result on the series (if a finished veto has that map pending). */
   const recordResult = (map: string, score: { ct: number; t: number }): boolean => {
     const { maxRounds, otMaxRounds } = match.snapshot();
@@ -476,13 +510,20 @@ export function createLiveApp(opts: LiveServerOptions) {
   /**
    * Which series team is on CT / T right now, for the scoreboards: the map being played is a map of the finished
    * veto with a known starting side; sides swap at half time (and in overtime) per the server's round limits.
-   * Null when there is no series, the map is not in it, or a knife round decided the sides.
+   * Without a series map: the names set in the game (mp_teamname_1 / 2). Null when there are none, or while the
+   * knife round of a series map has not decided the sides.
    */
-  function teamNamesFor(snap: { map: string | null; phase: string; round: number; score: { ct: number; t: number }; maxRounds: number; otMaxRounds: number }): { ct: string; t: string } | null {
-    if (!veto || veto.state.status !== 'done' || !snap.map || snap.phase === 'idle') return null;
+  function teamNamesFor(snap: { map: string | null; phase: string; round: number; score: { ct: number; t: number }; maxRounds: number; otMaxRounds: number; gameTeamNames: { ct: string | null; t: string | null } }): { ct: string; t: string } | null {
+    if (!snap.map || snap.phase === 'idle') return null;
+    const inGame = () => {
+      const ct = cleanTeamName(snap.gameTeamNames.ct, ''), t = cleanTeamName(snap.gameTeamNames.t, '');
+      return ct || t ? { ct: ct || 'Counter-Terrorists', t: t || 'Terrorists' } : null;
+    };
+    if (!veto || veto.state.status !== 'done') return inGame();
     const s = veto.state;
     const entry = s.series.find((m) => m.map === snap.map && !m.result) ?? (snap.phase === 'over' ? s.series.find((m) => m.map === snap.map) : undefined);
-    if (!entry || entry.startsCt === null) return null;
+    if (!entry) return inGame();
+    if (entry.startsCt === null) return null;
     const round = Math.max(1, snap.phase === 'over' ? snap.score.ct + snap.score.t : snap.round);
     const side0 = sideAtRound(entry.startsCt, 0, round, { maxRounds: snap.maxRounds, otMaxRounds: snap.otMaxRounds });
     return side0 === 'CT' ? { ct: s.teams[0], t: s.teams[1] } : { ct: s.teams[1], t: s.teams[0] };
@@ -502,7 +543,7 @@ export function createLiveApp(opts: LiveServerOptions) {
     persist();
     return true;
   };
-  return { app, match, setServerInfo, setPanel, setHooks, getVeto, recordResult, setResult, vetoHost, teamNames, setKnife, setKnifeStart };
+  return { app, match, setServerInfo, setPanel, setHooks, refreshStats, getVeto, recordResult, setResult, vetoHost, teamNames, setKnife, setKnifeStart };
 }
 
 /** http://skin/ and http://skin.local (mDNS), or http://skin.lan (needs a DNS entry on the router). */

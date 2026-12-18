@@ -349,6 +349,7 @@ select option { background: var(--surface); }
 .match-team th:first-child { text-align: left; }
 .match-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--border); background: var(--surface-2); }
 .match-actions .spacer { flex: 1; }
+.public-switch { height: 30px; padding: 0 10px; }
 .rounds { border-top: 1px solid var(--border); padding: 12px 18px 16px; display: none; }
 .match.open .rounds { display: block; }
 .round-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }

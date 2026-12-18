@@ -115,6 +115,8 @@ export interface LiveSnapshot {
   /** mp_maxrounds (24 = MR12) and mp_overtime_maxrounds (6 = MR3), as read from the server. */
   maxRounds: number;
   otMaxRounds: number;
+  /** Team names set in the game itself, by the side each one plays now. Null = none. */
+  gameTeamNames: { ct: string | null; t: string | null };
 }
 
 interface PlayerState extends Omit<LivePlayer, 'adr' | 'hsPercent' | 'rating' | 'lanRating'>, Omit<PlayerMatchStats, keyof LivePlayer | 'key'> {
@@ -138,6 +140,10 @@ export function hltvRating(rounds: number, kills: number, deaths: number, multi:
 }
 
 const KILL_FEED_SIZE = 12;
+/** How long the radar must disagree with the log before it wins: log lines can arrive a moment after the frame. */
+const ALIVE_SYNC_MS = 1500;
+/** A flash assist and its kill are logged together, in either order. */
+const FLASH_ASSIST_MS = 2000;
 
 /** What the stats file keeps of a match, enough to carry on with it. */
 export type ResumableMatch = Pick<MatchStatsSnapshot, 'complete' | 'score' | 'rounds' | 'players'> & { map: string; startedAt: number };
@@ -166,6 +172,12 @@ export class MatchState {
   private mapLoads = 0;
   private maxRounds = 24;
   private otMaxRounds = 6;
+  private gameTeamNames: { ct: string | null; t: string | null } = { ct: null, t: null };
+  /** Between Round_Start and the round result: whoever joins a side now waits for the next round. */
+  private roundRunning = false;
+  /** Since when the radar disagrees with the log about a player being alive. */
+  private aliveMismatch = new Map<string, number>();
+  private pendingFlash: { victim: string; at: number } | null = null;
   /** Opening kill already happened this round. */
   private roundHadKill = false;
   /** First 1vN of the round, per side: decided at team_win. */
@@ -186,6 +198,8 @@ export class MatchState {
     this.phase = map ? 'warmup' : 'idle';
     this.startedAt = null;
     this.score = { ct: 0, t: 0 };
+    this.gameTeamNames = { ct: null, t: null };
+    this.roundRunning = false;
     this.players.clear();
     this.clearStats();
     this.touch();
@@ -290,6 +304,7 @@ export class MatchState {
       mapLoads: this.mapLoads,
       maxRounds: this.maxRounds,
       otMaxRounds: this.otMaxRounds,
+      gameTeamNames: { ...this.gameTeamNames },
     };
   }
 
@@ -300,6 +315,52 @@ export class MatchState {
   radarIdentity(userId: number): { id: number; name: string } | null {
     for (const p of this.players.values()) if (p.connected && p.userId === userId) return { id: p.id, name: p.name };
     return null;
+  }
+
+  /**
+   * Who is really alive, from the radar plugin (the log never says that someone joined dead). A connected player of
+   * a side who is not in the frame has no body yet: dead. Only a lasting difference counts, see ALIVE_SYNC_MS.
+   */
+  syncAlive(map: string, frame: readonly { userId: number; alive: boolean }[]): void {
+    if (this.phase !== 'live' || this.mode === 'deathmatch' || map !== this.map || !frame.length) {
+      this.aliveMismatch.clear();
+      return;
+    }
+    const alive = new Map(frame.map((p) => [p.userId, p.alive]));
+    const now = this.now();
+    let changed = false;
+    for (const p of this.players.values()) {
+      const real = alive.get(p.userId) ?? false;
+      if (!p.connected || !playingSide(p.team) || p.alive === real) {
+        this.aliveMismatch.delete(p.key);
+        continue;
+      }
+      const since = this.aliveMismatch.get(p.key);
+      if (since === undefined) this.aliveMismatch.set(p.key, now);
+      else if (now - since >= ALIVE_SYNC_MS) {
+        p.alive = real;
+        p.health = real ? 100 : 0;
+        this.aliveMismatch.delete(p.key);
+        changed = true;
+      }
+    }
+    if (changed) this.touch();
+  }
+
+  /** Joined a side with the round already running: no respawn until the next one. */
+  private joinedLate(p: PlayerState): void {
+    if (!this.roundRunning || this.phase !== 'live' || this.mode === 'deathmatch' || !playingSide(p.team)) return;
+    p.alive = false;
+    p.health = 0;
+  }
+
+  /** Marks the kill as helped by a teammate's flashbang (a new entry: older snapshots share the old one). */
+  private markFlashAssist(victim: string): boolean {
+    const i = this.killFeed.findIndex((k) => k.victim === victim);
+    const k = this.killFeed[i];
+    if (!k || this.now() - k.at > FLASH_ASSIST_MS) return false;
+    if (!k.flags.includes('flashassist')) this.killFeed[i] = { ...k, flags: [...k.flags, 'flashassist'] };
+    return true;
   }
 
   get currentMap(): string | null {
@@ -524,6 +585,8 @@ export class MatchState {
           weapon: e.weapon, headshot: e.headshot, flags: e.flags,
         });
         this.killFeed.length = Math.min(this.killFeed.length, KILL_FEED_SIZE);
+        if (this.pendingFlash?.victim === v.name && this.now() - this.pendingFlash.at <= FLASH_ASSIST_MS) this.markFlashAssist(v.name);
+        this.pendingFlash = null;
         return true;
       }
       case 'suicide': {
@@ -540,6 +603,7 @@ export class MatchState {
         const a = this.player(e.attacker);
         if (e.flash) {
           a.flashAssists++;
+          if (!this.markFlashAssist(e.victim.name)) this.pendingFlash = { victim: e.victim.name, at: this.now() };
           if (this.ratingRound) {
             const v = this.player(e.victim);
             if (playingSide(a.team) && playingSide(v.team) && a.team !== v.team) this.ratingRound.flash(a.key, v.key);
@@ -567,11 +631,18 @@ export class MatchState {
         const p = this.player(e.player);
         p.team = e.to;
         this.ratingRound?.join(p);
+        if (e.from !== e.to) this.joinedLate(p);
         return true;
       }
       case 'entered':
-        this.player(e.player);
+        this.joinedLate(this.player(e.player));
         return true;
+      case 'team_name': {
+        const side = e.team === 'CT' ? 'ct' : 't';
+        if (this.gameTeamNames[side] === e.name) return false;
+        this.gameTeamNames[side] = e.name;
+        return true;
+      }
       case 'disconnected': {
         const p = this.player(e.player);
         p.connected = false;
@@ -595,6 +666,7 @@ export class MatchState {
         }
         return e.action === 'planted' || e.action === 'defused';
       case 'round_start':
+        this.roundRunning = true;
         this.lastClosedFeedRound = null;
         for (const p of this.players.values()) {
           p.alive = true;
@@ -615,6 +687,7 @@ export class MatchState {
       case 'round_end':
         return false;
       case 'match_start':
+        this.roundRunning = false;
         // Fires when warmup ends and on mp_restartgame: warmup frags do not count.
         if (e.map) this.map = e.map;
         this.resumable = null;
@@ -636,6 +709,7 @@ export class MatchState {
       case 'warmup_end':
         return false;
       case 'team_win':
+        this.roundRunning = false;
         // Repeated HTTP batches must not close a round twice. Older results are ignored until a
         // restore explicitly rewinds the score; never infer a restore from a delayed event.
         // App restarted in the middle of a round: its result is the first thing known about this match.

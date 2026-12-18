@@ -43,7 +43,7 @@ const livePort = listening?.port ?? 0;
 if (listening) console.log(`Friends page (join + scoreboard) at http://localhost${livePort === 80 ? '' : `:${livePort}`}/`);
 
 const app = createApp({
-  live: listening ? { port: livePort, match: live.match, setHooks: live.setHooks, getVeto: live.getVeto, recordResult: live.recordResult, setResult: live.setResult, vetoHost: live.vetoHost, teamNames: live.teamNames, setKnife: live.setKnife, setKnifeStart: live.setKnifeStart } : undefined,
+  live: listening ? { port: livePort, match: live.match, setHooks: live.setHooks, refreshStats: live.refreshStats, getVeto: live.getVeto, recordResult: live.recordResult, setResult: live.setResult, vetoHost: live.vetoHost, teamNames: live.teamNames, setKnife: live.setKnife, setKnifeStart: live.setKnifeStart } : undefined,
   publicIp,
   serverInfo,
   settings,

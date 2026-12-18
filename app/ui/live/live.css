@@ -258,7 +258,7 @@ td.money { color: #b7d6a0; }
 .kill-icon-label { max-width: 11ch; text-align: center; font-size: 0.73rem; line-height: 1.15; color: var(--text); overflow-wrap: anywhere; }
 .kill-weapon .kill-icon-label { max-width: 16ch; }
 .kill-modifier.headshot { color: var(--bad); }
-.kill-modifier.attackerblind { color: var(--t); }
+.kill-modifier.attackerblind, .kill-modifier.flashassist { color: var(--t); }
 .kill-fallback { color: var(--muted); font-size: 0.7rem; overflow-wrap: anywhere; }
 .top-fragger { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .top-fragger:empty { display: none; }
@@ -345,6 +345,8 @@ tr.detail > td { padding: 0; border-top: none; white-space: normal; text-align: 
 .hscore .lab { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.08em; color: var(--muted); }
 .hscore .lab.ct { color: var(--ct); }
 .hscore .lab.t { color: var(--t); }
+.demo-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.demo-links .btn { color: var(--text); text-decoration: none; }
 .hdetail { padding: 10px 14px 14px; background: rgba(0, 0, 0, 0.18); display: grid; gap: 10px; }
 .small-rounds { justify-content: flex-start; margin-top: 0; }
 .small-rounds .slot { width: 16px; height: 18px; font-size: 0.6rem; }

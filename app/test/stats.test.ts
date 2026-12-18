@@ -179,8 +179,24 @@ describe('stats report', () => {
     expect(filtered({ from: 1, to: 2 }).totals.matches).toBe(0);
   });
 
+  it('counts only public matches', () => {
+    const report = (filter: Parameters<typeof buildStats>[3], ids: string[]) => buildStats([logRecord, backupRecord], [file], t0, filter, new Set(ids));
+    const maps = (filter: Parameters<typeof buildStats>[3], ids = [logRecord.id]) => report(filter, ids).matches.map((m) => m.map);
+    const r = report({}, [logRecord.id]);
+    expect(r.matches.map((m) => m.map)).toEqual(['de_mirage']);
+    expect(r.choices.map((m) => m.map)).toEqual(['de_mirage']);
+    expect(r.total).toBe(1);
+    expect(r.totals).toMatchObject({ matches: 1, players: 2 });
+    expect(r.players.find((p) => p.name === 'Nitron')).toMatchObject({ matches: 1, kills: 25 });
+    expect(maps({ last: 1 })).toEqual(['de_mirage']); // the newest public one
+    expect(maps({ listAll: true })).toEqual(['de_mirage']);
+    expect(report({ ids: [backupRecord.id] }, [logRecord.id]).totals.matches).toBe(0); // a private id asked by hand
+    expect(maps({}, [])).toEqual([]);
+  });
+
   it('reads the filter from a public query and ignores nonsense', () => {
     expect(parseStatsFilter({})).toEqual({});
+    expect(parseStatsFilter({ listAll: 'true' })).toEqual({});
     expect(parseStatsFilter({ from: '1000', to: '2000', last: '5' })).toEqual({ from: 1000, to: 2000, last: 5 });
     expect(parseStatsFilter({ from: '-1', to: 'abc', last: ['5'], ids: '../../etc,x' })).toEqual({});
     expect(parseStatsFilter({ ids: `${backupRecord.id},${logRecord.id},${logRecord.id},../x` })).toEqual({ ids: [backupRecord.id, logRecord.id].sort() });

@@ -9,7 +9,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { hltvRating, type MatchStatsSnapshot, type PlayerMatchStats, type RoundResult } from './live/match.js';
 import { addRating, emptyRating, lanRating, type RatingTotals } from './live/rating.js';
-import { dropDuplicateLogMatches, linkMatchStats, isMatchId, makeMatchId, readMatches, type MatchRecord } from './matches.js';
+import { dropDuplicateLogMatches, linkMatchStats, isDeletedMatch, isMatchId, isPublicMatch, makeMatchId, readMatches, readPublicMatches, type MatchRecord } from './matches.js';
 import type { ServerPaths } from './paths.js';
 import type { GameMode } from './launcher.js';
 import { isGameMode } from './launcher.js';
@@ -48,6 +48,7 @@ export function statsDir(paths: ServerPaths): string {
 export async function saveMatchStats(paths: ServerPaths, snap: MatchStatsSnapshot, now = Date.now()): Promise<string | null> {
   if (!snap.map || !snap.startedAt || snap.rounds.length === 0) return null;
   const id = makeMatchId(snap.startedAt, snap.map);
+  if (await isDeletedMatch(paths, id)) return null;
   const file: MatchStatsFile = {
     id, map: snap.map, mode: snap.mode, complete: snap.complete, maxRounds: snap.maxRounds, otMaxRounds: snap.otMaxRounds, startedAt: snap.startedAt, lastAt: now, finished: snap.phase === 'over',
     score: snap.score, rounds: snap.rounds, players: snap.players,
@@ -206,6 +207,8 @@ export interface StatsFilter {
   /** Only the newest N matches of the period. */
   last?: number;
   ids?: string[];
+  /** Matches tab: list every match, without the length limit of the history. Never read from a query. */
+  listAll?: boolean;
 }
 
 /** Reads the query of /api/stats (public page): anything invalid is left out. */
@@ -223,7 +226,9 @@ export function parseStatsFilter(query: Record<string, unknown>): StatsFilter {
 
 export interface StatsReport {
   generatedAt: number;
-  /** The newest matches of this server whatever the filter, for the match picker. */
+  /** Public matches whatever the filter. */
+  total: number;
+  /** The newest public matches whatever the filter, for the match picker. */
   choices: { id: string; map: string; startedAt: number; score: [number, number] }[];
   totals: { matches: number; detailedMatches: number; rounds: number; kills: number; headshotPercent: number | null; players: number; hours: number; aces: number };
   players: StatsPlayer[];
@@ -290,8 +295,9 @@ function resultFor(side: 'A' | 'B', score: [number, number], finished: boolean):
 /**
  * Builds the public stats report from the match archive and the detailed stats files.
  * `liveId` (the match in progress) is shown but does not count as a result yet.
+ * `publicIds`: matches the host made public; the others are left out of everything. Undefined = all are public.
  */
-export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now = Date.now(), filter: StatsFilter = {}): StatsReport {
+export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now = Date.now(), filter: StatsFilter = {}, publicIds?: ReadonlySet<string>): StatsReport {
   const accs = new Map<string, Acc>();
   let nextId = 1;
   const acc = (key: string, name: string, bot: boolean, at: number): Acc => {
@@ -313,7 +319,7 @@ export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now 
   };
 
   const all = dropDuplicateLogMatches(records)
-    .filter((m) => m.score.team1 + m.score.team2 > 0)
+    .filter((m) => m.score.team1 + m.score.team2 > 0 && (!publicIds || isPublicMatch(m, publicIds)))
     .sort((a, b) => a.startedAt - b.startedAt);
   let matches = all.filter((m) => m.startedAt >= (filter.from ?? 0) && m.startedAt <= (filter.to ?? Infinity));
   if (filter.ids) matches = matches.filter((m) => filter.ids!.includes(m.id));
@@ -498,6 +504,7 @@ export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now 
 
   return {
     generatedAt: now,
+    total: all.length,
     choices: all.slice(-200).reverse().map((m) => {
       const file = fileIndex.get(`${m.map}|${m.statsId ?? m.id}`);
       return { id: m.id, map: m.map, startedAt: m.startedAt, score: file ? [file.score.ct, file.score.t] : [m.score.team1, m.score.team2] };
@@ -511,15 +518,15 @@ export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now 
     maps: [...mapAcc.values()].map((m) => ({ ...m, avgRounds: m.matches ? Math.round((m.rounds / m.matches) * 10) / 10 : 0 })).sort((a, b) => b.matches - a.matches),
     weapons: Object.entries(weaponAcc).map(([weapon, v]) => ({ weapon, kills: v.kills, hsPercent: pct(v.headshots, v.kills) })).sort((a, b) => b.kills - a.kills).slice(0, 12),
     records: records2.map(({ label, detail, player, shown, map, at }) => ({ label, detail, player, value: shown, map, at })),
-    matches: out.reverse().slice(0, 40),
+    matches: out.reverse().slice(0, filter.listAll ? undefined : 40),
   };
 }
 
 /** Reads the archive once; the result builds the report for any filter. */
 export async function loadStats(paths: ServerPaths, before = Infinity): Promise<(filter?: StatsFilter) => StatsReport> {
-  const [records, files] = await Promise.all([readMatches(paths), readStatsFiles(paths)]);
+  const [records, files, publicIds] = await Promise.all([readMatches(paths), readStatsFiles(paths), readPublicMatches(paths)]);
   const shownRecords = records.filter((m) => m.lastAt <= before);
   const shownFiles = files.filter((f) => f.lastAt <= before);
   const at = Date.now();
-  return (filter) => buildStats(shownRecords, shownFiles, at, filter);
+  return (filter) => buildStats(shownRecords, shownFiles, at, filter, publicIds);
 }

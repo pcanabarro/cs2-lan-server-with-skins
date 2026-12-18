@@ -24,6 +24,8 @@ export type LogEvent =
   | { type: 'disconnected'; player: LogPlayer }
   | { type: 'money'; player: LogPlayer; money: number; purchase?: string }
   | { type: 'bomb'; player: LogPlayer; action: 'planted' | 'defused' | 'dropped' | 'got'; site: string | null }
+  /** "MatchStatus: Team playing": mp_teamname_1 / mp_teamname_2 on the side each team plays now. Null = unset. */
+  | { type: 'team_name'; team: 'CT' | 'T'; name: string | null }
   | { type: 'round_start' }
   | { type: 'round_end' }
   | { type: 'match_start'; map: string | null }
@@ -55,6 +57,7 @@ const RE = {
   teamScore: /^Team "(CT|TERRORIST)" scored "(\d+)"/,
   map: /^(?:Loading|Started) map "([^"]+)"/,
   gameOver: /^Game Over: \S+ \S+ (\S+) score (\d+):(\d+)/,
+  teamName: /^MatchStatus: Team (?:playing "(CT|TERRORIST)": (.+)|"(CT|TERRORIST)" is unset)/,
   roundLimit: /^server_cvar: "(mp_maxrounds|mp_overtime_maxrounds)" "(\d+)"/,
 };
 
@@ -87,7 +90,8 @@ export function parseLogLine(line: string): LogEvent | null {
   let m: RegExpMatchArray | null;
 
   if ((m = msg.match(RE.kill))) {
-    const flags = [...m[10].matchAll(/\((\w+)\)/g)].map((f) => f[1]);
+    // CS2 puts every flag in one pair of brackets: (headshot penetrated).
+    const flags = [...m[10].matchAll(/\(([\w\s]+)\)/g)].flatMap((f) => f[1].trim().split(/\s+/));
     return { type: 'kill', attacker: player(m, 1), victim: player(m, 5), weapon: m[9], headshot: flags.includes('headshot'), flags };
   }
   if ((m = msg.match(RE.damage))) {
@@ -117,6 +121,7 @@ export function parseLogLine(line: string): LogEvent | null {
     }
   }
   if ((m = msg.match(RE.teamWin))) return { type: 'team_win', team: toTeam(m[1]), reason: m[2], ct: Number(m[3]), t: Number(m[4]) };
+  if ((m = msg.match(RE.teamName))) return { type: 'team_name', team: (m[1] ?? m[3]) === 'CT' ? 'CT' : 'T', name: m[2]?.trim() || null };
   if ((m = msg.match(RE.teamScore))) return { type: 'team_score', team: toTeam(m[1]), score: Number(m[2]) };
   if ((m = msg.match(RE.map))) return { type: 'map', map: m[1] };
   if ((m = msg.match(RE.gameOver))) return { type: 'game_over', map: m[1], ct: Number(m[2]), t: Number(m[3]) };

@@ -54,6 +54,7 @@ const WEAPON_ICONS = {
 
 // Each modifier has its own shape and accessible description.
 const KILL_MODIFIERS = {
+    flashassist: ['Blinded by a teammate', 'Cegado por um aliado', 'M11 1h2v5h-2z M3 4l2-1 3 4-2 1z M21 4l-2-1-3 4 2 1z M8 9h8v2h2v9h-2v2H8v-2H6v-9h2z M10 12v6h4v-6z'],
     headshot: ['Headshot', 'Tiro na cabeça', 'M2 8l4-4h7l4 4v3l2 2v2h-4v4H7v-3l-5-3z M10 8h3v3h-3z M19 6h5v2h-5z M19 10h3v2h-3z M18 2h2v3h-2z'],
     penetrated: ['Through wall', 'Através da parede', 'M2 2h11v4H2z M2 8h5v4H2z M2 14h5v4H2z M2 20h11v3H2z M15 6l7 6-7 6v-4H9v-4h6z'],
     throughsmoke: ['Through smoke', 'Através da fumaça', 'M6 17a4 4 0 0 1-1-8 5 5 0 0 1 9-3 4 4 0 0 1 6 3 4 4 0 0 1-1 8H6zm0-2h13a2 2 0 1 0-1-4l-1 .5V10a2 2 0 0 0-3-2l-1 1-.5-1.3a3 3 0 0 0-5.7 2.1l.3 1.2H6a2 2 0 1 0 0 4zm1 4h13v2H7z'],

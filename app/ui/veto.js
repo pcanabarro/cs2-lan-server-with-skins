@@ -6,6 +6,8 @@
 const VETO_ALL_MAPS = ['de_ancient', 'de_anubis', 'de_dust2', 'de_inferno', 'de_mirage', 'de_nuke', 'de_overpass', 'de_train', 'de_vertigo', 'de_cbble', 'de_cache'];
 const VETO_DEFAULT_POOL = ['de_ancient', 'de_anubis', 'de_dust2', 'de_inferno', 'de_mirage', 'de_nuke', 'de_train'];
 const VETO_NEED = { bo1: 1, bo3: 3, bo5: 5, bo7: 7 };
+/** "BO3", or "Selected" for the series that plays every selected map. Also used by live-match.js. */
+const vetoFormatLabel = (format) => (format === 'selected' ? 'Selected' : String(format).toUpperCase());
 
 const vetoSetup = { format: 'bo3', mode: 'veto', pool: new Set(VETO_DEFAULT_POOL), extra: [] };
 let vetoState = null;      // host view: veto + remaining/current/progress, or null
@@ -84,7 +86,7 @@ function syncHomeSeries(force) {
     box.hidden = false;
     const pr = v.progress;
     const text = el('span');
-    text.append(el('strong', `${v.teams[0]} ${pr.wins[0]} – ${pr.wins[1]} ${v.teams[1]}`), ` · ${v.format.toUpperCase()} · Map ${next.index + 1}: ${mapName(next.map)} is next`);
+    text.append(el('strong', `${v.teams[0]} ${pr.wins[0]} – ${pr.wins[1]} ${v.teams[1]}`), ` · ${vetoFormatLabel(v.format)} · Map ${next.index + 1}: ${mapName(next.map)} is next`);
     const parts = [text];
     if ($('mapSelect').value !== next.map) {
         const use = el('button', `Use ${mapName(next.map)}`, 'btn btn-secondary btn-sm');
@@ -123,9 +125,11 @@ function renderVetoTab() {
     $('vetoLive').hidden = setupMode;
     renderVetoActions();
     if (setupMode) return renderVetoSetup();
-    $('vetoIntro').textContent = v.mode === 'random'
-        ? `${v.format.toUpperCase()} drawn at random from ${v.pool.length} maps. Everyone sees it on the public page (Veto tab).`
-        : `${v.format.toUpperCase()} from ${v.pool.length} maps. You ban and pick for both teams; everyone follows it live on the public page (Veto tab).`;
+    $('vetoIntro').textContent = v.mode === 'ordered'
+        ? `${v.pool.length} selected maps, played in order whatever the score. Everyone sees it on the public page (Veto tab).`
+        : v.mode === 'random'
+        ? `${vetoFormatLabel(v.format)} drawn at random from ${v.pool.length} maps. Everyone sees it on the public page (Veto tab).`
+        : `${vetoFormatLabel(v.format)} from ${v.pool.length} maps. You ban and pick for both teams; everyone follows it live on the public page (Veto tab).`;
     renderVetoVersus(v);
     renderVetoTurn(v);
     renderVetoBoard(v);
@@ -175,11 +179,18 @@ function renderVetoSetup() {
         ? 'Starting a new veto replaces the current one and its series results.'
         : 'Ban and pick the maps here for both teams. Everyone follows it live on the public page (Veto tab); when it ends, the series loads map after map on the server.';
     document.querySelectorAll('#vetoFormat button').forEach((b) => b.classList.toggle('on', b.dataset.v === vetoSetup.format));
-    document.querySelectorAll('#vetoMode button').forEach((b) => b.classList.toggle('on', b.dataset.v === vetoSetup.mode));
+    const selected = vetoSetup.format === 'selected';
+    document.querySelectorAll('#vetoMode button').forEach((b) => {
+        b.classList.toggle('on', b.dataset.v === vetoSetup.mode);
+        if (b.dataset.v === 'ordered') b.hidden = !selected;
+    });
     const maps = [...VETO_ALL_MAPS, ...vetoSetup.extra];
+    // In order: the tiles show the play order, which is the order they were clicked in.
+    const order = [...vetoSetup.pool];
+    const ordered = selected && vetoSetup.mode === 'ordered';
     $('vetoPool').replaceChildren(...maps.map((m) => {
         const on = vetoSetup.pool.has(m);
-        const tile = vetoTile(m, on ? 'selected' : 'off', on ? 'In the pool' : 'Out');
+        const tile = vetoTile(m, on ? 'selected' : 'off', on ? (ordered ? `Map ${order.indexOf(m) + 1}` : 'In the pool') : 'Out');
         tile.setAttribute('aria-pressed', String(on));
         tile.addEventListener('click', () => {
             if (on) vetoSetup.pool.delete(m);
@@ -189,17 +200,21 @@ function renderVetoSetup() {
         return tile;
     }));
     const n = vetoSetup.pool.size;
-    const need = VETO_NEED[vetoSetup.format];
+    const need = selected ? 1 : VETO_NEED[vetoSetup.format];
     $('vetoPoolCount').textContent = String(n);
     let plan;
     if (n > 12) plan = 'Pick at most 12 maps.';
+    else if (selected && n < 1) plan = 'Choose the maps to play.';
+    else if (ordered) plan = `${n} map${n > 1 ? 's' : ''}, played in the order you selected them (click a map off and on to move it to the end). Every map is played whatever the score; a knife round decides the sides on each.`;
+    else if (selected && vetoSetup.mode === 'random') plan = `All ${n} map${n > 1 ? 's' : ''} in a random order, with random starting sides. Every map is played whatever the score.`;
+    else if (selected) plan = `All ${n} map${n > 1 ? 's' : ''}, no bans: ${n > 1 ? 'the picks set the order, ' : ''}then each team gets a side choice. Every map is played whatever the score.`;
     else if (n < need) plan = `${vetoSetup.format.toUpperCase()} needs at least ${need} map${need > 1 ? 's' : ''}.`;
     else if (vetoSetup.mode === 'random') plan = `Draws ${need} of ${n} map${n > 1 ? 's' : ''}, their order and the starting sides.`;
     else if (n === need) plan = `${n} map${n > 1 ? 's' : ''}, no bans: ${need > 1 ? 'the picks set the order, ' : ''}then each team gets a side choice.`;
     else plan = `${n - need} ban${n - need > 1 ? 's' : ''}, ${need - 1} pick${need - 1 === 1 ? '' : 's'}${need > 1 ? ', 1 decider' : ', the map left is played'}. The team that did not pick a map chooses its side.`;
     $('vetoPlan').textContent = plan;
     $('vetoStart').disabled = n < need || n > 12;
-    $('vetoStart').textContent = vetoSetup.mode === 'random' ? 'Draw maps' : 'Start veto';
+    $('vetoStart').textContent = ordered ? 'Start series' : vetoSetup.mode === 'random' ? 'Draw maps' : 'Start veto';
 }
 
 function renderVetoVersus(v) {
@@ -224,8 +239,9 @@ function renderVetoTurn(v) {
         const next = nextSeriesEntry(v);
         const pr = v.progress;
         turn.classList.add('done');
-        if (pr && pr.winner !== null) {
-            turn.replaceChildren(el('strong', `${v.teams[pr.winner]} wins the series`), el('span', `${pr.wins[0]} – ${pr.wins[1]}. Start a new veto for the next one.`, 'muted'));
+        const won = pr ? seriesWinnerText(v, pr) : null;
+        if (won) {
+            turn.replaceChildren(el('strong', won), el('span', `${pr.wins[0]} – ${pr.wins[1]}. Start a new veto for the next one.`, 'muted'));
             return;
         }
         if (!next) {
@@ -275,7 +291,7 @@ function renderVetoBoard(v) {
         } else if (order.has(m)) {
             const s = v.series[order.get(m)];
             cls = 'picked';
-            note = `Map ${order.get(m) + 1} · ${s.pickedBy === null ? (v.mode === 'random' ? 'drawn' : 'decider') : `${v.teams[s.pickedBy]} pick`}`;
+            note = `Map ${order.get(m) + 1} · ${seriesPickLabel(v, s, true)}`;
         } else if (v.status === 'done') {
             cls = 'off';
         }
@@ -297,7 +313,7 @@ function renderVetoSeries(v) {
             const info = el('div');
             const side = s.startsCt !== null ? `${v.teams[s.startsCt]} starts CT${s.knife ? ' (knife)' : ''}` : s.knife ? 'knife round for sides' : 'side to be chosen';
             info.append(el('span', `Map ${i + 1}`, 'series-n'), el('strong', mapName(s.map)),
-                el('span', `${s.pickedBy === null ? 'Decider' : `${v.teams[s.pickedBy]} pick`} · ${side}`, 'muted'));
+                el('span', `${seriesPickLabel(v, s)} · ${side}`, 'muted'));
             li.append(info);
             return li;
         }));
@@ -316,6 +332,10 @@ function lastLiveMap() {
 }
 
 function renderVetoLog(v) {
+    if (v.mode === 'ordered') {
+        $('vetoLog').replaceChildren(...v.series.map((s, i) => el('li', `Map ${i + 1}: ${mapName(s.map)} · knife round`)));
+        return;
+    }
     if (v.mode === 'random') {
         $('vetoLog').replaceChildren(...v.series.map((s, i) => el('li', `Map ${i + 1}: ${mapName(s.map)} drawn · ${s.knife ? 'knife round' : `${v.teams[s.startsCt]} starts CT`}`)));
         return;
@@ -331,7 +351,13 @@ function renderVetoLog(v) {
 }
 
 // ---------- setup events ----------
-document.querySelectorAll('#vetoFormat button').forEach((b) => b.addEventListener('click', () => { vetoSetup.format = b.dataset.v; renderVetoSetup(); }));
+document.querySelectorAll('#vetoFormat button').forEach((b) => b.addEventListener('click', () => {
+    vetoSetup.format = b.dataset.v;
+    // "In order" belongs to Selected (and is its natural choice); a BO goes back to ban & pick.
+    if (vetoSetup.format === 'selected' && vetoSetup.mode === 'veto') vetoSetup.mode = 'ordered';
+    if (vetoSetup.format !== 'selected' && vetoSetup.mode === 'ordered') vetoSetup.mode = 'veto';
+    renderVetoSetup();
+}));
 document.querySelectorAll('#vetoMode button').forEach((b) => b.addEventListener('click', () => { vetoSetup.mode = b.dataset.v; renderVetoSetup(); }));
 $('vetoCustom').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -345,12 +371,13 @@ $('vetoCustom').addEventListener('submit', (e) => {
 $('vetoStart').addEventListener('click', async () => {
     const r = await vetoCall('POST', '/api/host/veto', {
         format: vetoSetup.format, mode: vetoSetup.mode, teams: [$('vetoTeamA').value, $('vetoTeamB').value],
-        pool: [...VETO_ALL_MAPS, ...vetoSetup.extra].filter((m) => vetoSetup.pool.has(m)),
+        // In order: the order the maps were selected in.
+        pool: vetoSetup.mode === 'ordered' ? [...vetoSetup.pool] : [...VETO_ALL_MAPS, ...vetoSetup.extra].filter((m) => vetoSetup.pool.has(m)),
     });
     if (r) {
         vetoWantSetup = false;
         renderVetoTab();
-        log(vetoSetup.mode === 'random' ? 'Maps drawn for the series.' : 'Veto started.', 'success');
+        log(vetoSetup.mode === 'ordered' ? 'Series started.' : vetoSetup.mode === 'random' ? 'Maps drawn for the series.' : 'Veto started.', 'success');
     }
 });
 

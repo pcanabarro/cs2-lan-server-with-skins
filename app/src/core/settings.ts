@@ -34,7 +34,7 @@ export interface Settings {
   publicShowRadar: boolean;
   setupBackupKeepCount: number;
   setupBackupMaxMB: number;
-  /** Opens the control panel (http://<pc>/config) from other PCs on the LAN. Never sent to the UI. */
+  /** Opens the control panel (http://<pc>/config) from other PCs. '' (default) = this PC only. Never sent to the UI. */
   adminPassword: string;
   /** Password friends type to join (sv_password), used in internet mode only. '' = anyone can join. */
   serverPassword: string;
@@ -50,10 +50,12 @@ export function activeServerPassword(s: Pick<Settings, 'network' | 'serverPasswo
 }
 
 /** Public view of the settings: secrets replaced by flags. */
-export type PublicSettings = Omit<Settings, 'rconPassword' | 'gsltEncrypted' | 'liveToken' | 'adminPassword'> & { hasGslt: boolean };
+export type PublicSettings = Omit<Settings, 'rconPassword' | 'gsltEncrypted' | 'liveToken' | 'adminPassword'> & { hasGslt: boolean; hasAdminPassword: boolean };
 
-/** Default remote admin password for the panel at http://<pc>/config (change it in Settings). */
-export const DEFAULT_ADMIN_PASSWORD = 'nitron';
+/** Default up to 1.2, published in the README: never accepted any more. Installs still on it go back to "no password". */
+const OLD_DEFAULT_ADMIN_PASSWORD = 'nitron';
+export const ADMIN_PASSWORD_MIN = 8;
+export const ADMIN_PASSWORD_HELP = `Remote admin password: at least ${ADMIN_PASSWORD_MIN} characters.`;
 
 /** Encrypts secrets at rest (Electron safeStorage in the app, plain in tests/dev server). */
 export interface SecretCodec {
@@ -94,7 +96,7 @@ export function defaultSettings(): Settings {
     language: 'en',
     setupBackupKeepCount: 5,
     setupBackupMaxMB: 2048,
-    adminPassword: DEFAULT_ADMIN_PASSWORD,
+    adminPassword: '',
     serverPassword: '',
   };
 }
@@ -188,6 +190,7 @@ export class SettingsStore {
     }
     const next = { ...defaultSettings(), ...loaded };
     if (next.hostname === OLD_DEFAULT_HOSTNAME) next.hostname = DEFAULT_HOSTNAME;
+    if (next.adminPassword === OLD_DEFAULT_ADMIN_PASSWORD) next.adminPassword = '';
     // People upgrading from an older version already set things up: no wizard for them.
     if (!fresh && loaded.onboarded === undefined) next.onboarded = true;
     // Fields added in later versions get persisted once, so they stay stable.
@@ -209,6 +212,7 @@ export class SettingsStore {
     if (patch.setupBackupKeepCount !== undefined && !integer(patch.setupBackupKeepCount, 0, 50)) throw new Error('Backup count must be 0–50 (0 disables automatic cleanup).');
     if (patch.setupBackupMaxMB !== undefined && !integer(patch.setupBackupMaxMB, 128, 32768)) throw new Error('Backup budget must be 128–32768 MB.');
     if (patch.adminPassword !== undefined && (typeof patch.adminPassword !== 'string' || patch.adminPassword.length > 128)) throw new Error('Admin password must be at most 128 characters.');
+    if (patch.adminPassword && (patch.adminPassword.length < ADMIN_PASSWORD_MIN || patch.adminPassword === OLD_DEFAULT_ADMIN_PASSWORD)) throw new Error(ADMIN_PASSWORD_HELP);
     if (patch.serverPassword !== undefined && (typeof patch.serverPassword !== 'string' || !SERVER_PASSWORD.test(patch.serverPassword))) throw new Error(SERVER_PASSWORD_HELP);
     return this.mutate(async () => {
       const current = await this.load();
@@ -249,7 +253,7 @@ export class SettingsStore {
     const s = await this.load();
     return { serverDir: s.serverDir, hostname: s.hostname, skinsEnabled: s.skinsEnabled, pluginsEnabled: s.pluginsEnabled, onboarded: s.onboarded,
       network: s.network, mode: s.mode, map: s.map, eventMode: s.eventMode, spectatorDelaySeconds: s.spectatorDelaySeconds, publicShowHealthMoney: s.publicShowHealthMoney, publicShowRadar: s.publicShowRadar, language: s.language,
-      setupBackupKeepCount: s.setupBackupKeepCount, setupBackupMaxMB: s.setupBackupMaxMB, hasGslt: Boolean(s.gsltEncrypted), serverPassword: s.serverPassword };
+      setupBackupKeepCount: s.setupBackupKeepCount, setupBackupMaxMB: s.setupBackupMaxMB, hasGslt: Boolean(s.gsltEncrypted), hasAdminPassword: s.adminPassword !== '', serverPassword: s.serverPassword };
   }
 
   private async backupGood(settings: Settings): Promise<void> {

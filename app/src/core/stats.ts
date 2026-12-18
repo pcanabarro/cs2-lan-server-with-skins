@@ -8,6 +8,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { hltvRating, type MatchStatsSnapshot, type PlayerMatchStats, type RoundResult } from './live/match.js';
+import { addRating, emptyRating, lanRating, type RatingTotals } from './live/rating.js';
 import { dropDuplicateLogMatches, linkMatchStats, isMatchId, makeMatchId, readMatches, type MatchRecord } from './matches.js';
 import type { ServerPaths } from './paths.js';
 import type { GameMode } from './launcher.js';
@@ -58,13 +59,28 @@ export async function saveMatchStats(paths: ServerPaths, snap: MatchStatsSnapsho
   return id;
 }
 
+/** A match left unfinished this long ago can still be the one on the server (a restore or a long pause included). */
+const RESUME_WINDOW_MS = 2 * 60 * 60 * 1000;
+
+/** The newest stats file, when its match was still being played: what an app restart resumes from. */
+export async function loadUnfinishedStats(paths: ServerPaths, now = Date.now()): Promise<MatchStatsFile | null> {
+  const names = (await fs.readdir(statsDir(paths)).catch(() => [] as string[])).filter((n) => n.endsWith('.json')).sort();
+  const newest = names.at(-1); // ids start with the date
+  if (!newest) return null;
+  const file: unknown = await fs.readFile(path.join(statsDir(paths), newest), 'utf8').then(JSON.parse).catch(() => null);
+  if (!validStatsFile(file) || file.finished || now - file.lastAt > RESUME_WINDOW_MS) return null;
+  return file;
+}
+
+const validRating = (v: unknown) => v === undefined || (object(v) && Object.keys(emptyRating()).every((k) => Number.isFinite(v[k])) && integer(v.rounds));
+
 export function validStatsFile(v: unknown): v is MatchStatsFile {
   if (!object(v) || !isMatchId(v.id as string) || !mapName(v.map) || !timestamp(v.startedAt) || !timestamp(v.lastAt) || v.lastAt < v.startedAt || typeof v.finished !== 'boolean' || !optionalBoolean(v.complete)) return false;
   if (v.mode !== undefined && !isGameMode(v.mode)) return false;
   if ((v.maxRounds !== undefined && !integer(v.maxRounds, 1, 99)) || (v.otMaxRounds !== undefined && !integer(v.otMaxRounds, 1, 99))) return false;
   if (!object(v.score) || !integer(v.score.ct) || !integer(v.score.t) || !Array.isArray(v.rounds) || v.rounds.length > 1000 || !v.rounds.every((r) => object(r) && integer(r.round, 1, 1000) && ['CT', 'T', 'SPEC', 'NONE'].includes(r.winner as string) && text(r.reason))) return false;
   const counters = ['deaths', 'assists', 'flashAssists', 'headshots', 'damage', 'utilityDamage', 'rounds', 'firstKills', 'firstDeaths', 'clutchesWon', 'clutchesLost', 'bestClutch', 'plants', 'defuses'];
-  return Array.isArray(v.players) && v.players.length <= 128 && v.players.every((p) => object(p) && text(p.key, 128) && text(p.name) && typeof p.bot === 'boolean' && ['CT', 'T', 'SPEC', 'NONE'].includes(p.team as string) && integer(p.kills, -1_000_000) && counters.every((k) => integer(p[k])) &&
+  return Array.isArray(v.players) && v.players.length <= 128 && v.players.every((p) => object(p) && text(p.key, 128) && text(p.name) && validRating(p.lanTotals) && typeof p.bot === 'boolean' && ['CT', 'T', 'SPEC', 'NONE'].includes(p.team as string) && integer(p.kills, -1_000_000) && counters.every((k) => integer(p[k])) &&
     Array.isArray(p.multiKills) && p.multiKills.length === 5 && p.multiKills.every((n) => integer(n)) && object(p.weapons) && Object.entries(p.weapons).length <= 128 && Object.entries(p.weapons).every(([k, w]) => /^[a-z0-9_]{1,64}$/i.test(k) && !['__proto__', 'constructor', 'prototype'].includes(k) && object(w) && integer(w.kills) && integer(w.headshots)) &&
     object(p.special) && Object.entries(p.special).length <= 64 && Object.entries(p.special).every(([k, n]) => /^[a-z0-9_]{1,64}$/i.test(k) && !['__proto__', 'constructor', 'prototype'].includes(k) && integer(n)));
 }
@@ -120,7 +136,10 @@ export interface PlayerLine {
   assists: number;
   adr: number | null;
   hsPercent: number | null;
+  /** HLTV 1.0 formula. */
   rating: number | null;
+  /** Rating 3.0 estimate, same as the live scoreboard. Null when no match recorded its totals. */
+  lanRating: number | null;
 }
 
 export interface StatsMatch {
@@ -156,7 +175,10 @@ export interface StatsPlayer {
   /** Null when no match of this player has detailed stats (backups only). */
   adr: number | null;
   hsPercent: number | null;
+  /** HLTV 1.0 formula. */
   rating: number | null;
+  /** Rating 3.0 estimate, same as the live scoreboard. Null when no match recorded its totals. */
+  lanRating: number | null;
   kpr: number | null;
   firstKills: number;
   firstDeaths: number;
@@ -230,6 +252,7 @@ interface Acc {
   dRounds: number;
   dKills: number;
   dDeaths: number;
+  lanTotals: RatingTotals;
   headshots: number;
   damage: number;
   utilityDamage: number;
@@ -276,7 +299,7 @@ export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now 
     if (!a) {
       a = {
         id: nextId++, key, name, nameAt: at, bot, matches: 0, wins: 0, losses: 0, draws: 0, rounds: 0, kills: 0, deaths: 0, assists: 0, mvps: 0,
-        dRounds: 0, dKills: 0, dDeaths: 0, headshots: 0, damage: 0, utilityDamage: 0, flashAssists: 0, firstKills: 0, firstDeaths: 0,
+        dRounds: 0, dKills: 0, dDeaths: 0, lanTotals: emptyRating(), headshots: 0, damage: 0, utilityDamage: 0, flashAssists: 0, firstKills: 0, firstDeaths: 0,
         multiKills: [0, 0, 0, 0, 0], clutchesWon: 0, clutchesLost: 0, bestClutch: 0, plants: 0, defuses: 0, special: {}, weapons: {},
         maps: {}, results: [], best: null,
       };
@@ -355,6 +378,7 @@ export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now 
         a.dRounds += p.rounds;
         a.dKills += p.kills;
         a.dDeaths += p.deaths;
+        if (p.lanTotals) addRating(a.lanTotals, p.lanTotals);
         a.headshots += p.headshots;
         a.damage += p.damage;
         a.utilityDamage += p.utilityDamage;
@@ -381,15 +405,17 @@ export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now 
         detailedKills += p.kills;
         const adr = p.rounds ? Math.round(p.damage / p.rounds) : null;
         const rating = hltvRating(p.rounds, p.kills, p.deaths, p.multiKills);
+        const rating3 = p.lanTotals ? lanRating(p.lanTotals) : null;
         entry.players.push({
           name: p.name, team: side, kills: p.kills, deaths: p.deaths, assists: p.assists, adr,
-          hsPercent: p.kills ? pct(p.headshots, p.kills) : 0, rating,
+          hsPercent: p.kills ? pct(p.headshots, p.kills) : 0, rating, lanRating: rating3,
         });
         finishPlayer(a, side, entry, m);
         if (!p.bot) {
           consider('Most kills', 'in one match', p.name, p.kills, String(p.kills), m.map, m.startedAt);
           if (adr !== null && p.rounds >= 10) consider('Highest ADR', 'one match, 10+ rounds', p.name, adr, String(adr), m.map, m.startedAt);
-          if (rating !== null && p.rounds >= 10) consider('Best rating', 'one match, 10+ rounds', p.name, rating, rating.toFixed(2), m.map, m.startedAt);
+          if (rating !== null && p.rounds >= 10) consider('Best rating 1.0', 'one match, 10+ rounds', p.name, rating, rating.toFixed(2), m.map, m.startedAt);
+          if (rating3 !== null && p.lanTotals!.rounds >= 10) consider('Best rating 3.0', 'one match, 10+ rounds', p.name, rating3, rating3.toFixed(2), m.map, m.startedAt);
           if (p.kills >= 10) consider('Headshot machine', 'HS% in one match, 10+ kills', p.name, pct(p.headshots, p.kills), `${pct(p.headshots, p.kills)}%`, m.map, m.startedAt);
           if (p.bestClutch) consider('Biggest clutch', 'won alone against', p.name, p.bestClutch, `1v${p.bestClutch}`, m.map, m.startedAt);
           if (p.utilityDamage) consider('Grenade damage', 'in one match', p.name, p.utilityDamage, String(p.utilityDamage), m.map, m.startedAt);
@@ -416,7 +442,7 @@ export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now 
         a.assists += p.assists;
         a.mvps += p.mvps;
         totalKills += p.kills;
-        entry.players.push({ name: p.name, team: side, kills: p.kills, deaths: p.deaths, assists: p.assists, adr: null, hsPercent: null, rating: null });
+        entry.players.push({ name: p.name, team: side, kills: p.kills, deaths: p.deaths, assists: p.assists, adr: null, hsPercent: null, rating: null, lanRating: null });
         finishPlayer(a, side, entry, m);
         consider('Most kills', 'in one match', p.name, p.kills, String(p.kills), m.map, m.startedAt);
       }
@@ -444,6 +470,7 @@ export function buildStats(records: MatchRecord[], files: MatchStatsFile[], now 
     adr: a.dRounds ? Math.round(a.damage / a.dRounds) : null,
     hsPercent: a.dRounds ? pct(a.headshots, a.dKills) : null,
     rating: hltvRating(a.dRounds, a.dKills, a.dDeaths, a.multiKills),
+    lanRating: lanRating(a.lanTotals),
     kpr: a.rounds ? round2(a.kills / a.rounds) : null,
     firstKills: a.firstKills, firstDeaths: a.firstDeaths, multiKills: a.multiKills, clutchesWon: a.clutchesWon, clutchesLost: a.clutchesLost,
     bestClutch: a.bestClutch, flashAssists: a.flashAssists, utilityDamage: a.utilityDamage, plants: a.plants, defuses: a.defuses, mvps: a.mvps,

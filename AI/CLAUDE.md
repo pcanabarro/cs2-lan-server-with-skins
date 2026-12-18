@@ -25,7 +25,7 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
   pública. Logo: alvo (crosshair) laranja `#ff803b` (`docs/images/logo.svg`, `app/scripts/make-icon.mjs`). Ids internos
   continuam com o nome antigo para o update não perder nada: `appId`, `executableName`, pasta de dados `CS2 LAN Host`,
   regras de firewall, pacote `cs2-lan-host`, serviço systemd, repositório. UI retrô 16-bit (DM Mono), switches em Controls,
-  aviso de versões novas dos plugins (`core/pluginReleases.ts`, só informa), rating ao vivo `lanRating` (estimativa inspirada no HLTV 3.0; Stats segue no 1.0), `/config` em outro PC.
+  aviso de versões novas dos plugins (`core/pluginReleases.ts`, só informa), rating ao vivo `lanRating` (estimativa inspirada no HLTV 3.0; Stats mostra 1.0 e 3.0; o 3.0 só em partidas com `lanTotals` gravado), `/config` em outro PC.
 - 1.2.1: BO7 no veto (7 mapas = 6 picks + decider; primeiro a 4), textos de leitura maiores no painel com o peso Medium da DM Mono.
   Site (`docs/`) com cenas guiadas pelo scroll: `site.css` + `site.js` sem dependências, imagens em `docs/media/`. As páginas
   EN e pt-BR têm o mesmo markup: mudou uma, mude a outra. Merge em `master` publica o site.
@@ -48,7 +48,9 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
   `core/skinsPlugin.ts` copia no Setup e a cada Start e move o InventorySimulator para `plugins/disabled`. Cfg: `cfg/PixelSkins/`.
   Site no ar: `https://skin.canabarro.me` (servidor Linux, Cloudflare Tunnel). O `Setup` não altera um `config.cfg` que já existe no servidor.
   Assinaturas novas pós-update do CS2 agora exigem release do app. `manifest.json` mantém `inventorySimulator` para apps até 1.2.x.
-- Pendente: reiniciar o app no meio da partida perde o estado ao vivo (volta no próximo Match_Start).
+- Depois da 1.2.2 (sem release ainda): veto "Selected"/"In order"; reiniciar o app no meio da partida retoma a mesma partida
+  pelo arquivo de stats (`MatchState.offerResume`, confirmado no próximo resultado de round; os abates do round do reinício
+  anteriores a ele se perdem); no overtime os times só trocam no meio de cada OT (`sideAtRound`, conferido no CS2 real).
 - Release: o workflow cria a release como rascunho com título e `release-notes/X.Y.Z.md` (falta o arquivo, falha), os builds
   só enviam os arquivos e o último job publica. Não criar a release à mão antes. Se o electron-builder criar a release,
   ele pode criar duas e dividir os arquivos (aconteceu no 1.2.2).
@@ -60,7 +62,7 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
   CLI `cs2lan` (`app/src/cli/`, wrapper `scripts/linux/cs2lan`): cliente da API do painel (127.0.0.1:3000) + controle
   do app via systemd user service (`cs2lan install`). Feito para controlar por SSH. Detalhes em `app/README.md`.
 - Mesmo branch: painel também na porta 80 em `/config` (engrenagem na página pública; outros PCs digitam a senha
-  `adminPassword`, padrão `nitron`), botão Skins (`https://skin.canabarro.me`), `connect lan` quando a página foi aberta
+  `adminPassword`, vazia por padrão = desligado), botão Skins (`https://skin.canabarro.me`), `connect lan` quando a página foi aberta
   pelo nome. Nome `lan`/`lan.local` + porta 80 sem root no Linux: `sudo bash scripts/linux/setup-lan-name.sh`.
 - Próximas versões: subir `version` em `app/package.json` (e o lock), merge em `master`, tag `vX.Y.Z`.
 - Prints do README: dados de exemplo (servidor de prévia + Edge headless via CDP), nunca dados reais.

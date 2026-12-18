@@ -55,6 +55,8 @@ export interface PlayerMatchStats {
   weapons: Record<string, { kills: number; headshots: number }>;
   /** Kills with log flags: noscope, penetrated (wallbang), throughsmoke, attackerblind, attackerinair. */
   special: Record<string, number>;
+  /** Rating 3.0 totals of the finished rounds. Missing in files saved before the app kept them. */
+  lanTotals?: RatingTotals;
 }
 
 export interface MatchStatsSnapshot {
@@ -137,6 +139,9 @@ export function hltvRating(rounds: number, kills: number, deaths: number, multi:
 
 const KILL_FEED_SIZE = 12;
 
+/** What the stats file keeps of a match, enough to carry on with it. */
+export type ResumableMatch = Pick<MatchStatsSnapshot, 'complete' | 'score' | 'rounds' | 'players'> & { map: string; startedAt: number };
+
 /** Turns log events into a live scoreboard. Feed it raw log text with ingest(). */
 export class MatchState {
   private mode: GameMode = 'competitive';
@@ -154,6 +159,10 @@ export class MatchState {
   private ratingRound: RatingRound | null = null;
   private bomb = { planted: false, site: null as string | null };
   private nextId = 1;
+  /** Match that was being played when the app closed: joined back at the next round result (see offerResume). */
+  private resumable: ResumableMatch | null = null;
+  /** The app started mid-match: the next round result tells how much of it was missed. */
+  private joinedMidMatch = false;
   private mapLoads = 0;
   private maxRounds = 24;
   private otMaxRounds = 6;
@@ -173,12 +182,58 @@ export class MatchState {
     if (mode) this.mode = mode;
     this.jsonBuffer = null;
     this.map = map;
+    this.resumable = null;
     this.phase = map ? 'warmup' : 'idle';
     this.startedAt = null;
     this.score = { ct: 0, t: 0 };
     this.players.clear();
     this.clearStats();
     this.touch();
+  }
+
+  /**
+   * The app restarted during this match. Nothing is trusted yet: the next round result says whether the server is
+   * still playing it (higher score). A new match, map or warmup drops it.
+   */
+  offerResume(saved: ResumableMatch): void {
+    if (this.rounds.length > 0 || (this.phase !== 'idle' && !this.joinedMidMatch)) return;
+    this.resumable = saved;
+  }
+
+  /** First round result after joining mid-match: add what the stats file had, or mark the stats as partial. */
+  private joinMatch(ct: number, t: number): void {
+    const saved = this.resumable;
+    this.resumable = null;
+    this.joinedMidMatch = false;
+    const before = saved ? saved.score.ct + saved.score.t : 0;
+    const follows = saved && ct + t > before && (!this.map || this.map === saved.map) &&
+      ((ct >= saved.score.ct && t >= saved.score.t) || (ct >= saved.score.t && t >= saved.score.ct)); // sides may have swapped
+    if (!follows) {
+      this.statsComplete = ct + t === 1;
+      return;
+    }
+    this.map = saved.map;
+    this.startedAt = saved.startedAt;
+    this.rounds = [...saved.rounds];
+    this.statsComplete = saved.complete !== false && ct + t === before + 1;
+    for (const old of saved.players) {
+      let p = this.players.get(old.key);
+      if (!p) {
+        p = this.newPlayer(old.key, { name: old.name, userId: old.bot ? Number(old.key.slice(4)) : -1, team: old.team }, old.bot);
+        p.connected = false; // until the log or the server's player list shows them
+      }
+      for (const k of ['kills', 'deaths', 'assists', 'flashAssists', 'headshots', 'damage', 'utilityDamage', 'rounds', 'firstKills',
+        'firstDeaths', 'clutchesWon', 'clutchesLost', 'plants', 'defuses'] as const) p[k] += old[k];
+      p.bestClutch = Math.max(p.bestClutch, old.bestClutch);
+      old.multiKills.forEach((n, i) => { p.multiKills[i] += n; });
+      for (const [name, w] of Object.entries(old.weapons)) {
+        const mine = (p.weapons[name] ??= { kills: 0, headshots: 0 });
+        mine.kills += w.kills;
+        mine.headshots += w.headshots;
+      }
+      for (const [flag, n] of Object.entries(old.special)) p.special[flag] = (p.special[flag] ?? 0) + n;
+      if (old.lanTotals) addRating(p.lanTotals, old.lanTotals);
+    }
   }
 
   onChange(listener: () => void): () => void {
@@ -268,6 +323,13 @@ export class MatchState {
     return hltvRating(p.rounds + 1, p.kills, p.deaths, multi);
   }
 
+  /** Deathmatch players are back seconds after dying, with no round start in the log to say so. */
+  private respawn(p: PlayerState): void {
+    if (this.mode !== 'deathmatch') return;
+    p.alive = true;
+    p.health = 100;
+  }
+
   private startRatingRound(): void {
     if (this.mode === 'deathmatch') return;
     this.ratingRound = new RatingRound(this.mode === 'competitive' ? 5 : 2);
@@ -348,7 +410,7 @@ export class MatchState {
         flashAssists: p.flashAssists, headshots: p.headshots, damage: p.damage, utilityDamage: p.utilityDamage,
         rounds: p.rounds, firstKills: p.firstKills, firstDeaths: p.firstDeaths, multiKills: [...p.multiKills],
         clutchesWon: p.clutchesWon, clutchesLost: p.clutchesLost, bestClutch: p.bestClutch, plants: p.plants,
-        defuses: p.defuses, weapons: structuredClone(p.weapons), special: { ...p.special },
+        defuses: p.defuses, weapons: structuredClone(p.weapons), special: { ...p.special }, lanTotals: { ...p.lanTotals },
       }));
     return { complete: this.statsComplete, maxRounds: this.maxRounds, otMaxRounds: this.otMaxRounds, mode: this.mode, map: this.map, phase: this.phase, startedAt: this.startedAt, score: { ...this.score }, rounds: [...this.rounds], players };
   }
@@ -379,18 +441,23 @@ export class MatchState {
     this.bomb = { planted: false, site: null };
   }
 
+  private newPlayer(key: string, lp: Pick<LogPlayer, 'name' | 'userId' | 'team'>, bot: boolean): PlayerState {
+    const p: PlayerState = {
+      key, userId: lp.userId, id: this.nextId++, name: lp.name, team: lp.team, bot, kills: 0, deaths: 0, assists: 0, headshots: 0,
+      damage: 0, money: null, alive: true, connected: true, health: 100, rounds: 0, roundKills: 0,
+      flashAssists: 0, utilityDamage: 0, firstKills: 0, firstDeaths: 0, multiKills: [0, 0, 0, 0, 0], clutchesWon: 0,
+      clutchesLost: 0, bestClutch: 0, plants: 0, defuses: 0, weapons: {}, special: {}, lanTotals: emptyRating(),
+    };
+    this.players.set(key, p);
+    return p;
+  }
+
   private player(lp: LogPlayer): PlayerState {
     const bot = lp.steamId === 'BOT';
     const key = bot ? `bot:${lp.userId}` : lp.steamId || `uid:${lp.userId}`;
     let p = this.players.get(key);
     if (!p) {
-      p = {
-        key, userId: lp.userId, id: this.nextId++, name: lp.name, team: lp.team, bot, kills: 0, deaths: 0, assists: 0, headshots: 0,
-        damage: 0, money: null, alive: true, connected: true, health: 100, rounds: 0, roundKills: 0,
-        flashAssists: 0, utilityDamage: 0, firstKills: 0, firstDeaths: 0, multiKills: [0, 0, 0, 0, 0], clutchesWon: 0,
-        clutchesLost: 0, bestClutch: 0, plants: 0, defuses: 0, weapons: {}, special: {}, lanTotals: emptyRating(),
-      };
-      this.players.set(key, p);
+      p = this.newPlayer(key, lp, bot);
     }
     p.name = lp.name;
     p.userId = lp.userId;
@@ -447,6 +514,7 @@ export class MatchState {
           }
         }
         this.roundHadKill = true;
+        this.respawn(v);
         this.noteClutch();
         this.killFeed.unshift({
           at: this.now(), attacker: a.name, attackerTeam: a.team, victim: v.name, victimTeam: v.team,
@@ -464,6 +532,7 @@ export class MatchState {
         p.deaths++;
         p.alive = false;
         p.health = 0;
+        this.respawn(p);
         this.noteClutch();
         return true;
       }
@@ -539,6 +608,7 @@ export class MatchState {
         if (this.phase === 'idle') {
           this.phase = 'live';
           this.startedAt = this.now();
+          this.joinedMidMatch = true;
         }
         if (this.phase === 'live') this.startRatingRound();
         return true;
@@ -547,6 +617,8 @@ export class MatchState {
       case 'match_start':
         // Fires when warmup ends and on mp_restartgame: warmup frags do not count.
         if (e.map) this.map = e.map;
+        this.resumable = null;
+        this.joinedMidMatch = false;
         this.score = { ct: 0, t: 0 };
         this.clearStats();
         this.phase = 'live';
@@ -555,6 +627,8 @@ export class MatchState {
         return true;
       case 'warmup_start':
         this.mapLoads++;
+        this.resumable = null;
+        this.joinedMidMatch = false;
         this.phase = 'warmup';
         this.ratingRound = null;
         this.startedAt = null;
@@ -564,11 +638,18 @@ export class MatchState {
       case 'team_win':
         // Repeated HTTP batches must not close a round twice. Older results are ignored until a
         // restore explicitly rewinds the score; never infer a restore from a delayed event.
+        // App restarted in the middle of a round: its result is the first thing known about this match.
+        if (this.phase === 'idle' && this.resumable && e.ct + e.t > 0) {
+          this.phase = 'live';
+          this.startedAt = this.now();
+          this.joinedMidMatch = true;
+        }
         if (this.phase !== 'live' || !Number.isInteger(e.ct) || !Number.isInteger(e.t) || e.ct < 0 || e.t < 0) return false;
         if (e.ct + e.t <= (this.rounds.at(-1)?.round ?? 0)) return false;
         this.score = { ct: e.ct, t: e.t };
         this.lastClosedFeedRound = e.ct + e.t;
         this.finishRatingRound(e.team);
+        if (this.joinedMidMatch) this.joinMatch(e.ct, e.t);
         this.rounds.push({ round: e.ct + e.t, winner: e.team, reason: roundReasonLabel(e.reason) });
         this.bomb = { planted: false, site: null };
         if (this.phase === 'live') this.closeRound(e.team);
@@ -601,7 +682,8 @@ export class MatchState {
 
   /** After a death: the first time a side is down to one player against at least one enemy, that is a clutch. */
   private noteClutch(): void {
-    if (this.phase !== 'live') return;
+    // Right after an app restart not everyone is known yet: one player seen is not one player alive.
+    if (this.phase !== 'live' || this.joinedMidMatch) return;
     const alive = (team: Team) => [...this.players.values()].filter((p) => p.team === team && p.connected && p.alive);
     for (const [side, other] of [['CT', 'T'], ['T', 'CT']] as const) {
       if (this.clutch[side]) continue;

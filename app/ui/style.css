@@ -542,6 +542,8 @@ li.confirming { border-color: rgba(214, 84, 70, 0.5) !important; }
     border-radius: 0 0 var(--radius) var(--radius);
 }
 .mh-bar[hidden], .btn-pair[hidden] { display: none; }
+.mh-power { justify-self: end; }
+.connectivity-help { margin: 0 0 10px; }
 .mh-hint { margin: 0; font-size: 13px; color: var(--text-muted); text-align: left; }
 .mh-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: none; }
 .mh-actions .btn-primary { order: 1; }
@@ -590,6 +592,7 @@ li.confirming { border-color: rgba(214, 84, 70, 0.5) !important; }
 @media (max-width: 980px) {
     .match-hero { grid-template-columns: 1fr; text-align: center; }
     .mh-meta, .mh-score { justify-content: center; }
+    .mh-power { justify-self: center; }
 }
 
 @media (max-width: 720px) {
@@ -871,3 +874,8 @@ input:focus, select:focus { border-color: var(--primary-hover); box-shadow: 0 0 
 .form-group { margin-bottom: 20px; }
 label { font-size: 13px; font-weight: 500; color: var(--text); }
 .form-group > :is(.hint, input) + label:not(.toggle) { margin-top: 16px; }
+
+/* Results of an action, over any tab (see log() in app.js). */
+.toasts { position: fixed; right: 16px; bottom: 16px; z-index: 110; display: grid; gap: 8px; width: min(380px, calc(100vw - 32px)); pointer-events: none; }
+.toast { pointer-events: auto; padding: 12px 14px; border: 1px solid var(--border-strong); border-left: 4px solid var(--accent); border-radius: 8px; background: var(--surface-2); color: var(--text); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
+.toast.error { border-left-color: var(--danger-text); }

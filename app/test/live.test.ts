@@ -466,7 +466,8 @@ describe('remote admin', () => {
     const { createLiveApp: create, ADMIN_COOKIE } = await import('../src/server/live.js');
     const { isPanelRequest } = await import('../src/server/security.js');
     const liveUiDir = path.resolve(__dirname, '..', 'ui', 'live');
-    const { app, setPanel } = create({ token: 't0ken', liveUiDir, adminPassword: () => 'nitron' });
+    let adminPassword = 'correct horse';
+    const { app, setPanel } = create({ token: 't0ken', liveUiDir, adminPassword: () => adminPassword });
     const panel = (await import('express')).default();
     panel.use((req, res, next) => (isPanelRequest(req) ? next() : res.status(403).json({ error: 'Forbidden host' })));
     panel.get('/api/status', (_req, res) => res.json({ ok: true }));
@@ -484,8 +485,8 @@ describe('remote admin', () => {
       expect((await fetch(`${base}/config`, { headers: remote })).text).toContain('loginForm');
       expect((await fetch(`${base}/api/status`, { headers: remote })).status).toBe(404);
       expect((await login('wrong')).status).toBe(401);
-      expect((await login('nitron', { Origin: 'http://evil.example' })).status).toBe(403);
-      const ok = await login('nitron');
+      expect((await login('correct horse', { Origin: 'http://evil.example' })).status).toBe(403);
+      const ok = await login('correct horse');
       expect(ok.status).toBe(200);
       const setCookie = String(ok.headers['set-cookie'] ?? '');
       const cookie = setCookie.split(';')[0];
@@ -496,11 +497,22 @@ describe('remote admin', () => {
       expect(JSON.parse((await fetch(`${base}/api/status`, { headers: authed })).text)).toEqual({ ok: true });
       expect((await fetch(`${base}/api/status`, { headers: { ...authed, Origin: 'http://evil.example' } })).status).toBe(404);
       expect(JSON.parse((await fetch(`${base}/api/admin/session`, { headers: authed })).text)).toEqual({ admin: true, host: false });
+      // Changing the password on the host ends the open sessions; without one, remote admin is off.
+      adminPassword = 'another one';
+      expect((await fetch(`${base}/api/status`, { headers: authed })).status).toBe(404);
+      adminPassword = '';
+      expect((await fetch(`${base}/api/status`, { headers: authed })).status).toBe(404);
+      const off = await login('correct horse');
+      expect(off.status).toBe(401);
+      expect(off.text).toContain('Remote admin is off');
+      adminPassword = 'correct horse';
+      authed.Cookie = String((await login('correct horse')).headers['set-cookie']).split(';')[0];
+      expect((await fetch(`${base}/api/status`, { headers: authed })).status).toBe(200);
       await fetch(`${base}/api/admin/logout`, { method: 'POST', headers: authed });
       expect((await fetch(`${base}/api/status`, { headers: authed })).status).toBe(404);
       // Brute force: locked out after 10 failures from the same address.
       for (let i = 0; i < 10; i++) await login('nope');
-      expect((await login('nitron')).status).toBe(429);
+      expect((await login('correct horse')).status).toBe(429);
     } finally {
       server.close();
     }

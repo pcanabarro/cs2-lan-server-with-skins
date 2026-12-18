@@ -169,10 +169,15 @@ function connect() {
     es.onmessage = (e) => render(JSON.parse(e.data));
     // Live radar frames (only sent while the host has the radar on).
     es.addEventListener('radar', (e) => { if (typeof renderRadarFrame === 'function') renderRadarFrame(JSON.parse(e.data)); });
-    es.onerror = () => setConnected(false); // EventSource reconnects by itself
+    es.onerror = () => {
+        setConnected(false);
+        // EventSource reconnects by itself, except after a refusal (too many open pages): poll, then try again.
+        if (es.readyState === EventSource.CLOSED) poll(20);
+    };
 }
 
-async function poll() {
+/** Reads the scoreboard every 1.5 s: for good, or `times` times before going back to the stream. */
+async function poll(times = Infinity) {
     try {
         const res = await fetch('/api/live', { cache: 'no-store' });
         const snapshot = await res.json();
@@ -182,7 +187,7 @@ async function poll() {
     } catch {
         setConnected(false);
     }
-    setTimeout(poll, 1500);
+    setTimeout(() => (times > 1 ? poll(times - 1) : connect()), 1500);
 }
 
 connect();

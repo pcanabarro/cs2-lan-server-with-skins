@@ -204,7 +204,7 @@ your server. Code and self-hosting: [pcanabarro/pixelskins](https://github.com/p
 
 1. **Download** `PixelLan-Host-Setup-<version>.exe` from [Releases](https://github.com/pcanabarro/cs2-lan-server-with-skins/releases/latest)
    and install it. The installer is not signed: on the SmartScreen prompt click **More info → Run anyway**.
-2. **Follow the wizard.** It downloads the CS2 dedicated server (about 70 GB, once) to `C:\cs2server` and installs the
+2. **Follow the wizard.** It downloads the CS2 dedicated server (about 70 GB, once; keep 80 GB free) to `C:\cs2server` and installs the
    plugins.
 3. Click **Start server**. Friends on the same network open `http://<your-pc>.local/` and press **Join**, or paste
    `connect <your-ip>` in the CS2 console.
@@ -366,8 +366,8 @@ PixelSkins settings in `cfg/PixelSkins/config.cfg`.
 - Secrets live in `.env` (scripts) or the app settings (Steam token encrypted with Windows DPAPI). Never commit them.
 - The public page exposes no RCON, settings or SteamIDs and cannot control the server. Event mode delays public match
   data.
-- The control panel also opens from other PCs on your network at `/config`, behind the **remote admin password**. Its
-  default is `nitron`: change it in Settings if you do not trust everyone on the network.
+- The control panel also opens from other PCs on your network at `/config`, behind the **remote admin password**. It is
+  off until you set one in Settings (8 characters or more), or with `cs2lan config set admin-password`.
 
 ## Contributing
 

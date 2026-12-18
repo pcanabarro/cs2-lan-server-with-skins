@@ -18,7 +18,7 @@
             <span data-no-i18n>PixelLan<br><strong>HOST</strong></span>
         </div>
         <nav class="nav">
-            <button class="tab-btn active" data-tab="tab-server" data-title="Home">
+            <button class="tab-btn active" data-tab="tab-server" data-title="Home" id="homeNav">
                 <svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5h4v5"/></svg>Home
             </button>
             <button class="tab-btn live-nav" data-tab="tab-match" data-title="Live match" id="liveNav" hidden>
@@ -125,10 +125,8 @@
                         <div class="share-actions">
                             <button class="btn btn-secondary btn-sm" id="homeCopyLink" type="button">Copy link</button>
                             <button class="btn btn-secondary btn-sm" id="homeOpenFriends" type="button">Open &amp; share</button>
-                            <button class="btn btn-secondary btn-sm" id="btnConnectivity" type="button">Friends can't join?</button>
-                        </div>
-                        <p class="hint" id="connectivityHelp" hidden></p>
-                    </div>
+                                    </div>
+                            </div>
                     <div class="card span-2">
                         <h2>Activity</h2>
                         <div class="terminal-log" id="terminalLog"><p>System ready.</p></div>
@@ -146,6 +144,10 @@
                     <div class="mh-score">
                         <span class="side ct">CT</span><strong class="ct" id="mhCt">0</strong><span class="colon">:</span><strong class="t" id="mhT">0</strong><span class="side t">T</span>
                     </div>
+                    <!-- The server's power lives here while it runs: Home is hidden then. -->
+                    <div class="mh-power">
+                        <button class="btn btn-danger-outline" id="mhStop" type="button">Stop server</button>
+                    </div>
                     <!-- Only what makes sense in the current phase (see renderActions) -->
                     <div class="mh-bar" id="mhBar" hidden>
                         <p class="mh-hint" id="mhHint"></p>
@@ -159,6 +161,11 @@
                             <button class="btn btn-danger-outline" id="mhRestart" hidden title="mp_restartgame 1: score, money and stats go back to zero">Restart match</button>
                         </div>
                     </div>
+                </div>
+                <div class="confirm-bar standalone" id="mhStopConfirm" hidden>
+                    <span>Stop the server in the middle of the match? Everyone is disconnected.</span>
+                    <button class="btn btn-sm btn-danger" id="mhStopYes" type="button">Stop server</button>
+                    <button class="btn btn-sm btn-secondary" id="mhStopNo" type="button">Cancel</button>
                 </div>
                 <div class="confirm-bar standalone" id="mhConfirm" hidden>
                     <span>Restart the match for everyone? Score, money and stats go back to 0:0.</span>
@@ -293,12 +300,14 @@
                         <label class="toggle public-toggle" title="Off by default: a TV in the room would show where everyone is">
                             <input type="checkbox" id="publicRadar"> Show live radar
                         </label>
+                        <button class="btn btn-secondary btn-sm" id="btnConnectivity" type="button">Friends can't join?</button>
                         <button class="btn btn-secondary btn-sm" id="previewReload" type="button" title="Reload the page">Reload</button>
                         <a class="btn btn-secondary btn-sm" id="previewOpen" target="_blank" rel="noopener">Open in browser ↗</a>
                         <button class="btn btn-primary btn-sm" id="shareOpen" type="button">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/></svg>Share
                         </button>
                     </div>
+                    <p class="hint connectivity-help" id="connectivityHelp" hidden></p>
                     <div class="preview-stage">
                         <iframe id="previewFrame" title="Public page"></iframe>
                     </div>
@@ -330,6 +339,7 @@
                             <button class="btn btn-primary btn-sm" id="inviteCopy" type="button">Copy message</button>
                             <a class="btn btn-secondary btn-sm" id="inviteWhatsapp" target="_blank" rel="noopener">WhatsApp</a>
                         </div>
+                        <p class="hint warn-text" id="inviteNoIp" hidden>Your public IP could not be found: add the connect command to the message yourself.</p>
                         <p class="hint warn-text" id="liveInternet" hidden>Internet mode: the message uses your public IP for the game.
                             The page link only works on your network unless port 80 is forwarded too. Port 27015 (TCP+UDP) must be forwarded.</p>
                     </div>
@@ -350,10 +360,10 @@
                         <div class="form-group"><label for="vetoTeamA">Team 1</label><input type="text" id="vetoTeamA" maxlength="24" placeholder="Team A" autocomplete="off"></div>
                         <div class="form-group"><label for="vetoTeamB">Team 2</label><input type="text" id="vetoTeamB" maxlength="24" placeholder="Team B" autocomplete="off"></div>
                         <div class="form-group"><label>Series</label>
-                            <div class="seg" id="vetoFormat"><button type="button" data-v="bo1">BO1</button><button type="button" data-v="bo3" class="on">BO3</button><button type="button" data-v="bo5">BO5</button><button type="button" data-v="bo7">BO7</button></div>
+                            <div class="seg" id="vetoFormat"><button type="button" data-v="bo1">BO1</button><button type="button" data-v="bo3" class="on">BO3</button><button type="button" data-v="bo5">BO5</button><button type="button" data-v="bo7">BO7</button><button type="button" data-v="selected" title="Every selected map is played, whatever the score">Selected</button></div>
                         </div>
                         <div class="form-group"><label>How</label>
-                            <div class="seg" id="vetoMode"><button type="button" data-v="veto" class="on">Ban &amp; pick</button><button type="button" data-v="random">Random draw</button></div>
+                            <div class="seg" id="vetoMode"><button type="button" data-v="ordered" hidden title="The order you selected the maps in; a knife round decides the sides">In order</button><button type="button" data-v="veto" class="on">Ban &amp; pick</button><button type="button" data-v="random">Random draw</button></div>
                         </div>
                     </div>
                     <h2>Map pool <span class="count" id="vetoPoolCount">0</span></h2>
@@ -458,14 +468,15 @@
                             <input type="text" id="hostnameInput" maxlength="64">
                         </div>
                         <div class="form-group">
-                            <label for="adminPasswordInput">Remote admin password</label>
+                            <label for="adminPasswordInput">Remote admin password <span id="adminPasswordState"></span></label>
                             <input type="password" id="adminPasswordInput" maxlength="128" autocomplete="new-password" placeholder="(unchanged)">
-                            <p class="hint">Opens this panel from other PCs (the gear on the public page). Leave blank to keep the current one.</p>
+                            <p class="hint">Opens this panel from other PCs (the gear on the public page). At least 8 characters. Leave blank to keep the current one.</p>
+                            <button class="btn btn-secondary btn-sm" id="adminPasswordOff" type="button" hidden>Turn off remote admin</button>
                         </div>
                         <div class="form-group">
                             <label for="serverDirInput">Server folder</label>
                             <input type="text" id="serverDirInput">
-                            <p class="hint">Needs ~80 GB free.</p>
+                            <p class="hint">Needs 80 GB free.</p>
                         </div>
                         <div class="form-group">
                             <label class="toggle"><input type="checkbox" id="skinsToggle"> Skins (PixelSkins, <code>!ws</code> in chat)</label>
@@ -551,7 +562,7 @@
                 <p>This app runs a Counter-Strike 2 server on <strong>this PC</strong> for you and your friends: LAN or internet, with skins (optional),
                     and it updates and repairs itself.</p>
                 <ul class="wizard-list">
-                    <li>The CS2 dedicated server is about <strong>70 GB</strong> (downloaded once from Steam).</li>
+                    <li>The CS2 dedicated server is about <strong>70 GB</strong> (downloaded once from Steam); the install needs 80 GB free.</li>
                     <li>FACEIT Anti-Cheat must be closed while hosting.</li>
                     <li>Takes 2 minutes to configure. Everything can be changed later in <em>Settings</em>.</li>
                 </ul>
@@ -622,5 +633,6 @@
     <script src="cheats.js"></script>
     <script src="veto.js"></script>
     <script src="wizard.js"></script>
+    <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 </body>
 </html>

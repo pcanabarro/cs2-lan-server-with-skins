@@ -23,6 +23,19 @@ function log(message, type = 'info', target = $('terminalLog')) {
         t.appendChild(i === 0 ? p : p.cloneNode(true));
         t.scrollTop = t.scrollHeight;
     });
+    // The logs live in two tabs: anywhere else, a result has to show up where the host is looking.
+    if (type !== 'info' && !targets.some((t) => t.offsetParent)) toast(I18N.t(String(message)), type);
+}
+
+function toast(text, type) {
+    const box = $('toasts');
+    const item = el('button', text, `toast ${type}`);
+    item.type = 'button';
+    item.title = I18N.t('Close');
+    item.onclick = () => item.remove();
+    box.append(item);
+    while (box.childElementCount > 4) box.firstElementChild.remove();
+    setTimeout(() => item.remove(), type === 'error' ? 12000 : 5000);
 }
 
 function el(tag, text, className) {
@@ -81,8 +94,12 @@ function renderHomeState(s) {
     } else {
         renderHomeOnline();
     }
-    // The Live match item lives only while the server runs.
+    // Home and Live match share one place: Home (start a match) while the server is off, Live match while it runs.
+    // Starting the server goes straight to the live match; stopping it goes back to Home.
+    const wasRunning = !$('liveNav').hidden;
     $('liveNav').hidden = !s.running;
+    $('homeNav').hidden = s.running;
+    if (s.running && !wasRunning && $('tab-server').classList.contains('active')) openTab('tab-match');
     if (!s.running && $('tab-match').classList.contains('active')) openTab('tab-server');
 }
 
@@ -246,6 +263,8 @@ async function loadSettings() {
     $('gsltState').textContent = settings.hasGslt ? '(saved ✔)' : '(not set)';
     $('gsltInput').value = '';
     $('adminPasswordInput').value = '';
+    $('adminPasswordState').textContent = settings.hasAdminPassword ? '(on ✔)' : '(off: only this PC)';
+    $('adminPasswordOff').hidden = !settings.hasAdminPassword;
 }
 
 /** Home, internet mode: says whether friends need a password (strangers find open servers fast). */
@@ -256,6 +275,7 @@ function renderHomePassword() {
     $('homePasswordText').textContent = open ? 'No server password: anyone on the internet can join.' : 'Friends need the server password to join.';
     $('homePasswordSet').textContent = open ? 'Set a password' : 'Change password';
 }
+$('adminPasswordOff').addEventListener('click', () => saveSettings({ adminPassword: '' }));
 $('networkSelect').addEventListener('change', renderHomePassword);
 $('homePasswordSet').addEventListener('click', () => { openTab('tab-settings'); $('serverPasswordInput').focus(); });
 
@@ -274,7 +294,7 @@ async function saveSettings(extra = {}) {
         ...extra,
     };
     const adminPassword = $('adminPasswordInput').value.trim();
-    if (adminPassword) body.adminPassword = adminPassword;
+    if (adminPassword && body.adminPassword === undefined) body.adminPassword = adminPassword;
     const token = $('gsltInput').value.trim();
     if (token && body.gslt === undefined) body.gslt = token;
     const data = await api('PUT', '/api/settings', body);
@@ -452,9 +472,12 @@ function renderShare() {
 function renderInvite() {
     const url = liveInfo.urls[liveSelected].url;
     const connect = liveInfo.network === 'internet' ? liveInfo.publicConnect : liveInfo.lanConnect;
-    const lines = ["Let's play CS2!", `Join + live scoreboard: ${url}`];
-    if (connect) lines.push(`Or paste in the CS2 console (~): ${connect}`);
-    $('inviteText').value = lines.join('\n');
+    // Over the internet the page address (http://<pc>.local) opens for nobody: the connect command comes first.
+    const lines = liveInfo.network === 'internet'
+        ? ["Let's play CS2!", ...(connect ? ['In CS2, open the console (~), paste this and press Enter:', connect] : []), `Live scoreboard, only on my home network: ${url}`]
+        : ["Let's play CS2!", `Join + live scoreboard: ${url}`, ...(connect ? [`Or paste in the CS2 console (~): ${connect}`] : [])];
+    $('inviteText').value = lines.map((l) => I18N.t(l)).join('\n');
+    $('inviteNoIp').hidden = liveInfo.network !== 'internet' || Boolean(connect);
     updateWhatsapp();
 }
 

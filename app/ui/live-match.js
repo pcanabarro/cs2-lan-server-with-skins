@@ -26,7 +26,7 @@ async function loadLiveMatch() {
     renderHomeOnline();
     if (!$('tab-match').classList.contains('active')) return;
     // Re-render only what changed (the confirm bar and open panels stay).
-    const key = JSON.stringify([data.snapshot?.version, data.record?.rounds.length, data.veto, data.running, data.teamNames, data.knife, data.knifeSeries]);
+    const key = JSON.stringify([data.snapshot?.version, data.record?.rounds.length, data.veto, data.running, data.teamNames, data.knife, data.knifeSeries, data.readiness?.state]);
     if (key === liveMatchKey) return;
     liveMatchKey = key;
     renderLiveMatch(data);
@@ -53,6 +53,12 @@ function renderLiveMatch(data) {
     if (data.knife) $('mhRound').textContent = data.knife.phase === 'choose' ? 'Knife round over' : 'Knife round';
     renderKnife(data);
     for (const id of ['mhEndWarmup', 'mhKnife', 'mhPause', 'mhResume', 'mhRestart']) $(id).disabled = data.readiness?.rconAvailable === false;
+    // Before the map answers there is no phase yet: say what the server is doing instead of "Waiting for the map".
+    if (!data.snapshot || snap.phase === 'idle') {
+        const loading = ({ starting: 'Starting process…', loading: 'Loading map…' })[data.readiness?.state];
+        if (loading) $('mhPhase').textContent = loading;
+        if (!snap.map) $('mhRound').textContent = 'The map takes ~30s to load. Its messages are in Controls, under Console.';
+    }
     $('pageTitle').textContent = snap.map ? `Live match · ${mapName(snap.map)}` : 'Live match';
 
     renderRoundStrip(snap);
@@ -160,24 +166,40 @@ function renderSeries(data) {
     const head = el('div', undefined, 'series-head');
     const score = el('div', undefined, 'series-score');
     score.append(el('span', teamName(v, 0), 'sa'), el('strong', `${pr.wins[0]} – ${pr.wins[1]}`), el('span', teamName(v, 1), 'sb'));
-    head.append(score, el('span', pr.winner !== null ? `${teamName(v, pr.winner)} wins the series` : `${v.format.toUpperCase()} · first to ${pr.needed}`, pr.winner !== null ? 'series-won' : 'muted'));
+    const won = seriesWinnerText(v, pr);
+    const played = v.series.filter((s) => s.result).length;
+    head.append(score, el('span', won ?? (v.format === 'selected' ? `Selected · ${played} of ${v.series.length} played` : `${vetoFormatLabel(v.format)} · first to ${pr.needed}`), won ? 'series-won' : 'muted'));
 
     const list = el('ol', undefined, 'series-list');
     v.series.forEach((s, i) => list.append(seriesRow(v, s, i, current)));
     box.replaceChildren(head, list);
 }
 
+/** "Team A pick", or how a map without a pick got in the series (decider, drawn, selected in order). */
+function seriesPickLabel(v, s, lower) {
+    const text = s.pickedBy !== null ? `${teamName(v, s.pickedBy)} pick` : v.mode === 'ordered' ? 'In order' : v.mode === 'random' ? 'Drawn' : 'Decider';
+    return lower && s.pickedBy === null ? text.toLowerCase() : text;
+}
+
+/** Series result line: "Team A wins the series"; with Selected, who won more maps (or a tie) once all are played. */
+function seriesWinnerText(v, pr) {
+    if (v.format !== 'selected') return pr.winner !== null ? `${teamName(v, pr.winner)} wins the series` : null;
+    if (!pr.complete) return null;
+    return pr.winner !== null ? `${teamName(v, pr.winner)} won more maps` : `All maps played · tie ${pr.wins[0]} – ${pr.wins[1]}`;
+}
+
 function seriesRow(v, s, i, current) {
     const pr = v.progress;
     const r = s.result;
     const playing = !r && s.map === current;
-    const state = r ? 'done' : playing ? 'playing' : pr.winner !== null ? 'skip' : i === pr.next ? 'next' : 'later';
+    // Selected plays every map: nothing is ever "not needed".
+    const state = r ? 'done' : playing ? 'playing' : pr.winner !== null && v.format !== 'selected' ? 'skip' : i === pr.next ? 'next' : 'later';
     const li = el('li', undefined, `series-row ${state}`);
     paintHostMap(li, s.map);
     const info = el('div');
     const side = s.startsCt !== null ? `${teamName(v, s.startsCt)} starts CT${s.knife ? ' (knife)' : ''}` : s.knife ? 'knife round for sides' : 'side to be chosen';
     info.append(el('span', `Map ${i + 1}`, 'series-n'), el('strong', mapName(s.map)),
-        el('span', `${s.pickedBy === null ? 'Decider' : `${teamName(v, s.pickedBy)} pick`} · ${side}`, 'muted'));
+        el('span', `${seriesPickLabel(v, s)} · ${side}`, 'muted'));
     li.append(info);
     const right = el('div', undefined, 'series-right');
     if (r && r.winner !== null) {
@@ -251,8 +273,9 @@ function renderSeriesBanner(data) {
     const pr = v.progress;
     banner.hidden = false;
     const parts = [el('span', `${teamName(v, 0)} ${pr.wins[0]} – ${pr.wins[1]} ${teamName(v, 1)}`, 'sb-score')];
-    if (pr.winner !== null) {
-        parts.push(el('span', `${teamName(v, pr.winner)} wins the ${v.format.toUpperCase()}`, 'series-won'));
+    const won = v.format === 'selected' ? seriesWinnerText(v, pr) : pr.winner !== null ? `${teamName(v, pr.winner)} wins the ${vetoFormatLabel(v.format)}` : null;
+    if (won) {
+        parts.push(el('span', won, 'series-won'));
     } else if (pr.next !== null) {
         const next = v.series[pr.next];
         if (next.map !== data.snapshot?.map) {
@@ -375,3 +398,11 @@ setInterval(() => {
     if ($('tab-match').classList.contains('active') || (!$('liveNav').hidden && liveTick % 3 === 0)) loadLiveMatch();
 }, 2000);
 loadLiveMatch();
+
+// Stop server: straight away outside a match, with a confirmation while one is being played.
+$('mhStop').addEventListener('click', () => {
+    if (liveMatch?.snapshot?.phase === 'live') $('mhStopConfirm').hidden = false;
+    else stopServer();
+});
+$('mhStopYes').addEventListener('click', () => { $('mhStopConfirm').hidden = true; stopServer(); });
+$('mhStopNo').addEventListener('click', () => { $('mhStopConfirm').hidden = true; });

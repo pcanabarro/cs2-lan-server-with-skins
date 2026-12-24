@@ -26,7 +26,7 @@ import type { PublicServerInfo } from './serverInfo.js';
 /** Port 80 so friends just type http://<pc>.local; FALLBACK_LIVE_PORT when 80 is taken (IIS, Skype, ...). */
 export const DEFAULT_LIVE_PORT = 80;
 export const FALLBACK_LIVE_PORT = 3001;
-const SKINS_SITE_URL = 'https://skin.canabarro.me/';
+const SKINS_SITE_URL = 'https://skin.pcanabarro.com/';
 
 export interface LiveServerOptions {
   publicPolicy?: () => { eventMode: boolean; spectatorDelaySeconds: number; showHealthMoney?: boolean; showRadar?: boolean; language?: string };

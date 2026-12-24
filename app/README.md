@@ -78,7 +78,7 @@ Friends page (`src/server/live.ts`, `ui/live/`): one read-only page for the LAN 
 3001 when 80 is taken; force one with `CS2_LAN_HOST_LIVE_PORT` / `LIVE_PORT`). It shows the server (online, map,
 players) with a **Join** button (`steam://connect/<ip>:27015`, the IP the friend reached the page on) and a copyable
 `connect` command, plus the live scoreboard. Opened by name (`http://lan/`), the command is `connect lan` (port left out
-when it is 27015). The top bar has a **Skins** button (`https://skin.canabarro.me`) and a gear to `/config`: the control
+when it is 27015). The top bar has a **Skins** button (`https://skin.pcanabarro.com`) and a gear to `/config`: the control
 panel on the same port. The host PC opens it directly; other PCs get a password page (`ui/live/login.html`, setting
 `adminPassword`, empty by default = off, set in Settings) and then an HttpOnly/SameSite=Strict session cookie (12 h, in
 memory; 10 wrong passwords per IP lock logins for 5 min).

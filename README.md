@@ -197,7 +197,7 @@ include it.
 
 # PixelSkins: the skins site
 
-Sign in with Steam at [skin.canabarro.me](https://skin.canabarro.me), equip knives, gloves and skins, and type `!ws` in
+Sign in with Steam at [skin.pcanabarro.com](https://skin.pcanabarro.com), equip knives, gloves and skins, and type `!ws` in
 game. You can also copy skins from other players. The app installs the server plugin by itself, and the skins show only on
 your server. Code and self-hosting: [pcanabarro/pixelskins](https://github.com/pcanabarro/pixelskins).
 

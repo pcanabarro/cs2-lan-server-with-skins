@@ -46,7 +46,7 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
   Mudou algo neles: commit e push lá, depois avance o submódulo aqui. Clone: `--recurse-submodules` (ou `git submodule update --init`).
   Plugin: Inventory Simulator 3.8.4 modificado, cvars ainda `invsim_*`, embutido no app a partir de `pixelskins/plugin/bin/publish`:
   `core/skinsPlugin.ts` copia no Setup e a cada Start e move o InventorySimulator para `plugins/disabled`. Cfg: `cfg/PixelSkins/`.
-  Site no ar: `https://skin.canabarro.me` (servidor Linux, Cloudflare Tunnel). O `Setup` não altera um `config.cfg` que já existe no servidor.
+  Site no ar: `https://skin.pcanabarro.com` (Vercel + Postgres da Neon; antes `skin.canabarro.me`, no servidor Linux). O `Setup` não altera um `config.cfg` que já existe no servidor.
   Assinaturas novas pós-update do CS2 agora exigem release do app. `manifest.json` mantém `inventorySimulator` para apps até 1.2.x.
 - 1.3.0: Rating 3.0 no Stats; veto "Selected"/"In order"; reiniciar o app no meio da partida retoma a mesma partida
   pelo arquivo de stats (`MatchState.offerResume`, confirmado no próximo resultado de round; os abates do round do reinício
@@ -66,7 +66,7 @@ este. A skill `update-cs2` fica em `.claude/skills/` (é onde o Claude Code proc
   CLI `cs2lan` (`app/src/cli/`, wrapper `scripts/linux/cs2lan`): cliente da API do painel (127.0.0.1:3000) + controle
   do app via systemd user service (`cs2lan install`). Feito para controlar por SSH. Detalhes em `app/README.md`.
 - Mesmo branch: painel também na porta 80 em `/config` (engrenagem na página pública; outros PCs digitam a senha
-  `adminPassword`, vazia por padrão = desligado), botão Skins (`https://skin.canabarro.me`), `connect lan` quando a página foi aberta
+  `adminPassword`, vazia por padrão = desligado), botão Skins (`https://skin.pcanabarro.com`), `connect lan` quando a página foi aberta
   pelo nome. Nome `lan`/`lan.local` + porta 80 sem root no Linux: `sudo bash scripts/linux/setup-lan-name.sh`.
 - Próximas versões: subir `version` em `app/package.json` (e o lock), merge em `master`, tag `vX.Y.Z`.
 - Prints do README: dados de exemplo (servidor de prévia + Edge headless via CDP), nunca dados reais.

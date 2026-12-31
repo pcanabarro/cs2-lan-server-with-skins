@@ -1,16 +1,16 @@
 {
   "cs2PatchVersion": "1.42.0.2",
-  "metamod": "2.0.0-git1494",
+  "metamod": "2.0.0-git1496",
   "counterstrikesharp": "1.0.381",
   "inventorySimulator": "3.8.3",
   "verifiedAt": "2026-12-16",
   "sha256": {
-    "metamod": "ee8d163a67aa17b524f50b3b747d65865ca3337bd1d08ea14634e4556ca13f10",
+    "metamod": "074414bb58bad1be0186a87aac1e7e456a19c1c2c9c78e70b12eed24419cc125",
     "counterstrikesharp": "df2167c937686b7f7e9612924f5ecf669be33a666dd7e4c690be6954d40944ac",
     "inventorySimulator": "a85ec87aad9465d53514ed161e08a8d232b0634abd56be142fd05847776649a3"
   },
   "sha256Linux": {
-    "metamod": "5f9bd83abd8a3188e048c1c6ff6c4e8fee50ec2e982f6dd277262c3e8c5b7881",
+    "metamod": "5a0b43608c142ea6ca48a7b35d58608f59858a2b3e025be20ef9942caaf18793",
     "counterstrikesharp": "3de07c58ebc152dc4121e45c6cd58622566df2146ae6ccf134f6b44aa339782a",
     "inventorySimulator": "a85ec87aad9465d53514ed161e08a8d232b0634abd56be142fd05847776649a3"
   }
